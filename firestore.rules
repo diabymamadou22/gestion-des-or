@@ -1,0 +1,630 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL HELPERS
+    // =========================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.phone_number != null
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'diabymamadou3344@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidMemberUids(listVal) {
+      return listVal is list &&
+        listVal.size() >= 1 &&
+        listVal.size() <= 20 &&
+        listVal[0] is string &&
+        listVal[0].size() >= 1 &&
+        listVal[0].size() <= 128;
+    }
+
+    function hasDocAccess(data) {
+      return isVerifiedUser() && (
+        data.ownerId == request.auth.uid ||
+        request.auth.uid in data.memberUids ||
+        isAdmin()
+      );
+    }
+
+    function isShopMember(shopId) {
+      return exists(/databases/$(database)/documents/shops/$(shopId)) && (
+        get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid ||
+        request.auth.uid in get(/databases/$(database)/documents/shops/$(shopId)).data.memberUids
+      );
+    }
+
+    function isShopOwner(shopId) {
+      return exists(/databases/$(database)/documents/shops/$(shopId)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid;
+    }
+
+    function parentShopOwnerMatches(shopId, data) {
+      return get(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == data.ownerId;
+    }
+
+    // =========================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'shopId', 'preferredLang', 'theme', 'pinEnabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'shopId', 'preferredLang', 'theme', 'pinEnabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'employee'] &&
+        isValidId(data.shopId) &&
+        data.preferredLang in ['fr', 'bm', 'en'] &&
+        data.theme in ['daylight', 'dark'] &&
+        data.pinEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'phone', 'pinHash', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidShop(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'ownerId', 'memberUids', 'defaultCurrency', 'defaultUnit',
+          'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof', 'usdToXof', 'eurToXof',
+          'nextReceiptSeq', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'address', 'phone', 'logoDataUrl', 'ownerId', 'memberUids', 'defaultCurrency',
+          'defaultUnit', 'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof',
+          'worldGoldUsdOz', 'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof',
+          'nextReceiptSeq', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 350000)) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.defaultCurrency in ['XOF', 'USD', 'EUR'] &&
+        data.defaultUnit in ['g', 'kg', 'oz', 'tola', 'mithqal'] &&
+        data.lossPercent is number && data.lossPercent >= 0 && data.lossPercent <= 50 &&
+        data.buyPrice24kXof is number && data.buyPrice24kXof >= 0 &&
+        data.sellPrice24kXof is number && data.sellPrice24kXof >= 0 &&
+        (!('worldGoldUsdOz' in data) || (data.worldGoldUsdOz is number && data.worldGoldUsdOz >= 0)) &&
+        data.usdToXof is number && data.usdToXof > 0 &&
+        data.eurToXof is number && data.eurToXof > 0 &&
+        (!('marginPercent' in data) || (data.marginPercent is number && data.marginPercent >= 0 && data.marginPercent <= 50)) &&
+        (!('alertThresholdXof' in data) || (data.alertThresholdXof is number && data.alertThresholdXof >= 0)) &&
+        data.nextReceiptSeq is int && data.nextReceiptSeq >= 1 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'receiptNumber', 'shopId', 'ownerId', 'memberUids', 'createdByUid', 'createdByName',
+          'type', 'status', 'clientName', 'goldForm', 'grossWeightGrams', 'purityThousandths',
+          'pureWeightGrams', 'lossPercent', 'netPureWeightGrams', 'unitPriceXof', 'totalXof',
+          'paidXof', 'remainingXof', 'paymentMethod', 'txDate', 'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'receiptNumber', 'shopId', 'ownerId', 'memberUids', 'createdByUid', 'createdByName',
+          'type', 'status', 'clientId', 'clientName', 'goldForm', 'grossWeightGrams',
+          'waterWeightGrams', 'density', 'carat', 'purityThousandths',
+          'pureWeightGrams', 'lossPercent', 'netPureWeightGrams', 'unitPriceXof', 'totalXof',
+          'paidXof', 'remainingXof', 'paymentMethod', 'txDate', 'notes', 'photoDataUrl',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40 &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120 &&
+        data.type in ['buy', 'sell'] &&
+        data.status in ['active', 'cancelled'] &&
+        (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+        data.goldForm in ['nuggets', 'powder', 'ingot', 'jewelry'] &&
+        data.grossWeightGrams is number && data.grossWeightGrams > 0 &&
+        (!('waterWeightGrams' in data) || (data.waterWeightGrams is number && data.waterWeightGrams >= 0)) &&
+        (!('density' in data) || (data.density is number && data.density >= 0)) &&
+        (!('carat' in data) || (data.carat is number && data.carat >= 0 && data.carat <= 24)) &&
+        data.purityThousandths is number && data.purityThousandths > 0 && data.purityThousandths <= 1000 &&
+        data.pureWeightGrams is number && data.pureWeightGrams >= 0 &&
+        data.lossPercent is number && data.lossPercent >= 0 && data.lossPercent <= 50 &&
+        data.netPureWeightGrams is number && data.netPureWeightGrams >= 0 &&
+        data.unitPriceXof is number && data.unitPriceXof >= 0 &&
+        data.totalXof is number && data.totalXof >= 0 &&
+        data.paidXof is number && data.paidXof >= 0 &&
+        data.remainingXof is number && data.remainingXof >= 0 &&
+        data.paymentMethod in ['cash', 'orange_money', 'moov_money', 'bank'] &&
+        data.txDate is string && data.txDate.size() >= 1 && data.txDate.size() <= 40 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 350000)) &&
+        data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'ownerId', 'memberUids', 'name', 'kind', 'balanceXof',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'shopId', 'ownerId', 'memberUids', 'name', 'phone', 'address',
+          'kind', 'idNumber', 'idPhotoDataUrl', 'balanceXof', 'notes',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+        data.kind in ['seller', 'buyer', 'both'] &&
+        (!('idNumber' in data) || (data.idNumber is string && data.idNumber.size() <= 60)) &&
+        (!('idPhotoDataUrl' in data) || (data.idPhotoDataUrl is string && data.idPhotoDataUrl.size() <= 350000)) &&
+        data.balanceXof is number &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'ownerId', 'memberUids', 'goldForm', 'movementType',
+          'grossDeltaGrams', 'pureDeltaGrams', 'reason', 'createdByUid',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'shopId', 'ownerId', 'memberUids', 'goldForm', 'movementType',
+          'grossDeltaGrams', 'pureDeltaGrams', 'reason', 'referenceTxId',
+          'createdByUid', 'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.goldForm in ['nuggets', 'powder', 'ingot', 'jewelry'] &&
+        data.movementType in ['purchase', 'sale', 'adjustment', 'smelting'] &&
+        data.grossDeltaGrams is number &&
+        data.pureDeltaGrams is number &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240 &&
+        (!('referenceTxId' in data) || (data.referenceTxId is string && data.referenceTxId.size() <= 128)) &&
+        isValidId(data.createdByUid) &&
+        data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'ownerId', 'memberUids', 'category', 'amountXof',
+          'paymentMethod', 'description', 'expenseDate', 'createdByUid',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'shopId', 'ownerId', 'memberUids', 'category', 'amountXof',
+          'paymentMethod', 'description', 'expenseDate', 'createdByUid',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.category in ['transport', 'salary', 'rent', 'security', 'equipment', 'other'] &&
+        data.amountXof is number && data.amountXof >= 0 &&
+        data.paymentMethod in ['cash', 'orange_money', 'moov_money', 'bank'] &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
+        data.expenseDate is string && data.expenseDate.size() >= 1 && data.expenseDate.size() <= 40 &&
+        isValidId(data.createdByUid) &&
+        data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRateHistory(data) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'ownerId', 'memberUids', 'buyPrice24kXof', 'sellPrice24kXof',
+          'usdToXof', 'eurToXof', 'recordedAt', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'shopId', 'ownerId', 'memberUids', 'buyPrice24kXof', 'sellPrice24kXof',
+          'worldGoldUsdOz', 'usdToXof', 'eurToXof', 'recordedAt', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.buyPrice24kXof is number && data.buyPrice24kXof >= 0 &&
+        data.sellPrice24kXof is number && data.sellPrice24kXof >= 0 &&
+        (!('worldGoldUsdOz' in data) || (data.worldGoldUsdOz is number && data.worldGoldUsdOz >= 0)) &&
+        data.usdToXof is number && data.usdToXof > 0 &&
+        data.eurToXof is number && data.eurToXof > 0 &&
+        data.recordedAt is string && data.recordedAt.size() >= 1 && data.recordedAt.size() <= 40 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'ownerId', 'memberUids', 'actorUid', 'actorName',
+          'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'shopId', 'ownerId', 'memberUids', 'actorUid', 'actorName',
+          'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        isValidId(data.actorUid) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.actorRole in ['admin', 'employee'] &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.details is string && data.details.size() <= 400 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================
+    // COLLECTION RULES
+    // =========================================================
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == 'admin' && incoming().shopId == ('shop_' + userId)) ||
+          (isOwner(userId) && incoming().role == 'employee')
+        );
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLang', 'theme', 'pinEnabled', 'shopId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(docId) &&
+          isVerifiedUser() &&
+          isValidUserPrivateInfo(incoming()) &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) &&
+          isVerifiedUser() &&
+          isValidUserPrivateInfo(incoming()) &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'pinHash', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId) && hasDocAccess(existing());
+      allow list: if isVerifiedUser() && (
+        resource.data.ownerId == request.auth.uid ||
+        request.auth.uid in resource.data.memberUids ||
+        isAdmin()
+      );
+      allow create: if isValidId(shopId) &&
+        isVerifiedUser() &&
+        isValidShop(incoming()) &&
+        incoming().id == shopId &&
+        incoming().ownerId == request.auth.uid &&
+        request.auth.uid in incoming().memberUids &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(shopId) &&
+        isVerifiedUser() &&
+        isValidShop(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'address', 'phone', 'logoDataUrl', 'memberUids', 'defaultCurrency', 'defaultUnit',
+              'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof', 'worldGoldUsdOz',
+              'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof',
+              'nextReceiptSeq', 'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nextReceiptSeq', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(shopId) && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      match /transactions/{txId} {
+        allow get: if isValidId(shopId) && isValidId(txId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(txId) &&
+          isVerifiedUser() &&
+          isValidTransaction(incoming()) &&
+          incoming().id == txId &&
+          incoming().shopId == shopId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update: if isValidId(shopId) && isValidId(txId) &&
+          isVerifiedUser() &&
+          isValidTransaction(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          (
+            isAdmin() ||
+            (
+              isShopOwner(shopId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'clientId', 'clientName', 'goldForm', 'grossWeightGrams',
+                'purityThousandths', 'pureWeightGrams', 'lossPercent', 'netPureWeightGrams',
+                'unitPriceXof', 'totalXof', 'paidXof', 'remainingXof', 'paymentMethod',
+                'txDate', 'notes', 'photoDataUrl', 'localUpdatedAt', 'updatedAt'
+              ])
+            ) ||
+            (
+              existing().status == 'active' &&
+              incoming().status == 'active' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'paidXof', 'remainingXof', 'notes', 'localUpdatedAt', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(shopId) && isValidId(txId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /clients/{clientId} {
+        allow get: if isValidId(shopId) && isValidId(clientId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(clientId) &&
+          isVerifiedUser() &&
+          isValidClient(incoming()) &&
+          incoming().id == clientId &&
+          incoming().shopId == shopId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update: if isValidId(shopId) && isValidId(clientId) &&
+          isVerifiedUser() &&
+          isValidClient(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          (
+            isAdmin() ||
+            (
+              isShopOwner(shopId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'phone', 'address', 'kind', 'idNumber', 'idPhotoDataUrl',
+                'balanceXof', 'notes', 'memberUids', 'localUpdatedAt', 'updatedAt'
+              ])
+            ) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'address', 'kind', 'idNumber', 'idPhotoDataUrl',
+              'balanceXof', 'notes', 'localUpdatedAt', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(shopId) && isValidId(clientId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /stockMovements/{moveId} {
+        allow get: if isValidId(shopId) && isValidId(moveId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(moveId) &&
+          isVerifiedUser() &&
+          isValidStockMovement(incoming()) &&
+          incoming().id == moveId &&
+          incoming().shopId == shopId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update: if isValidId(shopId) && isValidId(moveId) &&
+          isVerifiedUser() &&
+          isValidStockMovement(incoming()) &&
+          (isAdmin() || (
+            isShopOwner(shopId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'goldForm', 'movementType', 'grossDeltaGrams', 'pureDeltaGrams',
+              'reason', 'localUpdatedAt', 'updatedAt'
+            ])
+          )) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(shopId) && isValidId(moveId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(shopId) && isValidId(expenseId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(expenseId) &&
+          isVerifiedUser() &&
+          isValidExpense(incoming()) &&
+          incoming().id == expenseId &&
+          incoming().shopId == shopId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update: if isValidId(shopId) && isValidId(expenseId) &&
+          isVerifiedUser() &&
+          isValidExpense(incoming()) &&
+          (isAdmin() || (
+            isShopOwner(shopId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'amountXof', 'paymentMethod', 'description',
+              'expenseDate', 'localUpdatedAt', 'updatedAt'
+            ])
+          )) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(shopId) && isValidId(expenseId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /rateHistory/{rateId} {
+        allow get: if isValidId(shopId) && isValidId(rateId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(rateId) &&
+          isVerifiedUser() &&
+          isValidRateHistory(incoming()) &&
+          incoming().id == rateId &&
+          incoming().shopId == shopId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isShopOwner(shopId)) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update, delete: if isValidId(shopId) && isValidId(rateId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(shopId) && isValidId(logId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(logId) &&
+          isVerifiedUser() &&
+          isValidAuditLog(incoming()) &&
+          incoming().id == logId &&
+          incoming().shopId == shopId &&
+          incoming().actorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update, delete: if isAdmin();
+      }
+    }
+  }
+}

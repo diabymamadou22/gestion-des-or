@@ -1,0 +1,107 @@
+import { z } from 'zod';
+
+export const safeIdRegex = /^[a-zA-Z0-9_-]+$/;
+
+export const TransactionInputSchema = z.object({
+  type: z.enum(['buy', 'sell']),
+  clientId: z.string().max(128).optional(),
+  clientName: z.string().trim().min(1, 'Nom du client requis').max(120),
+  goldForm: z.enum(['nuggets', 'powder', 'ingot', 'jewelry']),
+  grossWeightGrams: z.number().positive('Le poids doit être positif').max(1000000),
+  purityThousandths: z.number().positive('Pureté requise').max(1000),
+  lossPercent: z.number().min(0).max(50),
+  unitPriceXof: z.number().min(0).max(100000000),
+  paidXof: z.number().min(0),
+  paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+  txDate: z.string().min(1).max(40),
+  notes: z.string().max(500).optional(),
+  photoDataUrl: z.string().max(350000).optional(),
+});
+
+export const ClientInputSchema = z.object({
+  name: z.string().trim().min(1, 'Nom requis').max(120),
+  phone: z.string().trim().max(40).optional(),
+  address: z.string().trim().max(200).optional(),
+  kind: z.enum(['seller', 'buyer', 'both']),
+  idNumber: z.string().trim().max(60).optional(),
+  idPhotoDataUrl: z.string().max(350000).optional(),
+  balanceXof: z.number(),
+  notes: z.string().trim().max(400).optional(),
+});
+
+export const ExpenseInputSchema = z.object({
+  category: z.enum(['transport', 'salary', 'rent', 'security', 'equipment', 'other']),
+  amountXof: z.number().positive('Montant positif requis'),
+  paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+  description: z.string().trim().min(1, 'Description requise').max(240),
+  expenseDate: z.string().min(1).max(40),
+});
+
+export const StockAdjustmentSchema = z.object({
+  goldForm: z.enum(['nuggets', 'powder', 'ingot', 'jewelry']),
+  movementType: z.enum(['adjustment', 'smelting']),
+  grossDeltaGrams: z.number().refine((v) => v !== 0, 'Variation non nulle requise'),
+  pureDeltaGrams: z.number(),
+  reason: z.string().trim().min(2, 'Justification requise').max(240),
+});
+
+export function sanitizeId(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return cleaned.slice(0, 128) || 'id_0';
+}
+
+export function generateSafeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return sanitizeId(`${prefix}_${Date.now()}_${rand}`);
+}
+
+export async function compressImageFile(
+  file: File,
+  maxDim = 640,
+  squareContain = false
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Impossible de lire image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Image invalide'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const drawW = Math.max(1, Math.round(img.width * scale));
+        const drawH = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        if (squareContain) {
+          const box = Math.max(drawW, drawH);
+          canvas.width = box;
+          canvas.height = box;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Contexte canvas indisponible'));
+            return;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, box, box);
+          const offsetX = Math.round((box - drawW) / 2);
+          const offsetY = Math.round((box - drawH) / 2);
+          ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+          resolve(canvas.toDataURL('image/png'));
+          return;
+        }
+        canvas.width = drawW;
+        canvas.height = drawH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Contexte canvas indisponible'));
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, drawW, drawH);
+        ctx.drawImage(img, 0, 0, drawW, drawH);
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}

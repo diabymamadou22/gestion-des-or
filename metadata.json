@@ -1,0 +1,6 @@
+{
+  "name": "SanuGold Mali — Comptoir d'Or & Négoce",
+  "description": "Application offline-first de conversion d'or, gestion des achats/ventes, stock, caisse et synchronisation multi-appareils pour les négociants d'or au Mali (FCFA / XOF).",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

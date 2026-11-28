@@ -1,0 +1,262 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public workspace profile and preferences for a Mali gold shop user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "employee"] },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "preferredLang": { "type": "string", "enum": ["fr", "bm", "en"] },
+        "theme": { "type": "string", "enum": ["daylight", "dark"] },
+        "pinEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "shopId", "preferredLang", "theme", "pinEnabled", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII and security secrets for a user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "pinHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted admin marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Gold trading shop (Comptoir d'or) configuration, rates, and authorized members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "logoDataUrl": { "type": "string", "maxLength": 350000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array", "description": "Bounded list of member UIDs (max 20)" },
+        "defaultCurrency": { "type": "string", "enum": ["XOF", "USD", "EUR"] },
+        "defaultUnit": { "type": "string", "enum": ["g", "kg", "oz", "tola", "mithqal"] },
+        "lossPercent": { "type": "number" },
+        "buyPrice24kXof": { "type": "number" },
+        "sellPrice24kXof": { "type": "number" },
+        "worldGoldUsdOz": { "type": "number" },
+        "usdToXof": { "type": "number" },
+        "eurToXof": { "type": "number" },
+        "marginPercent": { "type": "number" },
+        "alertThresholdXof": { "type": "number" },
+        "nextReceiptSeq": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerId", "memberUids", "defaultCurrency", "defaultUnit", "lossPercent", "buyPrice24kXof", "sellPrice24kXof", "usdToXof", "eurToXof", "nextReceiptSeq", "createdAt", "updatedAt"]
+    },
+    "GoldTransaction": {
+      "title": "GoldTransaction",
+      "description": "Gold purchase or sale transaction with purity, weight, payment method, and audit state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["buy", "sell"] },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "goldForm": { "type": "string", "enum": ["nuggets", "powder", "ingot", "jewelry"] },
+        "grossWeightGrams": { "type": "number" },
+        "waterWeightGrams": { "type": "number" },
+        "density": { "type": "number" },
+        "carat": { "type": "number" },
+        "purityThousandths": { "type": "number" },
+        "pureWeightGrams": { "type": "number" },
+        "lossPercent": { "type": "number" },
+        "netPureWeightGrams": { "type": "number" },
+        "unitPriceXof": { "type": "number" },
+        "totalXof": { "type": "number" },
+        "paidXof": { "type": "number" },
+        "remainingXof": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "orange_money", "moov_money", "bank"] },
+        "txDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "photoDataUrl": { "type": "string", "maxLength": 350000 },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "receiptNumber", "shopId", "ownerId", "memberUids", "createdByUid", "createdByName", "type", "status", "clientName", "goldForm", "grossWeightGrams", "purityThousandths", "pureWeightGrams", "lossPercent", "netPureWeightGrams", "unitPriceXof", "totalXof", "paidXof", "remainingXof", "paymentMethod", "txDate", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "ClientContact": {
+      "title": "ClientContact",
+      "description": "Gold seller or buyer contact record with credit/debt tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "kind": { "type": "string", "enum": ["seller", "buyer", "both"] },
+        "idNumber": { "type": "string", "maxLength": 60 },
+        "idPhotoDataUrl": { "type": "string", "maxLength": 350000 },
+        "balanceXof": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "name", "kind", "balanceXof", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Gold inventory movement or manual adjustment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "goldForm": { "type": "string", "enum": ["nuggets", "powder", "ingot", "jewelry"] },
+        "movementType": { "type": "string", "enum": ["purchase", "sale", "adjustment", "smelting"] },
+        "grossDeltaGrams": { "type": "number" },
+        "pureDeltaGrams": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "referenceTxId": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "goldForm", "movementType", "grossDeltaGrams", "pureDeltaGrams", "reason", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "CashExpense": {
+      "title": "CashExpense",
+      "description": "Operational expense or cash register adjustment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "category": { "type": "string", "enum": ["transport", "salary", "rent", "security", "equipment", "other"] },
+        "amountXof": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "orange_money", "moov_money", "bank"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "expenseDate": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "category", "amountXof", "paymentMethod", "description", "expenseDate", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "RateHistoryEntry": {
+      "title": "RateHistoryEntry",
+      "description": "Daily gold price & FX snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "buyPrice24kXof": { "type": "number" },
+        "sellPrice24kXof": { "type": "number" },
+        "worldGoldUsdOz": { "type": "number" },
+        "usdToXof": { "type": "number" },
+        "eurToXof": { "type": "number" },
+        "recordedAt": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "buyPrice24kXof", "sellPrice24kXof", "usdToXof", "eurToXof", "recordedAt", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit log entry for sensitive actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "employee"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "actorUid", "actorName", "actorRole", "action", "entityType", "entityId", "details", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public workspace profile and preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII and PIN hash for the user."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Platform admin registry."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Gold trading shop configuration and live rates."
+    },
+    "/shops/{shopId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/GoldTransaction" },
+      "description": "Gold buy and sell transactions."
+    },
+    "/shops/{shopId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientContact" },
+      "description": "Clients and suppliers with debt/credit balances."
+    },
+    "/shops/{shopId}/stockMovements/{moveId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Gold inventory movements."
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/CashExpense" },
+      "description": "Cash register expenses."
+    },
+    "/shops/{shopId}/rateHistory/{rateId}": {
+      "schema": { "$ref": "#/entities/RateHistoryEntry" },
+      "description": "Historical daily gold prices."
+    },
+    "/shops/{shopId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs."
+    }
+  }
+}
