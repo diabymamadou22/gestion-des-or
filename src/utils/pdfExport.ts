@@ -1,21 +1,118 @@
 import { jsPDF } from 'jspdf';
 import { getDefaultLogoPngDataUrl } from '../components/CompanyLogo';
-import type { CashExpense, GoldTransaction, Language, ShopConfig } from '../types/domain';
+import type {
+  CashExpense,
+  GoldTransaction,
+  Language,
+  PrintFormat,
+  ShopConfig,
+} from '../types/domain';
 import { formatGrams, formatXof } from './goldMath';
 import { labelGoldForm, labelPaymentMethod } from './i18n';
 
 export function generateReceiptPdf(
   tx: GoldTransaction,
   shop: ShopConfig,
-  lang: Language = 'fr'
+  lang: Language = 'fr',
+  format: PrintFormat = 'a4'
 ): void {
+  const isBuy = tx.type === 'buy';
+  const caratDisplay = tx.carat ?? (tx.purityThousandths / 1000) * 24;
+  const unitCaratPrice = Math.round(tx.unitPriceXof * (caratDisplay / 24));
+
+  if (format === 'thermal') {
+    const doc = new jsPDF({ unit: 'mm', format: [80, 150] });
+    let y = 8;
+    const left = 5;
+    const right = 75;
+    const center = 40;
+
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(11);
+    doc.text(shop.name.toUpperCase().slice(0, 26), center, y, { align: 'center' });
+    y += 4.5;
+
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(8);
+    if (shop.address) {
+      doc.text(shop.address.slice(0, 34), center, y, { align: 'center' });
+      y += 3.8;
+    }
+    if (shop.phone) {
+      doc.text(`Tel: ${shop.phone}`, center, y, { align: 'center' });
+      y += 3.8;
+    }
+
+    y += 1;
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(9);
+    doc.text(isBuy ? "BORDEREAU D'ACHAT" : 'RECU DE VENTE', center, y, { align: 'center' });
+    y += 4;
+    doc.text(tx.receiptNumber, center, y, { align: 'center' });
+    y += 3.8;
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(7.5);
+    doc.text(new Date(tx.txDate).toLocaleString('fr-FR'), center, y, { align: 'center' });
+    y += 3;
+
+    doc.setLineDashPattern([1, 1], 0);
+    doc.line(left, y, right, y);
+    doc.setLineDashPattern([], 0);
+    y += 4.5;
+
+    const lineRow = (label: string, value: string, bold = false) => {
+      doc.setFont('courier', bold ? 'bold' : 'normal');
+      doc.setFontSize(8.5);
+      doc.text(label, left, y);
+      doc.text(value, right, y, { align: 'right' });
+      y += 4.5;
+    };
+
+    lineRow(isBuy ? 'Fournisseur:' : 'Client:', tx.clientName.slice(0, 20), true);
+    lineRow('Forme:', labelGoldForm(tx.goldForm, lang));
+    lineRow('Poids pese:', formatGrams(tx.grossWeightGrams, 2), true);
+    if (tx.waterWeightGrams && tx.waterWeightGrams > 0) {
+      lineRow('Eaux / Dens:', `${tx.waterWeightGrams.toFixed(2)}g (${tx.density?.toFixed(3) ?? '-'})`);
+    }
+    lineRow('Carat / Titre:', `${caratDisplay.toFixed(1)}K (${tx.purityThousandths})`, true);
+    lineRow('Basse 24K:', `${Math.round(tx.unitPriceXof).toLocaleString('fr-FR')} F`);
+    lineRow(`U/Base (${caratDisplay.toFixed(1)}K):`, `${unitCaratPrice.toLocaleString('fr-FR')} F/g`);
+    if (tx.lossPercent > 0) {
+      lineRow('Perte / Fonte:', `${tx.lossPercent.toFixed(1)}%`);
+    }
+
+    doc.setLineDashPattern([1, 1], 0);
+    doc.line(left, y - 1, right, y - 1);
+    doc.setLineDashPattern([], 0);
+    y += 3.5;
+
+    lineRow('TOTAL:', formatXof(tx.totalXof), true);
+    lineRow(`Paye (${labelPaymentMethod(tx.paymentMethod, lang).slice(0, 12)}):`, formatXof(tx.paidXof));
+    lineRow('Reste:', formatXof(tx.remainingXof), true);
+
+    y += 2;
+    doc.setLineDashPattern([1, 1], 0);
+    doc.line(left, y - 1, right, y - 1);
+    doc.setLineDashPattern([], 0);
+    y += 4;
+
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(7.5);
+    doc.text(`Operateur: ${tx.createdByName}`, center, y, { align: 'center' });
+    y += 4;
+    doc.setFont('courier', 'bold');
+    doc.text('Merci pour votre confiance', center, y, { align: 'center' });
+
+    doc.save(`${tx.receiptNumber}_80mm.pdf`);
+    return;
+  }
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = 210;
   const margin = 16;
   const contentW = pageW - margin * 2;
   const rightX = pageW - margin - 6;
   const leftX = margin + 6;
-  const isBuy = tx.type === 'buy';
 
   // Outer luxury border frame
   doc.setDrawColor(203, 213, 225);
@@ -149,8 +246,6 @@ export function generateReceiptPdf(
 
   // Assay row
   y += 10;
-  const caratDisplay = tx.carat ?? (tx.purityThousandths / 1000) * 24;
-  const unitCaratPrice = Math.round(tx.unitPriceXof * (caratDisplay / 24));
 
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(226, 232, 240);

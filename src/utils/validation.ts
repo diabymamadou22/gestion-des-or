@@ -45,6 +45,14 @@ export const StockAdjustmentSchema = z.object({
   reason: z.string().trim().min(2, 'Justification requise').max(240),
 });
 
+export const CashAdjustmentSchema = z.object({
+  type: z.enum(['deposit', 'withdrawal']),
+  amountXof: z.number().positive('Montant positif requis'),
+  paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+  description: z.string().trim().min(1, 'Motif requis').max(240),
+  entryDate: z.string().min(1).max(40),
+});
+
 export function sanitizeId(raw: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_');
   return cleaned.slice(0, 128) || 'id_0';

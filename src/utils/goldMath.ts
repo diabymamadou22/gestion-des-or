@@ -147,9 +147,189 @@ export function calculateDensity(weightGrams: number, waterGrams: number): numbe
 }
 
 /**
- * Barème international de désignation du carat par densité hydrostatique (g/cm³)
- * Références normes joaillerie & essayage international (Or jaune standard Au-Ag-Cu)
+ * Barème officiel de désignation du carat de l'or du 24 au 10 carats (densité hydrostatique)
+ * Colonnes 16 à 10 carats transcrites exactement du barème de référence (13,00 à 15,55),
+ * prolongées sans discontinuité sur la courbe Au (19,32) / Ag (10,55) de 17 à 24 carats.
  */
+export interface BaremeStep {
+  carat: number;
+  minDensity: number;
+  maxDensity: number;
+}
+
+export interface BaremeColumn {
+  baseCarat: number;
+  title: string;
+  fineGramsPerKg: string;
+  discountPercent: string;
+  steps: BaremeStep[]; // Ordered from .90 down to .00 (or 24.00)
+}
+
+function buildUpperColumn(
+  baseCarat: number,
+  fineGramsPerKg: string,
+  discountPercent: string
+): BaremeColumn {
+  const d = (k: number) => 1 / ((k / 24) / 19.32 + (1 - k / 24) / 10.55);
+  const steps: BaremeStep[] = [];
+  if (baseCarat === 24) {
+    steps.push({ carat: 24.0, minDensity: 19.32, maxDensity: 25.0 });
+  } else {
+    for (let sub = 9; sub >= 0; sub--) {
+      const k = Number((baseCarat + sub / 10).toFixed(1));
+      const minD = k === 17.0 ? 15.56 : Number(d(k).toFixed(2));
+      const maxD = Number((d(Number((k + 0.1).toFixed(1))) - 0.01).toFixed(2));
+      steps.push({ carat: k, minDensity: minD, maxDensity: maxD });
+    }
+  }
+  return {
+    baseCarat,
+    title: `${baseCarat} CARATS`,
+    fineGramsPerKg,
+    discountPercent,
+    steps,
+  };
+}
+
+export const GOLD_BAREME_COLUMNS: BaremeColumn[] = [
+  buildUpperColumn(24, '1000g/1000', '0%'),
+  buildUpperColumn(23, '958,3g/1000', '-4,17%'),
+  buildUpperColumn(22, '916,6g/1000', '-8,33%'),
+  buildUpperColumn(21, '875g/1000', '-12,50%'),
+  buildUpperColumn(20, '833,3g/1000', '-16,67%'),
+  buildUpperColumn(19, '791,6g/1000', '-20,83%'),
+  buildUpperColumn(18, '750g/1000', '-25,00%'),
+  buildUpperColumn(17, '708,3g/1000', '-29,17%'),
+  {
+    baseCarat: 16,
+    title: '16 CARATS',
+    fineGramsPerKg: '666,6g/1000',
+    discountPercent: '-33,34%',
+    steps: [
+      { carat: 16.9, minDensity: 15.51, maxDensity: 15.55 },
+      { carat: 16.8, minDensity: 15.47, maxDensity: 15.50 },
+      { carat: 16.7, minDensity: 15.43, maxDensity: 15.46 },
+      { carat: 16.6, minDensity: 15.38, maxDensity: 15.42 },
+      { carat: 16.5, minDensity: 15.34, maxDensity: 15.37 },
+      { carat: 16.4, minDensity: 15.30, maxDensity: 15.33 },
+      { carat: 16.3, minDensity: 15.26, maxDensity: 15.29 },
+      { carat: 16.2, minDensity: 15.22, maxDensity: 15.25 },
+      { carat: 16.1, minDensity: 15.17, maxDensity: 15.21 },
+      { carat: 16.0, minDensity: 15.13, maxDensity: 15.16 },
+    ],
+  },
+  {
+    baseCarat: 15,
+    title: '15 CARATS',
+    fineGramsPerKg: '625g/1000',
+    discountPercent: '-37,50%',
+    steps: [
+      { carat: 15.9, minDensity: 15.09, maxDensity: 15.12 },
+      { carat: 15.8, minDensity: 15.05, maxDensity: 15.08 },
+      { carat: 15.7, minDensity: 15.01, maxDensity: 15.04 },
+      { carat: 15.6, minDensity: 14.97, maxDensity: 15.00 },
+      { carat: 15.5, minDensity: 14.93, maxDensity: 14.96 },
+      { carat: 15.4, minDensity: 14.89, maxDensity: 14.92 },
+      { carat: 15.3, minDensity: 14.85, maxDensity: 14.88 },
+      { carat: 15.2, minDensity: 14.81, maxDensity: 14.84 },
+      { carat: 15.1, minDensity: 14.77, maxDensity: 14.80 },
+      { carat: 15.0, minDensity: 14.73, maxDensity: 14.76 },
+    ],
+  },
+  {
+    baseCarat: 14,
+    title: '14 CARATS',
+    fineGramsPerKg: '583,3g/1000',
+    discountPercent: '-41,67%',
+    steps: [
+      { carat: 14.9, minDensity: 14.69, maxDensity: 14.72 },
+      { carat: 14.8, minDensity: 14.65, maxDensity: 14.68 },
+      { carat: 14.7, minDensity: 14.61, maxDensity: 14.64 },
+      { carat: 14.6, minDensity: 14.57, maxDensity: 14.60 },
+      { carat: 14.5, minDensity: 14.54, maxDensity: 14.56 },
+      { carat: 14.4, minDensity: 14.50, maxDensity: 14.53 },
+      { carat: 14.3, minDensity: 14.46, maxDensity: 14.49 },
+      { carat: 14.2, minDensity: 14.42, maxDensity: 14.45 },
+      { carat: 14.1, minDensity: 14.38, maxDensity: 14.41 },
+      { carat: 14.0, minDensity: 14.35, maxDensity: 14.37 },
+    ],
+  },
+  {
+    baseCarat: 13,
+    title: '13 CARATS',
+    fineGramsPerKg: '541,6g/1000',
+    discountPercent: '-45,85%',
+    steps: [
+      { carat: 13.9, minDensity: 14.31, maxDensity: 14.34 },
+      { carat: 13.8, minDensity: 14.27, maxDensity: 14.30 },
+      { carat: 13.7, minDensity: 14.24, maxDensity: 14.26 },
+      { carat: 13.6, minDensity: 14.20, maxDensity: 14.23 },
+      { carat: 13.5, minDensity: 14.16, maxDensity: 14.19 },
+      { carat: 13.4, minDensity: 14.13, maxDensity: 14.15 },
+      { carat: 13.3, minDensity: 14.09, maxDensity: 14.12 },
+      { carat: 13.2, minDensity: 14.06, maxDensity: 14.08 },
+      { carat: 13.1, minDensity: 14.02, maxDensity: 14.05 },
+      { carat: 13.0, minDensity: 13.98, maxDensity: 14.01 },
+    ],
+  },
+  {
+    baseCarat: 12,
+    title: '12 CARATS',
+    fineGramsPerKg: '500g/1000',
+    discountPercent: '-50%',
+    steps: [
+      { carat: 12.9, minDensity: 13.95, maxDensity: 13.97 },
+      { carat: 12.8, minDensity: 13.91, maxDensity: 13.94 },
+      { carat: 12.7, minDensity: 13.88, maxDensity: 13.90 },
+      { carat: 12.6, minDensity: 13.84, maxDensity: 13.87 },
+      { carat: 12.5, minDensity: 13.81, maxDensity: 13.83 },
+      { carat: 12.4, minDensity: 13.78, maxDensity: 13.80 },
+      { carat: 12.3, minDensity: 13.74, maxDensity: 13.77 },
+      { carat: 12.2, minDensity: 13.71, maxDensity: 13.73 },
+      { carat: 12.1, minDensity: 13.67, maxDensity: 13.70 },
+      { carat: 12.0, minDensity: 13.64, maxDensity: 13.66 },
+    ],
+  },
+  {
+    baseCarat: 11,
+    title: '11 CARATS',
+    fineGramsPerKg: '458,3g/1000',
+    discountPercent: '-54,17%',
+    steps: [
+      { carat: 11.9, minDensity: 13.61, maxDensity: 13.63 },
+      { carat: 11.8, minDensity: 13.57, maxDensity: 13.60 },
+      { carat: 11.7, minDensity: 13.54, maxDensity: 13.56 },
+      { carat: 11.6, minDensity: 13.51, maxDensity: 13.53 },
+      { carat: 11.5, minDensity: 13.47, maxDensity: 13.50 },
+      { carat: 11.4, minDensity: 13.44, maxDensity: 13.46 },
+      { carat: 11.3, minDensity: 13.41, maxDensity: 13.43 },
+      { carat: 11.2, minDensity: 13.38, maxDensity: 13.40 },
+      { carat: 11.1, minDensity: 13.34, maxDensity: 13.37 },
+      { carat: 11.0, minDensity: 13.31, maxDensity: 13.33 },
+    ],
+  },
+  {
+    baseCarat: 10,
+    title: '10 CARATS',
+    fineGramsPerKg: '416,6g/1000',
+    discountPercent: '-58,247%',
+    steps: [
+      { carat: 10.9, minDensity: 13.28, maxDensity: 13.30 },
+      { carat: 10.8, minDensity: 13.25, maxDensity: 13.27 },
+      { carat: 10.7, minDensity: 13.22, maxDensity: 13.24 },
+      { carat: 10.6, minDensity: 13.18, maxDensity: 13.21 },
+      { carat: 10.5, minDensity: 13.15, maxDensity: 13.17 },
+      { carat: 10.4, minDensity: 13.12, maxDensity: 13.14 },
+      { carat: 10.3, minDensity: 13.09, maxDensity: 13.11 },
+      { carat: 10.2, minDensity: 13.06, maxDensity: 13.08 },
+      { carat: 10.1, minDensity: 13.03, maxDensity: 13.05 },
+      { carat: 10.0, minDensity: 13.00, maxDensity: 13.02 },
+    ],
+  },
+];
+
+const ALL_BAREME_STEPS: BaremeStep[] = GOLD_BAREME_COLUMNS.flatMap((col) => col.steps);
+
 export interface DensityBaremeEntry {
   carat: number;
   label: string;
@@ -160,58 +340,63 @@ export interface DensityBaremeEntry {
   rangeLabel: string;
 }
 
-export const INTERNATIONAL_GOLD_DENSITY_BAREME: DensityBaremeEntry[] = [
-  { carat: 24, label: '24K', thousandths: 999, density: 19.32, minDensity: 18.95, maxDensity: 25.0, rangeLabel: '≥ 18,95' },
-  { carat: 23, label: '23K', thousandths: 958, density: 18.55, minDensity: 18.25, maxDensity: 18.9499, rangeLabel: '18,25 – 18,94' },
-  { carat: 22, label: '22K', thousandths: 916, density: 17.75, minDensity: 17.40, maxDensity: 18.2499, rangeLabel: '17,40 – 18,24' },
-  { carat: 21, label: '21K', thousandths: 875, density: 17.00, minDensity: 16.75, maxDensity: 17.3999, rangeLabel: '16,75 – 17,39' },
-  { carat: 20, label: '20K', thousandths: 833, density: 16.45, minDensity: 16.20, maxDensity: 16.7499, rangeLabel: '16,20 – 16,74' },
-  { carat: 19, label: '19K', thousandths: 792, density: 15.95, minDensity: 15.75, maxDensity: 16.1999, rangeLabel: '15,75 – 16,19' },
-  { carat: 18, label: '18K', thousandths: 750, density: 15.50, minDensity: 14.85, maxDensity: 15.7499, rangeLabel: '14,85 – 15,74' },
-  { carat: 16, label: '16K', thousandths: 667, density: 14.30, minDensity: 13.70, maxDensity: 14.8499, rangeLabel: '13,70 – 14,84' },
-  { carat: 14, label: '14K', thousandths: 585, density: 13.07, minDensity: 12.70, maxDensity: 13.6999, rangeLabel: '12,70 – 13,69' },
-  { carat: 12, label: '12K', thousandths: 500, density: 12.30, minDensity: 11.95, maxDensity: 12.6999, rangeLabel: '11,95 – 12,69' },
-  { carat: 10, label: '10K', thousandths: 417, density: 11.57, minDensity: 11.35, maxDensity: 11.9499, rangeLabel: '11,35 – 11,94' },
-  { carat: 9, label: '9K', thousandths: 375, density: 11.15, minDensity: 10.95, maxDensity: 11.3499, rangeLabel: '10,95 – 11,34' },
-  { carat: 8, label: '8K', thousandths: 333, density: 10.80, minDensity: 10.60, maxDensity: 10.9499, rangeLabel: '10,60 – 10,94' },
-];
+export const INTERNATIONAL_GOLD_DENSITY_BAREME: DensityBaremeEntry[] = GOLD_BAREME_COLUMNS.map(
+  (col) => {
+    const minDensity = col.steps[col.steps.length - 1].minDensity;
+    const maxDensity = col.steps[0].maxDensity;
+    return {
+      carat: col.baseCarat,
+      label: `${col.baseCarat}K`,
+      thousandths: col.baseCarat === 24 ? 999 : Math.round((col.baseCarat / 24) * 1000),
+      density: minDensity,
+      minDensity,
+      maxDensity,
+      rangeLabel:
+        col.baseCarat === 24
+          ? `≥ ${minDensity.toFixed(2).replace('.', ',')}`
+          : `${minDensity.toFixed(2).replace('.', ',')} – ${maxDensity.toFixed(2).replace('.', ',')}`,
+    };
+  }
+);
 
 export function getDensityStandardDesignation(density: number): DensityBaremeEntry | null {
-  if (!Number.isFinite(density) || density < 10.6) return null;
-  if (density >= 18.95) return INTERNATIONAL_GOLD_DENSITY_BAREME[0];
+  if (!Number.isFinite(density) || density < 13.0) return null;
+  const dRounded = Math.round(density * 100) / 100;
+  if (dRounded >= 19.32) return INTERNATIONAL_GOLD_DENSITY_BAREME[0];
   return (
     INTERNATIONAL_GOLD_DENSITY_BAREME.find(
-      (entry) => density >= entry.minDensity && density <= entry.maxDensity
+      (entry) => dRounded >= entry.minDensity && dRounded <= entry.maxDensity
     ) ?? null
   );
 }
 
 /**
- * Calcule le carat exact par interpolation linéaire sur le barème international
- * (19.32 -> 24K | 17.75 -> 22K | 17.00 -> 21K | 15.50 -> 18K | 13.07 -> 14K | 11.57 -> 10K)
+ * Retourne la tranche exacte du barème (pas de 0,1K) correspondant à une densité donnée.
+ */
+export function getExactBaremeStep(density: number): BaremeStep | null {
+  if (!Number.isFinite(density) || density < 13.0) return null;
+  const dRounded = Math.round(density * 100) / 100;
+  if (dRounded >= 19.32) return ALL_BAREME_STEPS[0];
+  return (
+    ALL_BAREME_STEPS.find(
+      (step) => dRounded >= step.minDensity && dRounded <= step.maxDensity
+    ) ?? null
+  );
+}
+
+/**
+ * Calcule le carat exact à partir de la densité selon le barème officiel 24K -> 10K.
+ * Pour densité >= 13,00, utilise exactement la tranche 0,1K du barème.
+ * Pour densité < 13,00 (entre 10,55 et 13,00), prolonge sur la même courbe Au/Ag.
  */
 export function estimateCaratFromDensity(density: number): number {
-  if (!Number.isFinite(density) || density < 10.6) return 0;
-  if (density >= INTERNATIONAL_GOLD_DENSITY_BAREME[0].density) return 24;
+  if (!Number.isFinite(density) || density <= 10.55) return 0;
+  const step = getExactBaremeStep(density);
+  if (step) return step.carat;
 
-  const lowest = INTERNATIONAL_GOLD_DENSITY_BAREME[INTERNATIONAL_GOLD_DENSITY_BAREME.length - 1];
-  if (density < lowest.density) {
-    // 10.60 -> 7.5K, 10.80 -> 8.0K
-    const ratio = (density - 10.6) / (lowest.density - 10.6);
-    return Number((7.5 + ratio * (lowest.carat - 7.5)).toFixed(1));
-  }
-
-  for (let i = 0; i < INTERNATIONAL_GOLD_DENSITY_BAREME.length - 1; i++) {
-    const upper = INTERNATIONAL_GOLD_DENSITY_BAREME[i];
-    const lower = INTERNATIONAL_GOLD_DENSITY_BAREME[i + 1];
-    if (density <= upper.density && density >= lower.density) {
-      const ratio = (density - lower.density) / (upper.density - lower.density);
-      const exact = lower.carat + ratio * (upper.carat - lower.carat);
-      return Math.min(24, Math.max(0, Number(exact.toFixed(1))));
-    }
-  }
-
-  return 0;
+  // Sous 13.00 (< 10K): courbe Au (19.32) / Ag (10.55)
+  const wAu = (1 / density - 1 / 10.55) / (1 / 19.32 - 1 / 10.55);
+  return Math.min(9.9, Math.max(0, Number((wAu * 24).toFixed(1))));
 }
 
 export interface MaliExcelCalculation {
@@ -220,6 +405,7 @@ export interface MaliExcelCalculation {
   waterGrams: number;
   density: number;
   carat: number;
+  exactStep: BaremeStep | null;
   standardDesignation: DensityBaremeEntry | null;
   purityThousandths: number;
   unitPriceForCaratXof: number; // U/BASE = BASE * (CARAT / 24)
@@ -239,6 +425,7 @@ export function calculateMaliExcelRow(params: {
   const weightGrams = Math.max(0, params.weightGrams || 0);
   const waterGrams = Math.max(0, params.waterGrams || 0);
   const density = calculateDensity(weightGrams, waterGrams);
+  const exactStep = density > 0 ? getExactBaremeStep(density) : null;
   const standardDesignation = density > 0 ? getDensityStandardDesignation(density) : null;
 
   const carat =
@@ -262,6 +449,7 @@ export function calculateMaliExcelRow(params: {
     waterGrams,
     density,
     carat,
+    exactStep,
     standardDesignation,
     purityThousandths,
     unitPriceForCaratXof,

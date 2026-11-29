@@ -1,6 +1,8 @@
+import { flushSync } from 'react-dom';
 import { create } from 'zustand';
 import type {
   AuditLog,
+  CashAdjustment,
   CashExpense,
   ClientContact,
   ConverterSnapshot,
@@ -8,6 +10,7 @@ import type {
   GoldTransaction,
   Language,
   NavTab,
+  PrintFormat,
   RateHistoryEntry,
   ShopConfig,
   StockMovement,
@@ -15,15 +18,18 @@ import type {
   SyncQueueItem,
   TeamMember,
   ThemeMode,
+  TransactionType,
   UserProfile,
   UserRole,
   WeighingLotRow,
 } from '../types/domain';
 import {
   createDefaultSnapshot,
+  loadSnapshotFromIndexedDb,
   localRepo,
   mergeLastWriteWins,
   pullShopDataFromFirestore,
+  saveSnapshotToIndexedDb,
   syncQueueItemToFirestore,
   type LocalDatabaseSnapshot,
 } from '../database/repository';
@@ -41,15 +47,21 @@ interface AppState extends LocalDatabaseSnapshot {
   lastSyncError: string | null;
   conflictsResolvedCount: number;
   prefillTransactionFromConverter: ConverterSnapshot | null;
+  editingTransaction: GoldTransaction | null;
   newTransactionModalOpen: boolean;
+  defaultTransactionType: TransactionType;
   printTransaction: GoldTransaction | null;
+  printFormat: PrintFormat;
   weighingRows: WeighingLotRow[];
+  cashAdjustments: CashAdjustment[];
 
   // Navigation & UI
   setActiveTab: (tab: NavTab) => void;
-  setNewTransactionModalOpen: (open: boolean) => void;
+  setNewTransactionModalOpen: (open: boolean, defaultType?: TransactionType) => void;
   setPrefillTransaction: (snap: ConverterSnapshot | null) => void;
-  triggerDirectPrint: (tx: GoldTransaction) => void;
+  setEditingTransaction: (tx: GoldTransaction | null) => void;
+  triggerDirectPrint: (tx: GoldTransaction, format?: PrintFormat) => void;
+  setPrintFormat: (format: PrintFormat) => void;
   clearPrintTransaction: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (lang: Language) => void;
@@ -67,6 +79,8 @@ interface AppState extends LocalDatabaseSnapshot {
   setPinCode: (pin: string | null) => void;
   unlockWithPin: (pin: string) => boolean;
   lockApp: () => void;
+  setAdminPinCode: (pin: string | null) => void;
+  verifyAdminPin: (pin: string) => boolean;
 
   // Business Mutations (Offline-first + Queue)
   addConverterSnapshot: (snap: ConverterSnapshot) => void;
@@ -95,6 +109,21 @@ interface AppState extends LocalDatabaseSnapshot {
       | 'localUpdatedAt'
     >
   ) => GoldTransaction;
+  updateTransaction: (
+    txId: string,
+    patch: Omit<
+      GoldTransaction,
+      | 'id'
+      | 'receiptNumber'
+      | 'shopId'
+      | 'ownerId'
+      | 'memberUids'
+      | 'createdByUid'
+      | 'createdByName'
+      | 'status'
+      | 'localUpdatedAt'
+    >
+  ) => GoldTransaction | null;
   cancelTransaction: (txId: string, reason: string) => void;
   deleteTransaction: (txId: string) => void;
   recordTransactionPayment: (txId: string, additionalPaidXof: number) => void;
@@ -117,6 +146,10 @@ interface AppState extends LocalDatabaseSnapshot {
     expense: Omit<CashExpense, 'id' | 'shopId' | 'ownerId' | 'memberUids' | 'createdByUid' | 'localUpdatedAt'>
   ) => void;
   deleteExpense: (expenseId: string) => void;
+  addCashAdjustment: (
+    entry: Omit<CashAdjustment, 'id' | 'shopId' | 'ownerId' | 'memberUids' | 'createdByUid' | 'localUpdatedAt'>
+  ) => void;
+  deleteCashAdjustment: (entryId: string) => void;
   addTeamMember: (name: string, phone: string, role: UserRole) => void;
   toggleTeamMemberActive: (uid: string) => void;
   removeTeamMember: (uid: string) => void;
@@ -190,12 +223,14 @@ function persistState(state: AppState) {
     clients: state.clients,
     stockMovements: state.stockMovements,
     expenses: state.expenses,
+    cashAdjustments: state.cashAdjustments,
     rateHistory: state.rateHistory,
     auditLogs: state.auditLogs,
     converterHistory: state.converterHistory,
     weighingRows: state.weighingRows,
     syncQueue: state.syncQueue,
     pinHash: state.pinHash,
+    adminPinHash: state.adminPinHash,
     lastSyncedAt: state.lastSyncedAt,
   });
 }
@@ -204,6 +239,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   ...initialLocal,
   syncQueue: [],
   weighingRows: initialLocal.weighingRows || [],
+  cashAdjustments: initialLocal.cashAdjustments || [],
   activeTab: 'calculator',
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   isSyncing: false,
@@ -213,21 +249,42 @@ export const useAppStore = create<AppState>((set, get) => ({
   lastSyncError: null,
   conflictsResolvedCount: 0,
   prefillTransactionFromConverter: null,
+  editingTransaction: null,
   newTransactionModalOpen: false,
+  defaultTransactionType: 'buy',
   printTransaction: null,
+  printFormat: initialLocal.shop.printFormat || 'a4',
 
   setActiveTab: (activeTab) => set({ activeTab }),
-  setNewTransactionModalOpen: (newTransactionModalOpen) => set({ newTransactionModalOpen }),
+  setNewTransactionModalOpen: (newTransactionModalOpen, defaultType) =>
+    set((s) => ({
+      newTransactionModalOpen,
+      defaultTransactionType: defaultType ?? s.defaultTransactionType,
+      editingTransaction: newTransactionModalOpen ? s.editingTransaction : null,
+    })),
   setPrefillTransaction: (prefillTransactionFromConverter) =>
-    set({ prefillTransactionFromConverter }),
-  triggerDirectPrint: (tx) => {
-    set({ printTransaction: tx });
+    set({ prefillTransactionFromConverter, editingTransaction: null }),
+  setEditingTransaction: (editingTransaction) =>
+    set({
+      editingTransaction,
+      prefillTransactionFromConverter: null,
+      newTransactionModalOpen: Boolean(editingTransaction),
+    }),
+  triggerDirectPrint: (tx, format) => {
+    const resolvedFormat = format || get().shop.printFormat || 'a4';
+    flushSync(() => {
+      set({ printTransaction: tx, printFormat: resolvedFormat });
+    });
     if (typeof window !== 'undefined') {
-      setTimeout(() => {
+      try {
+        window.focus();
         window.print();
-      }, 90);
+      } catch {
+        // Fallback: Print preview modal remains open for manual print or PDF export
+      }
     }
   },
+  setPrintFormat: (printFormat) => set({ printFormat }),
   clearPrintTransaction: () => set({ printTransaction: null }),
 
   addWeighingRow: (row) => {
@@ -364,6 +421,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (state.profile.pinEnabled && state.pinHash) {
       set({ isLocked: true });
     }
+  },
+
+  setAdminPinCode: (pin) => {
+    set((state) => {
+      const adminPinHash = pin ? hashPinSimple(pin) : undefined;
+      const next = {
+        ...state,
+        adminPinHash,
+        profile: { ...state.profile, adminPinEnabled: Boolean(pin) },
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
+  verifyAdminPin: (pin) => {
+    const state = get();
+    if (!state.adminPinHash) return true;
+    return hashPinSimple(pin) === state.adminPinHash;
   },
 
   addConverterSnapshot: (snap) => {
@@ -636,6 +712,91 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // Stockage local immédiat
     return newTx;
+  },
+
+  updateTransaction: (txId, patch) => {
+    const state = get();
+    const oldTx = state.transactions.find((t) => t.id === txId);
+    if (!oldTx || oldTx.status !== 'active') return null;
+
+    const nowMs = Date.now();
+    const updatedTx: GoldTransaction = {
+      ...oldTx,
+      ...patch,
+      id: oldTx.id,
+      receiptNumber: oldTx.receiptNumber,
+      localUpdatedAt: nowMs,
+    };
+
+    // Ajuster les balances clients (annuler ancien reste puis appliquer le nouveau)
+    const updatedClients = state.clients.map((c) => {
+      let delta = 0;
+      if (oldTx.clientId === c.id && oldTx.remainingXof > 0) {
+        delta += oldTx.type === 'sell' ? -oldTx.remainingXof : oldTx.remainingXof;
+      }
+      if (updatedTx.clientId === c.id && updatedTx.remainingXof > 0) {
+        delta += updatedTx.type === 'sell' ? updatedTx.remainingXof : -updatedTx.remainingXof;
+      }
+      if (delta === 0) return c;
+      return { ...c, balanceXof: c.balanceXof + delta, localUpdatedAt: nowMs };
+    });
+
+    // Mettre à jour le mouvement de stock lié (ou le recréer s'il avait été retiré)
+    const sign = updatedTx.type === 'buy' ? 1 : -1;
+    let foundMove = false;
+    const updatedMoves = state.stockMovements.map((m) => {
+      if (m.referenceTxId !== txId) return m;
+      foundMove = true;
+      return {
+        ...m,
+        goldForm: updatedTx.goldForm,
+        movementType: updatedTx.type === 'buy' ? ('purchase' as const) : ('sale' as const),
+        grossDeltaGrams: sign * updatedTx.grossWeightGrams,
+        pureDeltaGrams: sign * updatedTx.netPureWeightGrams,
+        reason: `${updatedTx.type === 'buy' ? 'Achat' : 'Vente'} ${updatedTx.receiptNumber} (${updatedTx.clientName}) [Modifié]`,
+        localUpdatedAt: nowMs,
+      };
+    });
+
+    if (!foundMove) {
+      updatedMoves.unshift({
+        id: generateSafeId('stk'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        goldForm: updatedTx.goldForm,
+        movementType: updatedTx.type === 'buy' ? 'purchase' : 'sale',
+        grossDeltaGrams: sign * updatedTx.grossWeightGrams,
+        pureDeltaGrams: sign * updatedTx.netPureWeightGrams,
+        reason: `${updatedTx.type === 'buy' ? 'Achat' : 'Vente'} ${updatedTx.receiptNumber} (${updatedTx.clientName})`,
+        referenceTxId: updatedTx.id,
+        createdByUid: state.profile.uid,
+        localUpdatedAt: nowMs,
+      });
+    }
+
+    const audit = makeAudit(
+      state,
+      'UPDATE_TRANSACTION',
+      'transaction',
+      updatedTx.id,
+      `Modification ${updatedTx.receiptNumber} · ${updatedTx.clientName} · ${updatedTx.totalXof} FCFA`
+    );
+
+    set((curr) => {
+      const next: AppState = {
+        ...curr,
+        transactions: curr.transactions.map((t) => (t.id === txId ? updatedTx : t)),
+        stockMovements: updatedMoves,
+        clients: updatedClients,
+        auditLogs: [audit, ...curr.auditLogs].slice(0, 200),
+        editingTransaction: null,
+      };
+      persistState(next);
+      return next;
+    });
+
+    return updatedTx;
   },
 
   cancelTransaction: (txId, reason) => {
@@ -1165,6 +1326,55 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Stockage local immédiat
   },
 
+  addCashAdjustment: (input) => {
+    set((state) => {
+      const entry: CashAdjustment = {
+        ...input,
+        id: generateSafeId('cash'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        createdByUid: state.profile.uid,
+        localUpdatedAt: Date.now(),
+      };
+      const audit = makeAudit(
+        state,
+        entry.type === 'deposit' ? 'CASH_DEPOSIT' : 'CASH_WITHDRAWAL',
+        'cash',
+        entry.id,
+        `${entry.type === 'deposit' ? '+' : '-'}${entry.amountXof} FCFA (${entry.paymentMethod}) · ${entry.description}`
+      );
+      const next: AppState = {
+        ...state,
+        cashAdjustments: [entry, ...state.cashAdjustments],
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
+  deleteCashAdjustment: (entryId) => {
+    set((state) => {
+      const target = state.cashAdjustments.find((e) => e.id === entryId);
+      if (!target) return state;
+      const audit = makeAudit(
+        state,
+        'DELETE_CASH_ADJUSTMENT',
+        'cash',
+        entryId,
+        `Suppression mouvement caisse : ${target.description} (${target.amountXof} FCFA)`
+      );
+      const next: AppState = {
+        ...state,
+        cashAdjustments: state.cashAdjustments.filter((e) => e.id !== entryId),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
   addTeamMember: (name, phone, role) => {
     set((state) => {
       if (state.profile.role !== 'admin') return state;
@@ -1313,6 +1523,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   exportBackup: () => {
+    const nowIso = new Date().toISOString();
+    set((state) => {
+      const next: AppState = {
+        ...state,
+        shop: { ...state.shop, lastBackupExportAt: nowIso },
+      };
+      persistState(next);
+      return next;
+    });
     return localRepo.exportBackupJson(get());
   },
 
@@ -1560,6 +1779,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         clients: [],
         stockMovements: [],
         expenses: [],
+        cashAdjustments: [],
         weighingRows: [],
         converterHistory: [],
         syncQueue: queue,
@@ -1569,3 +1789,57 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 }));
+
+// Hydratation haute capacité asynchrone depuis IndexedDB (conserve photos et reçus volumineux)
+if (typeof window !== 'undefined') {
+  void loadSnapshotFromIndexedDb().then((idbSnap) => {
+    if (!idbSnap) {
+      // Première migration : sauvegarder l'état localStorage actuel vers IndexedDB
+      const curr = useAppStore.getState();
+      void saveSnapshotToIndexedDb({
+        profile: curr.profile,
+        shop: curr.shop,
+        transactions: curr.transactions,
+        clients: curr.clients,
+        stockMovements: curr.stockMovements,
+        expenses: curr.expenses,
+        cashAdjustments: curr.cashAdjustments,
+        rateHistory: curr.rateHistory,
+        auditLogs: curr.auditLogs,
+        converterHistory: curr.converterHistory,
+        weighingRows: curr.weighingRows,
+        syncQueue: curr.syncQueue,
+        pinHash: curr.pinHash,
+        adminPinHash: curr.adminPinHash,
+        lastSyncedAt: curr.lastSyncedAt,
+      });
+      return;
+    }
+
+    // Ne restaure depuis IndexedDB que s'il contient des données plus riches ou équivalentes (évite d'écraser si l'utilisateur a vidé)
+    const curr = useAppStore.getState();
+    const idbScore =
+      (idbSnap.transactions?.length || 0) +
+      (idbSnap.clients?.length || 0) +
+      (idbSnap.cashAdjustments?.length || 0);
+    const localScore =
+      curr.transactions.length + curr.clients.length + curr.cashAdjustments.length;
+
+    const idbHasMedia =
+      Boolean(idbSnap.shop.logoDataUrl) ||
+      idbSnap.transactions.some((t) => Boolean(t.photoDataUrl)) ||
+      idbSnap.clients.some((c) => Boolean(c.idPhotoDataUrl));
+
+    if (idbScore > localScore || (idbScore >= localScore && idbHasMedia)) {
+      applyThemeToDom(idbSnap.profile.theme);
+      useAppStore.setState({
+        ...idbSnap,
+        cashAdjustments: idbSnap.cashAdjustments || [],
+        weighingRows: idbSnap.weighingRows || [],
+        syncQueue: [],
+        isLocked: Boolean(idbSnap.profile.pinEnabled && idbSnap.pinHash),
+        printFormat: idbSnap.shop.printFormat || 'a4',
+      });
+    }
+  });
+}

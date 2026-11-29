@@ -10,11 +10,16 @@ export type TransactionStatus = 'active' | 'cancelled';
 export type ClientKind = 'seller' | 'buyer' | 'both';
 export type StockMovementType = 'purchase' | 'sale' | 'adjustment' | 'smelting';
 export type ExpenseCategory = 'transport' | 'salary' | 'rent' | 'security' | 'equipment' | 'other';
+export type CashAdjustmentType = 'deposit' | 'withdrawal';
+export type PrintFormat = 'a4' | 'thermal';
 
 export type NavTab =
   | 'calculator'
-  | 'ledger'
-  | 'vault'
+  | 'purchases'
+  | 'history'
+  | 'stock'
+  | 'cash'
+  | 'rates'
   | 'clients'
   | 'settings';
 
@@ -39,6 +44,7 @@ export interface UserProfile {
   preferredLang: Language;
   theme: ThemeMode;
   pinEnabled: boolean;
+  adminPinEnabled?: boolean;
   email?: string;
   phone?: string;
 }
@@ -63,6 +69,7 @@ export interface ShopConfig {
   teamMembers: TeamMember[];
   defaultCurrency: CurrencyCode;
   defaultUnit: GoldUnit;
+  printFormat?: PrintFormat;
   lossPercent: number;
   buyPrice24kXof: number;
   sellPrice24kXof: number;
@@ -71,8 +78,10 @@ export interface ShopConfig {
   eurToXof: number;
   marginPercent: number;
   alertThresholdXof: number;
+  minStockThresholds?: Partial<Record<GoldForm, number>>;
   nextReceiptSeq: number;
   lastRateFetchAt?: string;
+  lastBackupExportAt?: string;
 }
 
 export interface GoldTransaction {
@@ -148,6 +157,20 @@ export interface CashExpense {
   paymentMethod: PaymentMethod;
   description: string;
   expenseDate: string;
+  createdByUid: string;
+  localUpdatedAt: number;
+}
+
+export interface CashAdjustment {
+  id: string;
+  shopId: string;
+  ownerId: string;
+  memberUids: string[];
+  type: CashAdjustmentType;
+  amountXof: number;
+  paymentMethod: PaymentMethod;
+  description: string;
+  entryDate: string;
   createdByUid: string;
   localUpdatedAt: number;
 }

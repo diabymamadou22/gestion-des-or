@@ -81,25 +81,48 @@ export function RatesView() {
       })
       .join(' ');
 
+  const lang = useAppStore((s) => s.profile.preferredLang);
   const spreadXof = (Number.parseFloat(sellPrice) || 0) - (Number.parseFloat(buyPrice) || 0);
+  const thresholdExceeded =
+    shop.alertThresholdXof > 0 &&
+    (shop.sellPrice24kXof >= shop.alertThresholdXof ||
+      shop.buyPrice24kXof >= shop.alertThresholdXof);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
-      <form
-        onSubmit={handleSave}
-        className="lg:col-span-6 p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5"
-      >
-        <div className="flex items-center justify-between gap-3">
+    <div className="space-y-1.5">
+      {thresholdExceeded && (
+        <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-amber-950 dark:text-amber-200">
+                {lang === 'bm'
+                  ? `Kɔlɔsili : Bi sɔngɔ (${formatXof(shop.sellPrice24kXof)}/g) tɛmɛna dan kan (${formatXof(shop.alertThresholdXof)}/g)`
+                  : lang === 'en'
+                  ? `Price alert: 24K sell rate (${formatXof(shop.sellPrice24kXof)}/g) reached your threshold (${formatXof(shop.alertThresholdXof)}/g)`
+                  : `Alerte cours : le tarif 24K (${formatXof(shop.sellPrice24kXof)}/g) atteint votre seuil (${formatXof(shop.alertThresholdXof)}/g)`}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-1.5 items-start">
+        <form
+          onSubmit={handleSave}
+          className="lg:col-span-6 p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5"
+        >
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold text-slate-950 dark:text-white">
+            <h2 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white leading-tight">
               Prix du Jour (Basse 24K)
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Tarif utilisé par défaut dans la calculatrice
             </p>
           </div>
           {!isAdmin && (
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-400 shrink-0">
               <Lock className="w-3.5 h-3.5" />
               Patron requis
             </span>
@@ -107,14 +130,14 @@ export function RatesView() {
         </div>
 
         {savedNotice && (
-          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+          <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
             Prix du jour enregistrés.
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 gap-1.5">
           <div>
-            <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-0.5">
               Basse Achat 24K (g)
             </label>
             <input
@@ -123,11 +146,11 @@ export function RatesView() {
               disabled={!isAdmin}
               value={buyPrice}
               onChange={(e) => setBuyPrice(e.target.value)}
-              className="w-full min-h-[44px] sm:min-h-[48px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base sm:text-lg font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60"
+              className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-0.5">
               Basse Vente 24K (g)
             </label>
             <input
@@ -136,7 +159,7 @@ export function RatesView() {
               disabled={!isAdmin}
               value={sellPrice}
               onChange={(e) => setSellPrice(e.target.value)}
-              className="w-full min-h-[44px] sm:min-h-[48px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60"
+              className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60"
             />
           </div>
         </div>
@@ -147,37 +170,37 @@ export function RatesView() {
         </p>
 
         {/* Collapsible World Spot + FX + Alert */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setShowAdvanced(!showAdvanced)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+            className="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
           >
-            {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             <span>Cours mondial (USD), devises &amp; seuil d&apos;alerte</span>
           </button>
 
           {showAdvanced && (
-            <div className="mt-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
-                  <Globe className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+            <div className="mt-1.5 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                  <Globe className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                   <span>Cours mondial &amp; devises</span>
                 </div>
                 <button
                   type="button"
                   disabled={!isOnline || fetching}
                   onClick={handleFetchWorld}
-                  className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 text-slate-800 dark:text-slate-200 disabled:opacity-50"
+                  className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-800 dark:text-slate-200 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${fetching ? 'animate-spin' : ''}`} />
-                  {isOnline ? 'Actualiser en ligne' : 'Hors ligne'}
+                  {isOnline ? 'Actualiser' : 'Hors ligne'}
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
                     Or (USD/oz)
                   </label>
                   <input
@@ -186,11 +209,11 @@ export function RatesView() {
                     disabled={!isAdmin}
                     value={worldGold}
                     onChange={(e) => setWorldGold(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
                     1 USD → XOF
                   </label>
                   <input
@@ -199,11 +222,11 @@ export function RatesView() {
                     disabled={!isAdmin}
                     value={usdToXof}
                     onChange={(e) => setUsdToXof(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
                     1 EUR → XOF
                   </label>
                   <input
@@ -212,11 +235,11 @@ export function RatesView() {
                     disabled={!isAdmin}
                     value={eurToXof}
                     onChange={(e) => setEurToXof(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
                     Marge (%)
                   </label>
                   <input
@@ -225,7 +248,7 @@ export function RatesView() {
                     disabled={!isAdmin}
                     value={marginPct}
                     onChange={(e) => setMarginPct(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
                   />
                 </div>
               </div>
@@ -241,7 +264,7 @@ export function RatesView() {
               )}
 
               <div>
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
                   <Bell className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                   <span>Alerte si vente dépasse (FCFA/g)</span>
                 </label>
@@ -251,7 +274,7 @@ export function RatesView() {
                   disabled={!isAdmin}
                   value={alertThreshold}
                   onChange={(e) => setAlertThreshold(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-sm"
+                  className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-xs sm:text-sm"
                 />
               </div>
             </div>
@@ -261,7 +284,7 @@ export function RatesView() {
         {isAdmin && (
           <button
             type="submit"
-            className="w-full min-h-[48px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-sm"
+            className="w-full min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs sm:text-sm"
           >
             Enregistrer les prix du jour
           </button>
@@ -269,19 +292,19 @@ export function RatesView() {
       </form>
 
       {/* Right: Carat Reference Table + Evolution Chart */}
-      <div className="lg:col-span-6 space-y-3 sm:space-y-4">
-        <div className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white mb-2.5">
+      <div className="lg:col-span-6 space-y-1.5">
+        <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white mb-1">
             Grille par carat &amp; densité (Norme int.)
           </h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-                  <th className="py-2 pr-3 text-left font-semibold whitespace-nowrap">Carat</th>
-                  <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Densité</th>
-                  <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Achat / g</th>
-                  <th className="py-2 pl-2 text-right font-semibold whitespace-nowrap">Vente / g</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                  <th className="py-1 pr-1.5 text-left font-semibold whitespace-nowrap">Carat</th>
+                  <th className="py-1 px-1.5 text-right font-semibold whitespace-nowrap">Densité</th>
+                  <th className="py-1 px-1.5 text-right font-semibold whitespace-nowrap">Achat / g</th>
+                  <th className="py-1 pl-1.5 text-right font-semibold whitespace-nowrap">Vente / g</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
@@ -289,16 +312,16 @@ export function RatesView() {
                   [24, 22, 21, 18, 14, 10].includes(r.carat)
                 ).map((row) => (
                   <tr key={row.carat}>
-                    <td className="py-2.5 pr-3 font-sans font-bold text-slate-950 dark:text-white whitespace-nowrap">
-                      {row.label} <span className="text-xs font-normal text-slate-500">({row.thousandths}‰)</span>
+                    <td className="py-1 pr-1.5 font-sans font-bold text-slate-950 dark:text-white whitespace-nowrap">
+                      {row.label} <span className="text-[11px] font-normal text-slate-500">({row.thousandths}‰)</span>
                     </td>
-                    <td className="py-2.5 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <td className="py-1 px-1.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {row.density.toFixed(2)}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-semibold text-amber-800 dark:text-amber-400 whitespace-nowrap">
+                    <td className="py-1 px-1.5 text-right font-semibold text-amber-800 dark:text-amber-400 whitespace-nowrap">
                       {formatXof(Math.round((shop.buyPrice24kXof * row.carat) / 24))}
                     </td>
-                    <td className="py-2.5 pl-2 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                    <td className="py-1 pl-1.5 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                       {formatXof(Math.round((shop.sellPrice24kXof * row.carat) / 24))}
                     </td>
                   </tr>
@@ -308,15 +331,15 @@ export function RatesView() {
           </div>
         </div>
 
-        <div className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-base font-bold text-slate-950 dark:text-white">
+        <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
               Historique du cours 24K
             </h3>
-            <span className="text-xs text-slate-500">Vente (vert) · Achat (ambre)</span>
+            <span className="text-[11px] text-slate-500">Vente (vert) · Achat (ambre)</span>
           </div>
 
-          <svg viewBox="0 0 600 165" className="w-full h-40 overflow-visible">
+          <svg viewBox="0 0 600 165" className="w-full h-32 overflow-visible">
             <line x1="20" y1="30" x2="580" y2="30" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
             <line x1="20" y1="85" x2="580" y2="85" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
             <line x1="20" y1="140" x2="580" y2="140" stroke="currentColor" className="text-slate-200 dark:text-slate-800" />
@@ -352,12 +375,13 @@ export function RatesView() {
               );
             })}
           </svg>
-          <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-1">
+          <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-0.5">
             <span>Min: {formatXof(minP)}</span>
             <span>Max: {formatXof(maxP)}</span>
           </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }

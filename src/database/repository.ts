@@ -11,6 +11,7 @@ import {
 import { db, auth, handleFirestoreError, OperationType } from '../services/firebaseClient';
 import type {
   AuditLog,
+  CashAdjustment,
   CashExpense,
   ClientContact,
   ConverterSnapshot,
@@ -30,16 +31,87 @@ export interface LocalDatabaseSnapshot {
   clients: ClientContact[];
   stockMovements: StockMovement[];
   expenses: CashExpense[];
+  cashAdjustments?: CashAdjustment[];
   rateHistory: RateHistoryEntry[];
   auditLogs: AuditLog[];
   converterHistory: ConverterSnapshot[];
   weighingRows?: WeighingLotRow[];
   syncQueue: SyncQueueItem[];
   pinHash?: string;
+  adminPinHash?: string;
   lastSyncedAt?: string;
 }
 
 const STORAGE_KEY = 'sanugold_mali_local_db_v1';
+const IDB_NAME = 'sanugold_mali_idb_v1';
+const IDB_STORE = 'snapshot';
+const IDB_KEY = 'main';
+
+function openIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const dbInst = req.result;
+        if (!dbInst.objectStoreNames.contains(IDB_STORE)) {
+          dbInst.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function loadSnapshotFromIndexedDb(): Promise<LocalDatabaseSnapshot | null> {
+  const dbInst = await openIdb();
+  if (!dbInst) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = dbInst.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const req = store.get(IDB_KEY);
+      req.onsuccess = () => {
+        const val = req.result as LocalDatabaseSnapshot | undefined;
+        if (val && val.shop && val.profile) {
+          resolve(val);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function saveSnapshotToIndexedDb(snapshot: LocalDatabaseSnapshot): Promise<void> {
+  const dbInst = await openIdb();
+  if (!dbInst) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = dbInst.transaction(IDB_STORE, 'readwrite');
+      const store = tx.objectStore(IDB_STORE);
+      store.put(snapshot, IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function createQuotaSafeCopy(snapshot: LocalDatabaseSnapshot): LocalDatabaseSnapshot {
+  return {
+    ...snapshot,
+    transactions: snapshot.transactions.map((t) => ({ ...t, photoDataUrl: undefined })),
+    clients: snapshot.clients.map((c) => ({ ...c, idPhotoDataUrl: undefined })),
+  };
+}
 
 export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patron Comptoir'): LocalDatabaseSnapshot {
   const shopId = uid === 'local_patron' ? 'shop_local_mali' : `shop_${uid}`;
@@ -53,6 +125,7 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
       preferredLang: 'fr',
       theme: 'daylight',
       pinEnabled: false,
+      adminPinEnabled: false,
     },
     shop: {
       id: shopId,
@@ -72,6 +145,7 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
       ],
       defaultCurrency: 'XOF',
       defaultUnit: 'g',
+      printFormat: 'a4',
       lossPercent: 0,
       buyPrice24kXof: 70000,
       sellPrice24kXof: 72000,
@@ -87,6 +161,7 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
     clients: [],
     stockMovements: [],
     expenses: [],
+    cashAdjustments: [],
     rateHistory: [
       {
         id: 'rate_init_1',
@@ -141,17 +216,27 @@ export class LocalRepository {
       if (!raw) return createDefaultSnapshot();
       const parsed = JSON.parse(raw) as LocalDatabaseSnapshot;
       if (!parsed.shop || !parsed.profile) return createDefaultSnapshot();
-      return parsed;
+      return {
+        ...parsed,
+        cashAdjustments: parsed.cashAdjustments || [],
+      };
     } catch {
       return createDefaultSnapshot();
     }
   }
 
   save(snapshot: LocalDatabaseSnapshot): void {
+    // Sauvegarde haute capacité asynchrone dans IndexedDB
+    void saveSnapshotToIndexedDb(snapshot);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    } catch (err) {
-      console.error('Local storage quota exceeded:', err);
+    } catch {
+      try {
+        // Si localStorage approche 5 Mo (beaucoup de photos), on allège la copie synchrone ; IndexedDB garde 100% des photos
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(createQuotaSafeCopy(snapshot)));
+      } catch (err) {
+        console.error('Local storage quota exceeded:', err);
+      }
     }
   }
 
@@ -164,7 +249,10 @@ export class LocalRepository {
     if (!parsed.shop || !parsed.profile || !Array.isArray(parsed.transactions)) {
       throw new Error('Fichier de sauvegarde invalide');
     }
-    return parsed;
+    return {
+      ...parsed,
+      cashAdjustments: parsed.cashAdjustments || [],
+    };
   }
 }
 
