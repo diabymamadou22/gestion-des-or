@@ -2,14 +2,17 @@ import { useMemo, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   FileDown,
   Pencil,
   Printer,
   RotateCcw,
   Search,
   Share2,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -53,6 +56,7 @@ export function HistoryView() {
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [pageSize, setPageSize] = useState<number>(10);
   const [page, setPage] = useState<number>(1);
 
@@ -120,12 +124,8 @@ export function HistoryView() {
   const startIndex = (currentPage - 1) * pageSize;
   const paginatedRows = filtered.slice(startIndex, startIndex + pageSize);
 
-  const hasActiveFilters =
-    typeFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    search.trim() !== '' ||
-    dateFrom !== '' ||
-    dateTo !== '';
+  const hasExtraFilters = statusFilter !== 'all' || dateFrom !== '' || dateTo !== '';
+  const hasActiveFilters = typeFilter !== 'all' || search.trim() !== '' || hasExtraFilters;
 
   const resetFilters = () => {
     setTypeFilter('all');
@@ -166,39 +166,39 @@ export function HistoryView() {
   };
 
   return (
-    <div className="space-y-1.5">
-      {/* Compact Filtered Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
-        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
-            Transactions filtrées
+    <div className="space-y-3.5">
+      {/* Filtered Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Opérations affichées
           </p>
-          <p className="text-sm font-bold font-mono tabular-nums text-slate-950 dark:text-white mt-0.5 leading-tight">
+          <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-950 dark:text-white mt-0.5">
             {stats.count}
           </p>
         </div>
-        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
-            Ventes (filtrées)
+        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Total ventes
           </p>
-          <p className="text-sm font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 leading-tight">
+          <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5">
             {formatXof(stats.totalSalesXof)}
           </p>
         </div>
-        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
-            Achats (filtrés)
+        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Total achats
           </p>
-          <p className="text-sm font-bold font-mono tabular-nums text-amber-800 dark:text-amber-400 mt-0.5 leading-tight">
+          <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-amber-800 dark:text-amber-400 mt-0.5">
             {formatXof(stats.totalBuysXof)}
           </p>
         </div>
-        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
+        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {t(lang, 'remainingToSettle')}
           </p>
           <p
-            className={`text-sm font-bold font-mono tabular-nums mt-0.5 leading-tight ${
+            className={`text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 ${
               stats.totalUnpaidXof > 0
                 ? 'text-red-700 dark:text-red-400'
                 : 'text-slate-950 dark:text-white'
@@ -210,11 +210,26 @@ export function HistoryView() {
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Type Segmented Filter */}
-            <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-fit">
+      <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          {/* Search Bar */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Chercher un client, un numéro de reçu..."
+              className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white"
+            />
+          </div>
+
+          {/* Primary Type Filter + More Filters + Export */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
               {(
                 [
                   ['all', t(lang, 'allTypes')],
@@ -229,9 +244,9 @@ export function HistoryView() {
                     setTypeFilter(tab);
                     setPage(1);
                   }}
-                  className={`min-h-[30px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                     typeFilter === tab
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -240,8 +255,49 @@ export function HistoryView() {
               ))}
             </div>
 
-            {/* Status Segmented Filter */}
-            <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-fit overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setShowMoreFilters(!showMoreFilters)}
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                hasExtraFilters || showMoreFilters
+                  ? 'border-amber-600 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300'
+                  : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filtres</span>
+              {showMoreFilters ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t(lang, 'resetFilters')}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => exportTransactionsCsv(filtered, [], shop.name)}
+              className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Extra Filters (Status + Date Range) */}
+        {(showMoreFilters || hasExtraFilters) && (
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
+            <div className="lg:col-span-6 flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
               {(
                 [
                   ['all', t(lang, 'allStatuses')],
@@ -257,9 +313,9 @@ export function HistoryView() {
                     setStatusFilter(tab);
                     setPage(1);
                   }}
-                  className={`min-h-[30px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     statusFilter === tab
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -267,93 +323,58 @@ export function HistoryView() {
                 </button>
               ))}
             </div>
-          </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 whitespace-nowrap shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{t(lang, 'resetFilters')}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => exportTransactionsCsv(filtered, [], shop.name)}
-              className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              CSV
-            </button>
-          </div>
-        </div>
+            <div className="lg:col-span-3 flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                Du
+              </span>
+              <input
+                type="date"
+                aria-label="Date de début"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-mono text-slate-950 dark:text-white"
+              />
+            </div>
 
-        {/* Search + Date Range Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
-          <div className="relative sm:col-span-6">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Rechercher par N° reçu, client, forme d'or ou opérateur..."
-              className="w-full min-h-[34px] pl-8 pr-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm text-slate-950 dark:text-white"
-            />
+            <div className="lg:col-span-3 flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                Au
+              </span>
+              <input
+                type="date"
+                aria-label="Date de fin"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-mono text-slate-950 dark:text-white"
+              />
+            </div>
           </div>
-          <div className="sm:col-span-3 flex items-center gap-1">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-              Du
-            </span>
-            <input
-              type="date"
-              aria-label="Date de début"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setPage(1);
-              }}
-              className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono text-slate-950 dark:text-white"
-            />
-          </div>
-          <div className="sm:col-span-3 flex items-center gap-1">
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-              Au
-            </span>
-            <input
-              type="date"
-              aria-label="Date de fin"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setPage(1);
-              }}
-              className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono text-slate-950 dark:text-white"
-            />
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Ledger */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-4 text-center space-y-2">
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          <div className="p-6 text-center space-y-3">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
               {transactions.length === 0
-                ? 'Aucune transaction enregistrée pour le moment.'
-                : 'Aucune transaction ne correspond à vos filtres.'}
+                ? 'Aucune opération enregistrée pour le moment.'
+                : 'Aucune opération ne correspond à votre recherche.'}
             </p>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[34px] px-3 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-semibold whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-sm font-semibold whitespace-nowrap"
               >
-                Réinitialiser les filtres
+                Afficher tout l&apos;historique
               </button>
             )}
           </div>
@@ -366,20 +387,20 @@ export function HistoryView() {
                 return (
                   <div
                     key={tx.id}
-                    className={`p-2 space-y-1 ${
+                    className={`p-3.5 space-y-2.5 ${
                       tx.status === 'cancelled' ? 'opacity-60' : ''
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-1.5">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p
-                          className={`font-bold text-xs sm:text-sm text-slate-950 dark:text-white truncate leading-tight ${
+                          className={`font-bold text-sm text-slate-950 dark:text-white truncate ${
                             tx.status === 'cancelled' ? 'line-through' : ''
                           }`}
                         >
                           {tx.clientName}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           <span
                             className={`font-bold ${
                               tx.type === 'buy'
@@ -404,38 +425,38 @@ export function HistoryView() {
                       </div>
                       <div className="text-right shrink-0">
                         <p
-                          className={`font-mono font-bold text-xs sm:text-sm text-slate-950 dark:text-white tabular-nums leading-tight ${
+                          className={`font-mono font-bold text-sm text-slate-950 dark:text-white tabular-nums ${
                             tx.status === 'cancelled' ? 'line-through' : ''
                           }`}
                         >
                           {formatXof(tx.totalXof)}
                         </p>
                         {tx.status === 'cancelled' ? (
-                          <p className="text-[11px] font-semibold text-red-700 dark:text-red-400 leading-tight">
+                          <p className="text-xs font-semibold text-red-700 dark:text-red-400">
                             Annulée
                           </p>
                         ) : tx.remainingXof > 0 ? (
-                          <p className="text-[11px] font-mono font-bold text-red-700 dark:text-red-400 tabular-nums leading-tight">
+                          <p className="text-xs font-mono font-bold text-red-700 dark:text-red-400 tabular-nums">
                             Reste {formatXof(tx.remainingXof)}
                           </p>
                         ) : (
-                          <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 leading-tight">
+                          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                             Soldé
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-slate-800">
-                      <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums truncate">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <p className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums truncate">
                         {formatGrams(tx.grossWeightGrams)} · {caratVal.toFixed(1)}K ·{' '}
                         {labelGoldForm(tx.goldForm, lang)}
                       </p>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => triggerDirectPrint(tx)}
-                          className="min-h-[30px] px-2 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                          className="min-h-[36px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>{t(lang, 'reprint')}</span>
@@ -445,9 +466,9 @@ export function HistoryView() {
                           onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                           aria-label={t(lang, 'exportPdf')}
                           title={t(lang, 'exportPdf')}
-                          className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                         >
-                          <FileDown className="w-3.5 h-3.5" />
+                          <FileDown className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
@@ -455,7 +476,7 @@ export function HistoryView() {
                             setConfirmDeleteId(null);
                             setSelectedTx(tx);
                           }}
-                          className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                          className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap"
                         >
                           {t(lang, 'details')}
                         </button>
@@ -468,16 +489,16 @@ export function HistoryView() {
 
             {/* Desktop Clean Table */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-xs sm:text-sm">
+              <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-400">
-                    <th className="py-1.5 px-2 text-left font-semibold">Reçu · Date</th>
-                    <th className="py-1.5 px-2 text-left font-semibold">Type · Nature</th>
-                    <th className="py-1.5 px-2 text-left font-semibold">Client / Fournisseur</th>
-                    <th className="py-1.5 px-2 text-right font-semibold">Poids · Carat</th>
-                    <th className="py-1.5 px-2 text-right font-semibold">Total</th>
-                    <th className="py-1.5 px-2 text-right font-semibold">Statut / Reste</th>
-                    <th className="py-1.5 px-2 text-right font-semibold">Actions</th>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-600 dark:text-slate-400">
+                    <th className="py-2.5 px-3 text-left font-semibold">Reçu · Date</th>
+                    <th className="py-2.5 px-3 text-left font-semibold">Type · Nature</th>
+                    <th className="py-2.5 px-3 text-left font-semibold">Client / Vendeur</th>
+                    <th className="py-2.5 px-3 text-right font-semibold">Poids · Carat</th>
+                    <th className="py-2.5 px-3 text-right font-semibold">Total</th>
+                    <th className="py-2.5 px-3 text-right font-semibold">Statut</th>
+                    <th className="py-2.5 px-3 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -490,7 +511,7 @@ export function HistoryView() {
                           tx.status === 'cancelled' ? 'opacity-60' : ''
                         }`}
                       >
-                        <td className="py-1.5 px-2 whitespace-nowrap">
+                        <td className="py-2.5 px-3 whitespace-nowrap">
                           <p
                             className={`font-mono font-bold text-slate-950 dark:text-white leading-tight ${
                               tx.status === 'cancelled' ? 'line-through' : ''
@@ -498,14 +519,14 @@ export function HistoryView() {
                           >
                             {tx.receiptNumber}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums leading-tight">
+                          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                             {new Date(tx.txDate).toLocaleString('fr-FR', {
                               dateStyle: 'short',
                               timeStyle: 'short',
                             })}
                           </p>
                         </td>
-                        <td className="py-1.5 px-2 whitespace-nowrap">
+                        <td className="py-2.5 px-3 whitespace-nowrap">
                           <span
                             className={`text-xs font-bold ${
                               tx.type === 'buy'
@@ -520,7 +541,7 @@ export function HistoryView() {
                             {labelGoldForm(tx.goldForm, lang)}
                           </span>
                         </td>
-                        <td className="py-1.5 px-2">
+                        <td className="py-2.5 px-3">
                           <p
                             className={`font-semibold text-slate-900 dark:text-white leading-tight ${
                               tx.status === 'cancelled' ? 'line-through' : ''
@@ -528,33 +549,33 @@ export function HistoryView() {
                           >
                             {tx.clientName}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                             {labelPaymentMethod(tx.paymentMethod, lang)} · {tx.createdByName}
                           </p>
                         </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                           <span className="font-semibold text-slate-900 dark:text-white">
                             {formatGrams(tx.grossWeightGrams)}
                           </span>
-                          <span className="text-xs text-amber-800 dark:text-amber-400 font-bold ml-1">
+                          <span className="text-xs text-amber-800 dark:text-amber-400 font-bold ml-1.5">
                             {caratVal.toFixed(1)}K
                           </span>
                         </td>
                         <td
-                          className={`py-1.5 px-2 text-right font-mono font-bold tabular-nums text-slate-950 dark:text-white whitespace-nowrap ${
+                          className={`py-2.5 px-3 text-right font-mono font-bold tabular-nums text-slate-950 dark:text-white whitespace-nowrap ${
                             tx.status === 'cancelled' ? 'line-through' : ''
                           }`}
                         >
                           {formatXof(tx.totalXof)}
                         </td>
-                        <td className="py-1.5 px-2 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                           {tx.status === 'cancelled' ? (
                             <span className="text-xs font-sans font-semibold text-red-700 dark:text-red-400">
                               Annulée
                             </span>
                           ) : tx.remainingXof > 0 ? (
                             <span className="font-bold text-red-700 dark:text-red-400">
-                              {formatXof(tx.remainingXof)}
+                              Reste {formatXof(tx.remainingXof)}
                             </span>
                           ) : (
                             <span className="text-xs font-sans font-semibold text-emerald-700 dark:text-emerald-400">
@@ -562,13 +583,13 @@ export function HistoryView() {
                             </span>
                           )}
                         </td>
-                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => triggerDirectPrint(tx)}
                               title="Réimprimer la facture en un clic"
-                              className="min-h-[30px] px-2 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                             >
                               <Printer className="w-3.5 h-3.5" />
                               <span>{t(lang, 'reprint')}</span>
@@ -577,18 +598,18 @@ export function HistoryView() {
                               type="button"
                               onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                               title={t(lang, 'exportPdf')}
-                              className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                             >
-                              <FileDown className="w-3.5 h-3.5" />
+                              <FileDown className="w-4 h-4" />
                             </button>
                             <a
                               href={buildWhatsappShareUrl(tx, shop)}
                               target="_blank"
                               rel="noopener noreferrer"
                               title={t(lang, 'shareWhatsapp')}
-                              className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-emerald-700 dark:text-emerald-400"
+                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-emerald-700 dark:text-emerald-400"
                             >
-                              <Share2 className="w-3.5 h-3.5" />
+                              <Share2 className="w-4 h-4" />
                             </a>
                             <button
                               type="button"
@@ -596,7 +617,7 @@ export function HistoryView() {
                                 setConfirmDeleteId(null);
                                 setSelectedTx(tx);
                               }}
-                              className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
                             >
                               {t(lang, 'details')}
                             </button>
@@ -610,14 +631,14 @@ export function HistoryView() {
             </div>
 
             {/* Pagination Bar */}
-            <div className="px-2 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/30 flex flex-wrap items-center justify-between gap-2.5 text-xs">
               <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400 tabular-nums">
                 <span>
                   {startIndex + 1}–{Math.min(startIndex + pageSize, filtered.length)} sur{' '}
                   {filtered.length}
                 </span>
                 <span aria-hidden="true">·</span>
-                <label className="inline-flex items-center gap-1">
+                <label className="inline-flex items-center gap-1.5">
                   <span>{t(lang, 'rowsLabel')}</span>
                   <select
                     value={pageSize}
@@ -625,7 +646,7 @@ export function HistoryView() {
                       setPageSize(Number(e.target.value));
                       setPage(1);
                     }}
-                    className="min-h-[28px] px-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-semibold text-slate-900 dark:text-white"
+                    className="min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono font-semibold text-slate-900 dark:text-white"
                   >
                     <option value={10}>10</option>
                     <option value={20}>20</option>
@@ -639,13 +660,13 @@ export function HistoryView() {
                   type="button"
                   disabled={currentPage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40 flex items-center gap-0.5 whitespace-nowrap"
+                  className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4" />
                   <span className="hidden sm:inline">{t(lang, 'previousPage')}</span>
                 </button>
 
-                <div className="flex items-center gap-0.5">
+                <div className="flex items-center gap-1">
                   {pageNumbers.map((item, idx) =>
                     item === 'ellipsis' ? (
                       <span
@@ -659,7 +680,7 @@ export function HistoryView() {
                         key={item}
                         type="button"
                         onClick={() => setPage(item)}
-                        className={`min-h-[30px] min-w-[30px] px-1.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
+                        className={`min-h-[34px] min-w-[34px] px-2 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
                           item === currentPage
                             ? 'bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950'
                             : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -675,10 +696,10 @@ export function HistoryView() {
                   type="button"
                   disabled={currentPage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40 flex items-center gap-0.5 whitespace-nowrap"
+                  className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap"
                 >
                   <span className="hidden sm:inline">{t(lang, 'nextPage')}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -688,17 +709,17 @@ export function HistoryView() {
 
       {/* Transaction Detail / Reprint Modal */}
       {selectedTx && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3">
-          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-2.5 sm:p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3 space-y-1.5 max-h-[90dvh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3 max-h-[90dvh] overflow-y-auto">
             <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white truncate">
+              <h3 className="text-base font-bold text-slate-950 dark:text-white truncate">
                 {selectedTx.receiptNumber} · {selectedTx.clientName}
               </h3>
               <button
                 type="button"
                 onClick={() => setSelectedTx(null)}
-                className="min-h-[30px] px-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0"
+                className="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
               >
                 Fermer
               </button>
@@ -709,25 +730,25 @@ export function HistoryView() {
                 src={selectedTx.photoDataUrl}
                 alt={`Pièce jointe ${selectedTx.receiptNumber}`}
                 referrerPolicy="no-referrer"
-                className="w-full max-h-40 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
+                className="w-full max-h-44 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
               />
             )}
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
-              <div className="py-1 flex justify-between">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              <div className="py-2 flex justify-between">
                 <span className="text-slate-500">Type · Forme</span>
                 <span className="font-semibold text-slate-950 dark:text-white">
                   {selectedTx.type === 'buy' ? 'Achat' : 'Vente'} ·{' '}
                   {labelGoldForm(selectedTx.goldForm, lang)}
                 </span>
               </div>
-              <div className="py-1 flex justify-between">
-                <span className="text-slate-500">Basse 24K</span>
+              <div className="py-2 flex justify-between">
+                <span className="text-slate-500">Prix 24K (g)</span>
                 <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
                   {formatXof(selectedTx.unitPriceXof)} / g
                 </span>
               </div>
-              <div className="py-1 flex justify-between">
+              <div className="py-2 flex justify-between">
                 <span className="text-slate-500">Poids · Carat</span>
                 <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
                   {formatGrams(selectedTx.grossWeightGrams)} ·{' '}
@@ -735,15 +756,15 @@ export function HistoryView() {
                 </span>
               </div>
               {selectedTx.waterWeightGrams && selectedTx.waterWeightGrams > 0 && (
-                <div className="py-1 flex justify-between">
-                  <span className="text-slate-500">Eaux · Densité</span>
+                <div className="py-2 flex justify-between">
+                  <span className="text-slate-500">Poids dans l&apos;eau · Densité</span>
                   <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
                     {selectedTx.waterWeightGrams.toFixed(2)} g ·{' '}
                     {selectedTx.density ? selectedTx.density.toFixed(4) : '—'}
                   </span>
                 </div>
               )}
-              <div className="py-1 flex justify-between">
+              <div className="py-2 flex justify-between">
                 <span className="text-slate-500">Total / Payé / Reste</span>
                 <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
                   {formatXof(selectedTx.totalXof)} / {formatXof(selectedTx.paidXof)} /{' '}
@@ -751,36 +772,36 @@ export function HistoryView() {
                 </span>
               </div>
               {selectedTx.notes && (
-                <div className="py-1">
+                <div className="py-2">
                   <span className="text-slate-500 block text-xs">Notes</span>
-                  <p className="text-slate-800 dark:text-slate-200">{selectedTx.notes}</p>
+                  <p className="text-slate-800 dark:text-slate-200 mt-0.5">{selectedTx.notes}</p>
                 </div>
               )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => generateReceiptPdf(selectedTx, shop, lang, 'a4', findClientForTx(selectedTx))}
-                className="min-h-[34px] rounded-lg bg-slate-950 dark:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1 whitespace-nowrap"
+                className="min-h-[40px] rounded-xl bg-slate-950 dark:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <FileDown className="w-3.5 h-3.5" />
+                <FileDown className="w-4 h-4" />
                 PDF
               </button>
               <button
                 type="button"
                 onClick={() => triggerDirectPrint(selectedTx, 'a4')}
-                className="min-h-[34px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-semibold text-xs flex items-center justify-center gap-1 whitespace-nowrap"
+                className="min-h-[40px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-4 h-4" />
                 {t(lang, 'printA4')}
               </button>
               <button
                 type="button"
                 onClick={() => triggerDirectPrint(selectedTx, 'thermal')}
-                className="min-h-[34px] rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-semibold text-xs flex items-center justify-center gap-1 whitespace-nowrap"
+                className="min-h-[40px] rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-4 h-4" />
                 {t(lang, 'printThermal')}
               </button>
               {canEditOrCancelTx && selectedTx.status === 'active' && (
@@ -791,16 +812,16 @@ export function HistoryView() {
                     setSelectedTx(null);
                     setEditingTransaction(target);
                   }}
-                  className="min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 whitespace-nowrap"
+                  className="min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
-                  <Pencil className="w-3.5 h-3.5" />
+                  <Pencil className="w-4 h-4" />
                   {t(lang, 'edit')}
                 </button>
               )}
             </div>
 
             {selectedTx.status === 'active' && selectedTx.remainingXof > 0 && (
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Régler le reste ({formatXof(selectedTx.remainingXof)})
@@ -813,7 +834,7 @@ export function HistoryView() {
                     Tout solder maintenant
                   </button>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <input
                     type="number"
                     min="1"
@@ -821,14 +842,14 @@ export function HistoryView() {
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
                     placeholder="Montant FCFA"
-                    className="flex-1 min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm"
+                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => handleAddPayment(selectedTx.id)}
-                    className="min-h-[34px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                    className="min-h-[40px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-4 h-4" />
                     Encaisser
                   </button>
                 </div>
@@ -836,24 +857,24 @@ export function HistoryView() {
             )}
 
             {canEditOrCancelTx && selectedTx.status === 'active' && (
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                 <label className="block text-xs font-semibold text-amber-800 dark:text-amber-400">
                   Annuler l&apos;opération (trace barrée)
                 </label>
-                <div className="flex gap-1.5">
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
                     placeholder="Motif d'annulation..."
-                    className="flex-1 min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm"
+                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => handleCancel(selectedTx.id)}
-                    className="min-h-[34px] px-2.5 rounded-lg border border-amber-600 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                    className="min-h-[40px] px-3 rounded-xl border border-amber-600 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <Ban className="w-3.5 h-3.5" />
+                    <Ban className="w-4 h-4" />
                     Annuler
                   </button>
                 </div>
@@ -861,16 +882,16 @@ export function HistoryView() {
             )}
 
             {canDeleteRecords && (
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-500">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <span className="text-xs text-slate-500">
                   Supprime l&apos;opération et ajuste le stock.
                 </span>
                 {confirmDeleteId === selectedTx.id ? (
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold whitespace-nowrap"
+                      className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold whitespace-nowrap"
                     >
                       Garder
                     </button>
@@ -881,7 +902,7 @@ export function HistoryView() {
                         setConfirmDeleteId(null);
                         setSelectedTx(null);
                       }}
-                      className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                      className="min-h-[36px] px-3 rounded-xl bg-red-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Confirmer
@@ -891,7 +912,7 @@ export function HistoryView() {
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(selectedTx.id)}
-                    className="min-h-[32px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap"
+                    className="min-h-[36px] px-3 rounded-xl border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Supprimer

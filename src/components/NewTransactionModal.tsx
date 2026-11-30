@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Camera, Pencil, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronDown, ChevronUp, Pencil, Trash2, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
@@ -40,6 +40,7 @@ export function NewTransactionModal() {
   const [notes, setNotes] = useState<string>('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
   const [showGoldFields, setShowGoldFields] = useState<boolean>(true);
+  const [showExtraOptions, setShowExtraOptions] = useState<boolean>(false);
   const [goldFieldsEdited, setGoldFieldsEdited] = useState<boolean>(false);
   const [caratManuallyEdited, setCaratManuallyEdited] = useState<boolean>(false);
   const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
@@ -68,6 +69,9 @@ export function NewTransactionModal() {
       setNotes(editingTx.notes || '');
       setPhotoDataUrl(editingTx.photoDataUrl);
       setShowGoldFields(true);
+      setShowExtraOptions(
+        Boolean(editingTx.waterWeightGrams || editingTx.lossPercent > 0 || editingTx.notes || editingTx.photoDataUrl)
+      );
       setCaratManuallyEdited(true);
       return;
     }
@@ -89,6 +93,9 @@ export function NewTransactionModal() {
       );
       setNotes(prefill.notesHint || '');
       setShowGoldFields(prefill.pricePerGram24kXof <= 0);
+      setShowExtraOptions(
+        Boolean(prefill.waterGrams || prefill.lossPercent > 0 || prefill.notesHint)
+      );
       setCaratManuallyEdited(Boolean(prefill.carat));
     } else {
       const initialType = defaultType || 'sell';
@@ -102,6 +109,7 @@ export function NewTransactionModal() {
       setLossPercent('');
       setNotes('');
       setShowGoldFields(true);
+      setShowExtraOptions(false);
     }
   }, [open, prefill, editingTx, defaultType]);
 
@@ -253,12 +261,12 @@ export function NewTransactionModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3">
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl">
         <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-          <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-1 sm:hidden" />
-          <div className="flex items-center justify-between px-2.5 py-1.5 sm:px-3 sm:py-2">
-            <h2 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white truncate">
+          <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-1.5 sm:hidden" />
+          <div className="flex items-center justify-between px-4 py-3">
+            <h2 className="text-base font-bold text-slate-950 dark:text-white truncate">
               {editingTx
                 ? `Modifier ${editingTx.receiptNumber}`
                 : type === 'buy'
@@ -268,7 +276,7 @@ export function NewTransactionModal() {
             <button
               type="button"
               onClick={closeModal}
-              className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
               aria-label="Fermer"
             >
               <X className="w-4 h-4" />
@@ -278,17 +286,17 @@ export function NewTransactionModal() {
 
         <form
           onSubmit={handleSubmit}
-          className="p-2 sm:p-2.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pb-2.5 space-y-1.5"
+          className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 space-y-3"
         >
           {errorMsg && (
-            <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-medium text-red-800 dark:text-red-200">
+            <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200">
               {errorMsg}
             </div>
           )}
 
-          {/* Contextual Client / Buyer Input + Quick Pickers */}
+          {/* Client / Buyer Input + Quick Pickers */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               {type === 'sell' ? t(lang, 'clientOrBuyer') : t(lang, 'supplierOrMiner')}
             </label>
             <input
@@ -299,7 +307,7 @@ export function NewTransactionModal() {
               placeholder={
                 type === 'sell' ? 'Nom de l’acheteur...' : 'Nom du vendeur / orpailleur...'
               }
-              className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
+              className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
             />
             {(() => {
               const q = clientName.trim().toLowerCase();
@@ -316,13 +324,13 @@ export function NewTransactionModal() {
                 .slice(0, 4);
               if (suggestions.length === 0) return null;
               return (
-                <div className="flex flex-wrap gap-1 mt-1">
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {suggestions.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => setClientName(c.name)}
-                      className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600 transition-colors"
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600 transition-colors"
                     >
                       {c.name}
                     </button>
@@ -334,14 +342,14 @@ export function NewTransactionModal() {
 
           {/* Gold Inputs */}
           {showGoldFields && (
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-4 gap-1">
+            <div className="space-y-3">
+              <div className="grid grid-cols-4 gap-1.5">
                 {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setGoldForm(f)}
-                    className={`min-h-[28px] px-1 rounded-lg border text-[11px] font-semibold truncate ${
+                    className={`min-h-[36px] px-1.5 rounded-xl border text-xs font-semibold truncate ${
                       goldForm === f
                         ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -351,10 +359,10 @@ export function NewTransactionModal() {
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                    Basse (24K)
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Prix 24K (g)
                   </label>
                   <input
                     type="number"
@@ -367,12 +375,12 @@ export function NewTransactionModal() {
                       setGoldFieldsEdited(true);
                       setUnitPrice(e.target.value);
                     }}
-                    placeholder="Votre prix 24K"
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    placeholder="FCFA"
+                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Poids (g)
                   </label>
                   <input
@@ -386,11 +394,11 @@ export function NewTransactionModal() {
                       setGrossWeight(e.target.value);
                     }}
                     placeholder="0,00"
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Carat {waterNum > 0 && !caratManuallyEdited ? '(Auto)' : '(K)'}
                   </label>
                   <input
@@ -410,45 +418,7 @@ export function NewTransactionModal() {
                       setCaratInput(e.target.value);
                     }}
                     placeholder="1 – 24"
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                    Eaux (g, optionnel)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={waterWeight}
-                    onChange={(e) => {
-                      setGoldFieldsEdited(true);
-                      setCaratManuallyEdited(false);
-                      setWaterWeight(e.target.value);
-                    }}
-                    placeholder="0,00"
-                    className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                    Perte / Fonte (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    max="50"
-                    value={lossPercent}
-                    onChange={(e) => {
-                      setGoldFieldsEdited(true);
-                      setLossPercent(e.target.value);
-                    }}
-                    placeholder="0"
-                    className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
+                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
               </div>
@@ -456,29 +426,29 @@ export function NewTransactionModal() {
           )}
 
           {/* Instant Summary Bar */}
-          <div className="p-2 rounded-xl bg-slate-950 text-white space-y-1">
+          <div className="p-3 rounded-xl bg-slate-950 text-white space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs font-mono text-slate-200 tabular-nums truncate">
+                <p className="text-xs sm:text-sm font-mono text-slate-200 tabular-nums truncate">
                   {formatGrams(calc.weightGrams, 2)} ·{' '}
                   <span className="text-amber-400 font-bold">
                     {finalCarat > 0 ? `${finalCarat.toFixed(1).replace('.', ',')} K` : '—'}
                   </span>{' '}
                   · Or fin {formatGrams(finalPureGrams, 2)}
                 </p>
-                <p className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
-                  Basse {priceNum > 0 ? Math.round(priceNum).toLocaleString('fr-FR') : '—'} · U/Base{' '}
+                <p className="text-xs font-mono text-slate-400 tabular-nums mt-0.5">
+                  Prix/g :{' '}
                   {calc.unitPriceForCaratXof > 0
-                    ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g`
+                    ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA`
                     : '—'}
-                  {calc.density > 0 ? ` · d=${calc.density.toFixed(4).replace('.', ',')}` : ''}
+                  {calc.density > 0 ? ` · Densité ${calc.density.toFixed(2).replace('.', ',')}` : ''}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-[11px] text-amber-400 font-medium">
+                <p className="text-xs text-amber-400 font-medium">
                   {type === 'sell' ? 'À encaisser' : 'À payer'}
                 </p>
-                <p className="text-base sm:text-lg font-bold font-mono tabular-nums leading-tight">
+                <p className="text-lg font-bold font-mono tabular-nums leading-tight">
                   {formatXof(finalTotalXof)}
                 </p>
               </div>
@@ -490,7 +460,7 @@ export function NewTransactionModal() {
               const showRateShortcut = targetShopRate > 0 && priceNum !== targetShopRate;
               if (!prefill && !showRateShortcut) return null;
               return (
-                <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                   {showRateShortcut ? (
                     <button
                       type="button"
@@ -500,7 +470,7 @@ export function NewTransactionModal() {
                       }}
                       className="text-amber-400 hover:text-amber-300 font-semibold underline"
                     >
-                      Appliquer tarif {type === 'sell' ? 'vente' : 'achat'} (
+                      Utiliser tarif {type === 'sell' ? 'vente' : 'achat'} (
                       {formatXof(targetShopRate)})
                     </button>
                   ) : (
@@ -512,8 +482,8 @@ export function NewTransactionModal() {
                       onClick={() => setShowGoldFields(!showGoldFields)}
                       className="flex items-center gap-1 text-slate-300 hover:text-white font-semibold"
                     >
-                      <Pencil className="w-3 h-3" />
-                      <span>{showGoldFields ? 'Masquer détails' : 'Modifier'}</span>
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>{showGoldFields ? 'Masquer détails' : 'Modifier pesée'}</span>
                     </button>
                   )}
                 </div>
@@ -522,15 +492,15 @@ export function NewTransactionModal() {
           </div>
 
           {/* Payment Method & Settlement */}
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Mode de paiement
               </label>
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
+                className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
               >
                 {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
                   <option key={m} value={m}>
@@ -540,20 +510,20 @@ export function NewTransactionModal() {
               </select>
             </div>
             <div>
-              <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Paiement
                 </label>
                 <button
                   type="button"
                   onClick={() => setPayFull(!payFull)}
-                  className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 underline"
+                  className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline"
                 >
-                  {payFull ? 'Crédit ?' : '100% Payé'}
+                  {payFull ? 'Crédit ?' : 'Tout payer'}
                 </button>
               </div>
               {payFull ? (
-                <div className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs font-bold">
+                <div className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs sm:text-sm font-bold">
                   <span className="font-mono truncate">{formatXof(finalTotalXof)}</span>
                   <span className="text-emerald-700 dark:text-emerald-400 shrink-0 ml-1">
                     Soldé
@@ -567,54 +537,110 @@ export function NewTransactionModal() {
                   value={paidInput}
                   onChange={(e) => setPaidInput(e.target.value)}
                   placeholder="Montant payé..."
-                  className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                 />
               )}
             </div>
           </div>
 
-          {/* Notes & Photo */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 items-center">
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Observation / détail du lot (optionnel)..."
-              className="sm:col-span-2 w-full min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-            />
-            {photoDataUrl ? (
-              <div className="min-h-[32px] px-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-1 text-xs">
-                <span className="truncate font-semibold text-emerald-800 dark:text-emerald-300">
-                  Photo jointe
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPhotoDataUrl(undefined)}
-                  className="text-red-600 p-0.5"
-                  aria-label="Retirer photo"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+          {/* Collapsible Extra Options (Water, Loss, Notes, Photo) */}
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowExtraOptions(!showExtraOptions)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+            >
+              {showExtraOptions ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <span>Options (poids dans l&apos;eau, perte, note, photo)</span>
+            </button>
+
+            {showExtraOptions && (
+              <div className="mt-2.5 space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
+                {showGoldFields && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Poids dans l&apos;eau (g)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={waterWeight}
+                        onChange={(e) => {
+                          setGoldFieldsEdited(true);
+                          setCaratManuallyEdited(false);
+                          setWaterWeight(e.target.value);
+                        }}
+                        placeholder="0,00"
+                        className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Perte à la fonte (%)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="50"
+                        value={lossPercent}
+                        onChange={(e) => {
+                          setGoldFieldsEdited(true);
+                          setLossPercent(e.target.value);
+                        }}
+                        placeholder="0"
+                        className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Observation / détail du lot..."
+                    className="sm:col-span-2 w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm"
+                  />
+                  {photoDataUrl ? (
+                    <div className="min-h-[38px] px-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-1 text-xs">
+                      <span className="truncate font-semibold text-emerald-800 dark:text-emerald-300">
+                        Photo jointe
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPhotoDataUrl(undefined)}
+                        className="text-red-600 p-1"
+                        aria-label="Retirer photo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="min-h-[38px] px-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700">
+                      <Camera className="w-4 h-4" />
+                      <span>Photo lot</span>
+                      <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                    </label>
+                  )}
+                </div>
               </div>
-            ) : (
-              <label className="min-h-[32px] px-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                <Camera className="w-3.5 h-3.5" />
-                <span>Photo lot</span>
-                <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
-              </label>
             )}
           </div>
 
           {isInsufficientStock && (
-            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 space-y-1">
-              <div className="flex items-start gap-1.5 text-xs font-semibold text-red-800 dark:text-red-200">
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 space-y-1.5">
+              <div className="flex items-start gap-2 text-xs font-semibold text-red-800 dark:text-red-200">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
                 <span>
                   {t(lang, 'insufficientStockWarn')} ({labelGoldForm(goldForm, lang)} :{' '}
                   {formatGrams(availablePureForForm)} disponibles · {formatGrams(finalPureGrams)} demandés).
                 </span>
               </div>
-              <label className="flex items-center gap-1.5 text-xs font-medium text-red-900 dark:text-red-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs font-medium text-red-900 dark:text-red-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={allowNegativeStock}
@@ -626,18 +652,18 @@ export function NewTransactionModal() {
             </div>
           )}
 
-          <div className="flex gap-1.5 pt-0.5">
+          <div className="flex gap-2 pt-1">
             <button
               type="button"
               onClick={closeModal}
-              className="flex-1 min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-xs whitespace-nowrap"
+              className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-sm whitespace-nowrap"
             >
               {t(lang, 'cancel')}
             </button>
             <button
               type="submit"
               disabled={isInsufficientStock && !allowNegativeStock}
-              className="flex-[2] min-h-[34px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-xs px-3 whitespace-nowrap disabled:opacity-40"
+              className="flex-[2] min-h-[44px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-sm px-4 whitespace-nowrap disabled:opacity-40"
             >
               {t(lang, 'save')}
             </button>

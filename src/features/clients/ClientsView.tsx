@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   FileText,
   Lock,
@@ -62,6 +64,7 @@ export function ClientsView() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'debts' | 'seller' | 'buyer'>('all');
   const [showAdd, setShowAdd] = useState(false);
+  const [showOptionalFields, setShowOptionalFields] = useState(false);
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [editingBalanceXof, setEditingBalanceXof] = useState<number>(0);
   const [selectedClient, setSelectedClient] = useState<ClientContact | null>(null);
@@ -130,6 +133,7 @@ export function ClientsView() {
     setIdNumber('');
     setIdPhotoDataUrl(undefined);
     setNotes('');
+    setShowOptionalFields(false);
     setFormError(null);
   };
 
@@ -148,6 +152,7 @@ export function ClientsView() {
     setIdNumber(c.idNumber || '');
     setIdPhotoDataUrl(c.idPhotoDataUrl);
     setNotes(c.notes || '');
+    setShowOptionalFields(Boolean(c.idNumber || c.idPhotoDataUrl || c.notes));
     setFormError(null);
     setSelectedClient(null);
     setShowAdd(true);
@@ -205,30 +210,30 @@ export function ClientsView() {
     : [];
 
   return (
-    <div className="space-y-1.5">
-      {/* Compact Debt Summary */}
-      <div className="grid grid-cols-2 gap-1.5">
-        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5">
-          <span className="text-[11px] font-semibold text-slate-500">Clients nous doivent</span>
-          <span className="font-mono font-bold text-sm tabular-nums text-emerald-700 dark:text-emerald-400">
+    <div className="space-y-4">
+      {/* Debt Summary */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <span className="text-xs font-semibold text-slate-500">Clients nous doivent</span>
+          <span className="font-mono font-bold text-base tabular-nums text-emerald-700 dark:text-emerald-400">
             {formatXof(totalReceivable)}
           </span>
         </div>
-        <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5">
-          <span className="text-[11px] font-semibold text-slate-500">Dû fournisseurs</span>
-          <span className="font-mono font-bold text-sm tabular-nums text-red-700 dark:text-red-400">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+          <span className="text-xs font-semibold text-slate-500">Nous devons</span>
+          <span className="font-mono font-bold text-base tabular-nums text-red-700 dark:text-red-400">
             {formatXof(totalPayable)}
           </span>
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-1.5">
-        <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
           {(
             [
               ['all', 'Tous'],
-              ['debts', 'Dettes'],
+              ['debts', 'Crédits / Dettes'],
               ['seller', 'Orpailleurs'],
               ['buyer', 'Acheteurs'],
             ] as const
@@ -237,7 +242,7 @@ export function ClientsView() {
               key={id}
               type="button"
               onClick={() => setFilter(id)}
-              className={`flex-1 sm:flex-initial min-h-[30px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`flex-1 sm:flex-initial min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 filter === id
                   ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -248,15 +253,15 @@ export function ClientsView() {
           ))}
         </div>
 
-        <div className="flex items-center gap-1">
-          <div className="relative flex-1 min-w-0 sm:w-52">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0 sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nom, téléphone, ville..."
-              className="w-full min-h-[34px] pl-8 pr-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+              className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
             />
           </div>
           <button
@@ -269,27 +274,27 @@ export function ClientsView() {
                 openNewClientForm();
               }
             }}
-            className="min-h-[34px] px-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-slate-950 text-white font-bold text-xs flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[42px] px-3.5 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-slate-950 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
           >
-            {showAdd ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            {showAdd ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             <span>{showAdd ? 'Fermer' : 'Nouveau client'}</span>
           </button>
         </div>
       </div>
 
       {savedBanner && (
-        <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-          <span className="flex items-center gap-1.5">
-            <Check className="w-3.5 h-3.5 shrink-0" />
+        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+          <span className="flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0" />
             {savedBanner}
           </span>
           <button
             type="button"
             onClick={() => setSavedBanner(null)}
-            className="text-emerald-700 dark:text-emerald-400 p-0.5"
+            className="text-emerald-700 dark:text-emerald-400 p-1"
             aria-label="Fermer confirmation"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -297,16 +302,16 @@ export function ClientsView() {
       {showAdd && (
         <form
           onSubmit={handleCreate}
-          className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5"
+          className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5"
         >
           {/* Form Header */}
-          <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white leading-tight">
+              <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white leading-tight">
                 {editingClientId ? 'Modifier la fiche client' : 'Nouveau client / contact'}
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Saisie rapide : seul le nom est obligatoire.
+              <p className="text-xs text-slate-500 mt-0.5">
+                Seul le nom complet est obligatoire.
               </p>
             </div>
             <button
@@ -315,31 +320,31 @@ export function ClientsView() {
                 setShowAdd(false);
                 resetClientForm();
               }}
-              className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
               aria-label="Fermer le formulaire"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
 
           {formError && (
-            <p className="px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs font-semibold text-red-700 dark:text-red-400">
+            <p className="px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs sm:text-sm font-semibold text-red-700 dark:text-red-400">
               {formError}
             </p>
           )}
 
           {/* 1-Tap Contact Type Selector */}
           <div>
-            <span className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
-              Profil du contact
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              Type de contact
             </span>
-            <div className="grid grid-cols-3 gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
               {CLIENT_KINDS.map((item) => (
                 <button
                   key={item.value}
                   type="button"
                   onClick={() => setKind(item.value)}
-                  className={`min-h-[30px] px-2 rounded-md text-xs font-semibold whitespace-nowrap truncate transition-colors ${
+                  className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap truncate transition-colors ${
                     kind === item.value
                       ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
@@ -353,13 +358,13 @@ export function ClientsView() {
           </div>
 
           {/* Essential Fields */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Nom complet <span className="text-red-600">*</span>
               </label>
               <div className="relative">
-                <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   required
@@ -367,64 +372,64 @@ export function ClientsView() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex : Moussa Diallo"
-                  className="w-full min-h-[34px] pl-8 pr-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
                 />
               </div>
               {duplicateMatch && (
-                <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400 mt-0.5">
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400 mt-1">
                   Un contact nommé « {duplicateMatch.name} » existe déjà.
                 </p>
               )}
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Téléphone / WhatsApp
                 </label>
                 {!phone.trim() && (
                   <button
                     type="button"
                     onClick={() => setPhone('+223 ')}
-                    className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline"
+                    className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline"
                   >
                     +223 Mali
                   </button>
                 )}
               </div>
               <div className="relative">
-                <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="tel"
                   inputMode="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+223 76 00 00 00"
-                  className="w-full min-h-[34px] pl-8 pr-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
-                Localité / Provenance
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Ville / Zone
               </label>
               <div className="relative">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Bamako, Kangaba, Kéniéba..."
-                  className="w-full min-h-[34px] pl-8 pr-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
                 />
               </div>
             </div>
           </div>
 
           {/* 1-Tap Mali Zone Shortcuts */}
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-[11px] font-medium text-slate-500 mr-0.5">Zones rapides :</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-slate-500 mr-0.5">Villes rapides :</span>
             {MALI_LOCALITIES.map((city) => {
               const active = address.trim().toLowerCase() === city.toLowerCase();
               return (
@@ -432,7 +437,7 @@ export function ClientsView() {
                   key={city}
                   type="button"
                   onClick={() => setAddress(active ? '' : city)}
-                  className={`min-h-[26px] px-2 rounded-md border text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 border-slate-950 dark:border-amber-500'
                       : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
@@ -444,117 +449,125 @@ export function ClientsView() {
             })}
           </div>
 
-          {/* Optional Identification & Notes */}
-          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
-            <p className="text-[11px] font-semibold text-slate-500">
-              Pièce d&apos;identité &amp; notes (optionnel)
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-1.5 items-start">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                  N° Pièce ID / NINA / Passeport
-                </label>
-                <div className="relative">
-                  <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={idNumber}
-                    onChange={(e) => setIdNumber(e.target.value)}
-                    placeholder="Ex : NINA 1045..."
-                    className="w-full min-h-[34px] pl-8 pr-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
-                  />
-                </div>
-              </div>
+          {/* Collapsible Optional Identification & Notes */}
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowOptionalFields(!showOptionalFields)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+            >
+              {showOptionalFields ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <span>Pièce d&apos;identité &amp; notes (optionnel)</span>
+            </button>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                  Photo pièce d&apos;identité
-                </label>
-                {idPhotoDataUrl ? (
-                  <div className="min-h-[34px] px-2 py-0.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <img
-                        src={idPhotoDataUrl}
-                        alt="Aperçu pièce d'identité"
-                        referrerPolicy="no-referrer"
-                        className="w-6 h-6 rounded object-cover border border-slate-200 dark:border-slate-700 shrink-0"
-                      />
-                      <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 truncate">
-                        Pièce jointe
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <label className="px-1.5 py-0.5 rounded text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 cursor-pointer">
-                        Changer
-                        <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setIdPhotoDataUrl(undefined)}
-                        className="p-0.5 rounded text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
-                        aria-label="Retirer la photo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <label className="min-h-[34px] px-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors">
-                    <Camera className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                    <span>Ajouter photo pièce</span>
-                    <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+            {showOptionalFields && (
+              <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    N° Pièce ID / NINA / Passeport
                   </label>
-                )}
-              </div>
+                  <div className="relative">
+                    <CreditCard className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={idNumber}
+                      onChange={(e) => setIdNumber(e.target.value)}
+                      placeholder="Ex : NINA 1045..."
+                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                    />
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                  Notes internes
-                </label>
-                <div className="relative">
-                  <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Référence, site minier, remarque..."
-                    className="w-full min-h-[34px] pl-8 pr-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
-                  />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Photo pièce d&apos;identité
+                  </label>
+                  {idPhotoDataUrl ? (
+                    <div className="min-h-[40px] px-2.5 py-1 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src={idPhotoDataUrl}
+                          alt="Aperçu pièce d'identité"
+                          referrerPolicy="no-referrer"
+                          className="w-7 h-7 rounded object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                        />
+                        <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 truncate">
+                          Pièce jointe
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <label className="px-2 py-1 rounded text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 cursor-pointer">
+                          Changer
+                          <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setIdPhotoDataUrl(undefined)}
+                          className="p-1 rounded text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          aria-label="Retirer la photo"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors">
+                      <Camera className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                      <span>Ajouter photo</span>
+                      <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+                    </label>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Notes internes
+                  </label>
+                  <div className="relative">
+                    <FileText className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Remarque..."
+                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Actions */}
-          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-1.5">
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2">
             <div>
               {!editingClientId && (
                 <button
                   type="button"
                   onClick={() => saveClientRecord(true)}
-                  className="w-full sm:w-auto min-h-[34px] px-2.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap hover:bg-amber-100 dark:hover:bg-amber-950/50 transition-colors"
+                  className="w-full sm:w-auto min-h-[40px] px-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap hover:bg-amber-100 dark:hover:bg-amber-950/50 transition-colors"
                 >
-                  <UserPlus className="w-3.5 h-3.5" />
+                  <UserPlus className="w-4 h-4" />
                   <span>Enregistrer + Ajouter un autre</span>
                 </button>
               )}
             </div>
-            <div className="flex items-center justify-end gap-1.5">
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setShowAdd(false);
                   resetClientForm();
                 }}
-                className="flex-1 sm:flex-initial min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="flex-1 sm:flex-initial min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="flex-1 sm:flex-initial min-h-[34px] px-3.5 rounded-lg bg-slate-950 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
+                className="flex-1 sm:flex-initial min-h-[40px] px-4 rounded-xl bg-slate-950 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-4 h-4" />
                 <span>{editingClientId ? 'Mettre à jour' : 'Enregistrer'}</span>
               </button>
             </div>
@@ -563,17 +576,17 @@ export function ClientsView() {
       )}
 
       {/* Directory */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {filtered.length === 0 ? (
-          <div className="md:col-span-2 xl:col-span-3 p-3.5 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5">
-            <p className="text-xs sm:text-sm text-slate-500">Aucun contact trouvé.</p>
+          <div className="md:col-span-2 xl:col-span-3 p-6 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+            <p className="text-sm text-slate-500">Aucun contact trouvé.</p>
             {!showAdd && (
               <button
                 type="button"
                 onClick={openNewClientForm}
-                className="min-h-[34px] px-3 rounded-lg bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold inline-flex items-center gap-1"
+                className="min-h-[40px] px-4 rounded-xl bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 <span>Ajouter un client</span>
               </button>
             )}
@@ -584,12 +597,12 @@ export function ClientsView() {
             return (
               <div
                 key={c.id}
-                className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1.5"
+                className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2.5"
               >
-                <div className="space-y-0.5">
-                  <div className="flex items-start justify-between gap-1.5">
-                    <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">{c.name}</h3>
-                    <span className="text-[11px] font-medium text-slate-500 shrink-0">
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-950 dark:text-white truncate">{c.name}</h3>
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
                       {c.kind === 'seller'
                         ? 'Orpailleur'
                         : c.kind === 'buyer'
@@ -597,14 +610,14 @@ export function ClientsView() {
                         : 'Mixte'}
                     </span>
                   </div>
-                  <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 truncate">
-                    {c.phone || 'Sans téléphone'} · {c.address || 'Mali'} · {clientTxCount} op.
+                  <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                    {c.phone || 'Sans téléphone'} · {c.address || 'Mali'} · {clientTxCount} opération{clientTxCount > 1 ? 's' : ''}
                   </p>
                 </div>
 
-                <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5">
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] text-slate-500 leading-tight">
+                    <p className="text-xs text-slate-500 leading-tight">
                       {c.balanceXof > 0
                         ? 'Client nous doit'
                         : c.balanceXof < 0
@@ -612,7 +625,7 @@ export function ClientsView() {
                         : 'Compte soldé'}
                     </p>
                     <p
-                      className={`font-mono font-bold tabular-nums text-xs sm:text-sm ${
+                      className={`font-mono font-bold tabular-nums text-sm mt-0.5 ${
                         c.balanceXof > 0
                           ? 'text-emerald-700 dark:text-emerald-400'
                           : c.balanceXof < 0
@@ -623,16 +636,16 @@ export function ClientsView() {
                       {formatXof(Math.abs(c.balanceXof))}
                     </p>
                   </div>
-                  <div className="flex items-center gap-0.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {c.balanceXof !== 0 && c.phone && (
                       <a
                         href={buildReminderUrl(c)}
                         target="_blank"
                         rel="noopener noreferrer"
                         title="Rappel WhatsApp"
-                        className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
                       >
-                        <MessageCircle className="w-3.5 h-3.5" />
+                        <MessageCircle className="w-4 h-4" />
                       </a>
                     )}
                     <button
@@ -640,9 +653,9 @@ export function ClientsView() {
                       onClick={() => openEditClient(c)}
                       title="Modifier ce contact"
                       aria-label="Modifier ce contact"
-                      className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
@@ -650,7 +663,7 @@ export function ClientsView() {
                         setConfirmDeleteId(null);
                         setSelectedClient(c);
                       }}
-                      className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                      className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
                     >
                       Fiche
                     </button>
@@ -662,7 +675,7 @@ export function ClientsView() {
                             deleteClient(c.id);
                             setConfirmDeleteId(null);
                           }}
-                          className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
+                          className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold"
                         >
                           OK
                         </button>
@@ -672,9 +685,9 @@ export function ClientsView() {
                           onClick={() => setConfirmDeleteId(c.id)}
                           aria-label="Supprimer client"
                           title="Supprimer fiche client"
-                          className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       ))}
                   </div>
@@ -687,18 +700,18 @@ export function ClientsView() {
 
       {/* Client Detail Modal */}
       {selectedClient && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3">
-          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-2.5 sm:p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3 space-y-1.5 max-h-[90dvh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3 max-h-[90dvh] overflow-y-auto">
             <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white truncate">
+              <h3 className="text-base font-bold text-slate-950 dark:text-white truncate">
                 {selectedClient.name}
               </h3>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => openEditClient(selectedClient)}
-                  className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1"
+                  className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   Modifier
@@ -706,7 +719,7 @@ export function ClientsView() {
                 <button
                   type="button"
                   onClick={() => setSelectedClient(null)}
-                  className="min-h-[30px] px-2 rounded-lg text-xs font-semibold text-slate-500"
+                  className="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   Fermer
                 </button>
@@ -718,28 +731,28 @@ export function ClientsView() {
                 src={selectedClient.idPhotoDataUrl}
                 alt={`Pièce d'identité ${selectedClient.name}`}
                 referrerPolicy="no-referrer"
-                className="w-full max-h-36 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
+                className="w-full max-h-40 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
               />
             )}
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
-              <div className="py-1 flex justify-between gap-2">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">Téléphone</span>
                 <span className="font-semibold">{selectedClient.phone || '—'}</span>
               </div>
-              <div className="py-1 flex justify-between gap-2">
+              <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">Localité</span>
                 <span className="font-semibold">{selectedClient.address || '—'}</span>
               </div>
-              <div className="py-1 flex justify-between gap-2">
+              <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">N° Pièce</span>
                 <span className="font-mono font-semibold">{selectedClient.idNumber || '—'}</span>
               </div>
             </div>
 
-            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
                   {selectedClient.balanceXof > 0 ? (
                     <>
                       Client nous doit :{' '}
@@ -779,12 +792,12 @@ export function ClientsView() {
                 )}
               </div>
               {canSettleClients ? (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   <select
                     aria-label="Canal de règlement"
                     value={settleMethod}
                     onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
-                    className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
                   >
                     {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
                       <option key={m} value={m}>
@@ -797,7 +810,7 @@ export function ClientsView() {
                     value={settleAmount}
                     onChange={(e) => setSettleAmount(e.target.value)}
                     placeholder="Ajustement (+/- FCFA)"
-                    className="flex-1 min-w-[120px] min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm"
+                    className="flex-1 min-w-[130px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
                   />
                   <button
                     type="button"
@@ -813,14 +826,14 @@ export function ClientsView() {
                       setSettleAmount('');
                       setSelectedClient(null);
                     }}
-                    className="min-h-[34px] px-3 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                    className="min-h-[40px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <UserCheck className="w-3.5 h-3.5" />
+                    <UserCheck className="w-4 h-4" />
                     Appliquer
                   </button>
                 </div>
               ) : (
-                <p className="flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-400">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-400">
                   <Lock className="w-3.5 h-3.5" />
                   {t(lang, 'adminRequired')}
                 </p>
@@ -828,13 +841,13 @@ export function ClientsView() {
             </div>
 
             {selectedClientTxs.length > 0 && (
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
                   Dernières opérations
                 </p>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-32 overflow-y-auto text-xs">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-36 overflow-y-auto text-xs sm:text-sm">
                   {selectedClientTxs.slice(0, 6).map((tx) => (
-                    <div key={tx.id} className="py-1 flex items-center justify-between gap-2">
+                    <div key={tx.id} className="py-1.5 flex items-center justify-between gap-2">
                       <span>
                         {tx.receiptNumber} · {tx.type === 'buy' ? 'Achat' : 'Vente'} ·{' '}
                         {formatGrams(tx.grossWeightGrams)}
@@ -849,13 +862,13 @@ export function ClientsView() {
             )}
 
             {canDeleteRecords && (
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-1.5">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
                 {confirmDeleteId === selectedClient.id ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                      className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold"
                     >
                       Garder
                     </button>
@@ -866,7 +879,7 @@ export function ClientsView() {
                         setConfirmDeleteId(null);
                         setSelectedClient(null);
                       }}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1"
+                      className="min-h-[36px] px-3 rounded-xl bg-red-700 text-white text-xs font-bold flex items-center gap-1.5"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Confirmer
@@ -876,7 +889,7 @@ export function ClientsView() {
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(selectedClient.id)}
-                    className="min-h-[30px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1"
+                    className="min-h-[36px] px-3 rounded-xl border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Supprimer fiche

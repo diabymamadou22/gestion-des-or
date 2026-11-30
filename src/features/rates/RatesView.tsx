@@ -134,333 +134,329 @@ export function RatesView() {
       shop.buyPrice24kXof >= shop.alertThresholdXof);
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-3.5">
       {thresholdExceeded && (
-        <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-amber-950 dark:text-amber-200">
-                {lang === 'bm'
-                  ? `Kɔlɔsili : Bi sɔngɔ (${formatXof(shop.sellPrice24kXof)}/g) tɛmɛna dan kan (${formatXof(shop.alertThresholdXof)}/g)`
-                  : lang === 'en'
-                  ? `Price alert: 24K sell rate (${formatXof(shop.sellPrice24kXof)}/g) reached your threshold (${formatXof(shop.alertThresholdXof)}/g)`
-                  : `Alerte cours : le tarif 24K (${formatXof(shop.sellPrice24kXof)}/g) atteint votre seuil (${formatXof(shop.alertThresholdXof)}/g)`}
-              </p>
-            </div>
-          </div>
+        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center gap-2.5">
+          <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+          <p className="text-xs sm:text-sm font-bold text-amber-950 dark:text-amber-200">
+            {lang === 'bm'
+              ? `Kɔlɔsili : Bi sɔngɔ (${formatXof(shop.sellPrice24kXof)}/g) tɛmɛna dan kan (${formatXof(shop.alertThresholdXof)}/g)`
+              : lang === 'en'
+              ? `Price alert: 24K sell rate (${formatXof(shop.sellPrice24kXof)}/g) reached your threshold (${formatXof(shop.alertThresholdXof)}/g)`
+              : `Alerte cours : le prix 24K (${formatXof(shop.sellPrice24kXof)}/g) atteint votre seuil (${formatXof(shop.alertThresholdXof)}/g)`}
+          </p>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-1.5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
         <form
           onSubmit={handleSave}
-          className="lg:col-span-6 p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5"
+          className="lg:col-span-6 p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5"
         >
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white leading-tight">
-              Prix du Jour (Basse 24K)
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Tarif utilisé par défaut dans la calculatrice
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-950 dark:text-white leading-tight">
+                Prix du jour (Or 24K par gramme)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Ces prix servent de raccourci rapide dans la calculatrice et les achats.
+              </p>
+            </div>
+            {!canEditRates && (
+              <span className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-400 shrink-0">
+                <Lock className="w-3.5 h-3.5" />
+                {t(lang, 'roleElevatedRequired')}
+              </span>
+            )}
           </div>
-          {!canEditRates && (
-            <span className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-400 shrink-0">
-              <Lock className="w-3.5 h-3.5" />
-              {t(lang, 'roleElevatedRequired')}
-            </span>
-          )}
-        </div>
 
-        {errorMsg && (
-          <div className="px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-800 dark:text-red-200">
-            {errorMsg}
-          </div>
-        )}
-
-        {savedNotice && (
-          <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-            Prix du jour enregistrés.
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-1.5">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-0.5">
-              Basse Achat 24K (g)
-            </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="1"
-              disabled={!canEditRates}
-              value={buyPrice}
-              onChange={(e) => setBuyPrice(e.target.value)}
-              placeholder="Votre prix achat"
-              className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-0.5">
-              Basse Vente 24K (g)
-            </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="1"
-              disabled={!canEditRates}
-              value={sellPrice}
-              onChange={(e) => setSellPrice(e.target.value)}
-              placeholder="Votre prix vente"
-              className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60"
-            />
-          </div>
-        </div>
-
-        <p className="text-xs font-mono text-slate-600 dark:text-slate-400">
-          Écart achat / vente :{' '}
-          <strong className="text-slate-950 dark:text-white">
-            {(Number.parseFloat(buyPrice) || 0) > 0 && (Number.parseFloat(sellPrice) || 0) > 0
-              ? `${formatXof(spreadXof)} / g`
-              : '—'}
-          </strong>
-        </p>
-
-        {/* Collapsible World Spot + FX + Alert */}
-        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
-          >
-            {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>Cours mondial (USD), devises &amp; seuil d&apos;alerte</span>
-          </button>
-
-          {showAdvanced && (
-            <div className="mt-1.5 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
-                  <Globe className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                  <span>Cours mondial &amp; devises</span>
-                </div>
-                <button
-                  type="button"
-                  disabled={!canEditRates || !isOnline || fetching}
-                  onClick={handleFetchWorld}
-                  className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-800 dark:text-slate-200 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${fetching ? 'animate-spin' : ''}`} />
-                  {isOnline ? 'Actualiser' : 'Hors ligne'}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                    Or (USD/oz)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    disabled={!canEditRates}
-                    value={worldGold}
-                    onChange={(e) => setWorldGold(e.target.value)}
-                    placeholder="Optionnel"
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                    1 USD → XOF
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    disabled={!canEditRates}
-                    value={usdToXof}
-                    onChange={(e) => setUsdToXof(e.target.value)}
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                    1 EUR → XOF
-                  </label>
-                  <input
-                    type="number"
-                    step="0.001"
-                    disabled={!canEditRates}
-                    value={eurToXof}
-                    onChange={(e) => setEurToXof(e.target.value)}
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
-                    Marge (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    disabled={!canEditRates}
-                    value={marginPct}
-                    onChange={(e) => setMarginPct(e.target.value)}
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
-                  />
-                </div>
-              </div>
-
-              {canEditRates && (
-                <button
-                  type="button"
-                  onClick={handleApplyWorldMargin}
-                  className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline"
-                >
-                  Calculer depuis le cours mondial ± marge
-                </button>
-              )}
-
-              <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-0.5">
-                  <Bell className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                  <span>Alerte si vente dépasse (FCFA/g)</span>
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  min="0"
-                  disabled={!canEditRates}
-                  value={alertThreshold}
-                  onChange={(e) => setAlertThreshold(e.target.value)}
-                  placeholder="Seuil optionnel"
-                  className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-xs sm:text-sm"
-                />
-              </div>
+          {errorMsg && (
+            <div className="px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-semibold text-red-800 dark:text-red-200">
+              {errorMsg}
             </div>
           )}
-        </div>
 
-        {canEditRates && (
-          <button
-            type="submit"
-            className="w-full min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs sm:text-sm"
-          >
-            Enregistrer les prix du jour
-          </button>
-        )}
-      </form>
-
-      {/* Right: Carat Reference Table + Evolution Chart */}
-      <div className="lg:col-span-6 space-y-1.5">
-        <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white mb-1">
-            Grille par carat &amp; densité (Norme int.)
-          </h3>
-          {shop.buyPrice24kXof <= 0 && shop.sellPrice24kXof <= 0 && (
-            <p className="text-[11px] text-amber-800 dark:text-amber-400 mb-1">
-              Enregistrez vos prix 24K pour afficher votre grille personnalisée.
-            </p>
+          {savedNotice && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+              Prix du jour enregistrés.
+            </div>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                  <th className="py-1 pr-1.5 text-left font-semibold whitespace-nowrap">Carat</th>
-                  <th className="py-1 px-1.5 text-right font-semibold whitespace-nowrap">Densité</th>
-                  <th className="py-1 px-1.5 text-right font-semibold whitespace-nowrap">Achat / g</th>
-                  <th className="py-1 pl-1.5 text-right font-semibold whitespace-nowrap">Vente / g</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
-                {INTERNATIONAL_GOLD_DENSITY_BAREME.filter((r) =>
-                  [24, 22, 21, 18, 14, 10].includes(r.carat)
-                ).map((row) => (
-                  <tr key={row.carat}>
-                    <td className="py-1 pr-1.5 font-sans font-bold text-slate-950 dark:text-white whitespace-nowrap">
-                      {row.label} <span className="text-[11px] font-normal text-slate-500">({row.thousandths}‰)</span>
-                    </td>
-                    <td className="py-1 px-1.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                      {row.density.toFixed(2)}
-                    </td>
-                    <td className="py-1 px-1.5 text-right font-semibold text-amber-800 dark:text-amber-400 whitespace-nowrap">
-                      {shop.buyPrice24kXof > 0
-                        ? formatXof(Math.round((shop.buyPrice24kXof * row.carat) / 24))
-                        : '—'}
-                    </td>
-                    <td className="py-1 pl-1.5 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                      {shop.sellPrice24kXof > 0
-                        ? formatXof(Math.round((shop.sellPrice24kXof * row.carat) / 24))
-                        : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
 
-        <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-          <div className="flex items-center justify-between mb-1">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
-              Historique du cours 24K
-            </h3>
-            <span className="text-[11px] text-slate-500">Vente (vert) · Achat (ambre)</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                Prix d&apos;achat 24K (FCFA / g)
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="1"
+                disabled={!canEditRates}
+                value={buyPrice}
+                onChange={(e) => setBuyPrice(e.target.value)}
+                placeholder="Ex : 45000"
+                className="w-full min-h-[44px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                Prix de vente 24K (FCFA / g)
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="1"
+                disabled={!canEditRates}
+                value={sellPrice}
+                onChange={(e) => setSellPrice(e.target.value)}
+                placeholder="Ex : 47000"
+                className="w-full min-h-[44px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60"
+              />
+            </div>
           </div>
 
-          {chartPoints.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-              Aucun tarif enregistré. Vos prix enregistrés traceront l&apos;évolution ici.
-            </p>
-          ) : (
-            <>
-              <svg viewBox="0 0 600 165" className="w-full h-32 overflow-visible">
-                <line x1="20" y1="30" x2="580" y2="30" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
-                <line x1="20" y1="85" x2="580" y2="85" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
-                <line x1="20" y1="140" x2="580" y2="140" stroke="currentColor" className="text-slate-200 dark:text-slate-800" />
-                {chartPoints.length > 1 && (
-                  <>
-                    <polyline
-                      fill="none"
-                      stroke="#059669"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={toCoords(chartPoints.map((c) => c.sellPrice24kXof))}
+          <p className="text-xs sm:text-sm font-mono text-slate-600 dark:text-slate-400">
+            Marge achat / vente :{' '}
+            <strong className="text-slate-950 dark:text-white">
+              {(Number.parseFloat(buyPrice) || 0) > 0 && (Number.parseFloat(sellPrice) || 0) > 0
+                ? `${formatXof(spreadXof)} / g`
+                : '—'}
+            </strong>
+          </p>
+
+          {/* Collapsible World Spot + FX + Alert */}
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+            >
+              {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <span>Cours mondial (USD), devises &amp; alerte de prix</span>
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                    <Globe className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                    <span>Cours mondial &amp; devises</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canEditRates || !isOnline || fetching}
+                    onClick={handleFetchWorld}
+                    className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 text-slate-800 dark:text-slate-200 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${fetching ? 'animate-spin' : ''}`} />
+                    {isOnline ? 'Actualiser' : 'Hors ligne'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      Or (USD/oz)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      disabled={!canEditRates}
+                      value={worldGold}
+                      onChange={(e) => setWorldGold(e.target.value)}
+                      placeholder="Optionnel"
+                      className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                     />
-                    <polyline
-                      fill="none"
-                      stroke="#b45309"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={toCoords(chartPoints.map((c) => c.buyPrice24kXof))}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      1 USD → XOF
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      disabled={!canEditRates}
+                      value={usdToXof}
+                      onChange={(e) => setUsdToXof(e.target.value)}
+                      className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                     />
-                  </>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      1 EUR → XOF
+                    </label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      disabled={!canEditRates}
+                      value={eurToXof}
+                      onChange={(e) => setEurToXof(e.target.value)}
+                      className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-500 mb-1">
+                      Marge (%)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      disabled={!canEditRates}
+                      value={marginPct}
+                      onChange={(e) => setMarginPct(e.target.value)}
+                      className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    />
+                  </div>
+                </div>
+
+                {canEditRates && (
+                  <button
+                    type="button"
+                    onClick={handleApplyWorldMargin}
+                    className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline"
+                  >
+                    Calculer depuis le cours mondial ± marge
+                  </button>
                 )}
-                {chartPoints.map((c, idx) => {
-                  const x = chartPoints.length > 1 ? (idx / (chartPoints.length - 1)) * 560 + 20 : 300;
-                  const ySell = 140 - ((c.sellPrice24kXof - minP) / span) * 110;
-                  const yBuy = 140 - ((c.buyPrice24kXof - minP) / span) * 110;
-                  return (
-                    <g key={c.id}>
-                      <circle cx={x} cy={ySell} r="4" fill="#059669" />
-                      <circle cx={x} cy={yBuy} r="4" fill="#b45309" />
-                    </g>
-                  );
-                })}
-              </svg>
-              <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-0.5">
-                <span>Min: {formatXof(minP)}</span>
-                <span>Max: {formatXof(maxP)}</span>
+
+                <div>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    <Bell className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                    <span>Alerte si vente dépasse (FCFA/g)</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    disabled={!canEditRates}
+                    value={alertThreshold}
+                    onChange={(e) => setAlertThreshold(e.target.value)}
+                    placeholder="Seuil optionnel"
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-sm"
+                  />
+                </div>
               </div>
-            </>
+            )}
+          </div>
+
+          {canEditRates && (
+            <button
+              type="submit"
+              className="w-full min-h-[44px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-sm"
+            >
+              Enregistrer les prix du jour
+            </button>
           )}
+        </form>
+
+        {/* Right: Carat Reference Table + Evolution Chart */}
+        <div className="lg:col-span-6 space-y-3.5">
+          <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <h3 className="text-sm font-bold text-slate-950 dark:text-white mb-2">
+              Grille par carat (selon vos prix du jour)
+            </h3>
+            {shop.buyPrice24kXof <= 0 && shop.sellPrice24kXof <= 0 && (
+              <p className="text-xs text-amber-800 dark:text-amber-400 mb-2">
+                Enregistrez vos prix 24K pour afficher votre grille personnalisée.
+              </p>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                    <th className="py-2 pr-2 text-left font-semibold whitespace-nowrap">Carat</th>
+                    <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Densité</th>
+                    <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">Achat / g</th>
+                    <th className="py-2 pl-2 text-right font-semibold whitespace-nowrap">Vente / g</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
+                  {INTERNATIONAL_GOLD_DENSITY_BAREME.filter((r) =>
+                    [24, 22, 21, 18, 14, 10].includes(r.carat)
+                  ).map((row) => (
+                    <tr key={row.carat}>
+                      <td className="py-2 pr-2 font-sans font-bold text-slate-950 dark:text-white whitespace-nowrap">
+                        {row.label} <span className="text-xs font-normal text-slate-500">({row.thousandths}‰)</span>
+                      </td>
+                      <td className="py-2 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {row.density.toFixed(2)}
+                      </td>
+                      <td className="py-2 px-2 text-right font-semibold text-amber-800 dark:text-amber-400 whitespace-nowrap">
+                        {shop.buyPrice24kXof > 0
+                          ? formatXof(Math.round((shop.buyPrice24kXof * row.carat) / 24))
+                          : '—'}
+                      </td>
+                      <td className="py-2 pl-2 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                        {shop.sellPrice24kXof > 0
+                          ? formatXof(Math.round((shop.sellPrice24kXof * row.carat) / 24))
+                          : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                Évolution du prix 24K
+              </h3>
+              <span className="text-xs text-slate-500">Vente (vert) · Achat (ambre)</span>
+            </div>
+
+            {chartPoints.length === 0 ? (
+              <p className="py-6 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Aucun tarif enregistré. Vos prix enregistrés traceront l&apos;évolution ici.
+              </p>
+            ) : (
+              <>
+                <svg viewBox="0 0 600 165" className="w-full h-36 overflow-visible">
+                  <line x1="20" y1="30" x2="580" y2="30" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
+                  <line x1="20" y1="85" x2="580" y2="85" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
+                  <line x1="20" y1="140" x2="580" y2="140" stroke="currentColor" className="text-slate-200 dark:text-slate-800" />
+                  {chartPoints.length > 1 && (
+                    <>
+                      <polyline
+                        fill="none"
+                        stroke="#059669"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={toCoords(chartPoints.map((c) => c.sellPrice24kXof))}
+                      />
+                      <polyline
+                        fill="none"
+                        stroke="#b45309"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={toCoords(chartPoints.map((c) => c.buyPrice24kXof))}
+                      />
+                    </>
+                  )}
+                  {chartPoints.map((c, idx) => {
+                    const x = chartPoints.length > 1 ? (idx / (chartPoints.length - 1)) * 560 + 20 : 300;
+                    const ySell = 140 - ((c.sellPrice24kXof - minP) / span) * 110;
+                    const yBuy = 140 - ((c.buyPrice24kXof - minP) / span) * 110;
+                    return (
+                      <g key={c.id}>
+                        <circle cx={x} cy={ySell} r="4" fill="#059669" />
+                        <circle cx={x} cy={yBuy} r="4" fill="#b45309" />
+                      </g>
+                    );
+                  })}
+                </svg>
+                <div className="flex justify-between text-xs font-mono text-slate-500 mt-1">
+                  <span>Min : {formatXof(minP)}</span>
+                  <span>Max : {formatXof(maxP)}</span>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
     </div>
   );
 }

@@ -58,7 +58,6 @@ export function CalculatorView() {
   const [addedFeedback, setAddedFeedback] = useState<boolean>(false);
 
   useEffect(() => {
-    // Keep fields empty by default; only clear if user hasn't typed
     if (!baseEditedRef.current) {
       setBaseInput('');
     }
@@ -181,61 +180,54 @@ export function CalculatorView() {
   const tableTotalAmount = weighingRows.reduce((s, r) => s + r.totalXof, 0);
 
   return (
-    <div className="space-y-1.5">
-      {/* Main Clean 2-Column Calculator */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-1.5 items-stretch">
-        {/* Left: 3 Simple Inputs */}
-        <div className="lg:col-span-7 p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1.5">
-          <div className="space-y-1.5">
-            {/* Header + Mode Switch + Clear */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <h2 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
-                Pesée &amp; Évaluation
-              </h2>
-
-              <div className="flex items-center gap-1.5">
-                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => handleModeSwitch('buy')}
-                    className={`min-h-[24px] px-2 rounded-md text-[11px] font-bold transition-colors ${
-                      mode === 'buy'
-                        ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Achat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleModeSwitch('sell')}
-                    className={`min-h-[24px] px-2 rounded-md text-[11px] font-bold transition-colors ${
-                      mode === 'sell'
-                        ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Vente
-                  </button>
-                </div>
-
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Left: Simple 3-Step Input Form */}
+        <div className="lg:col-span-7 p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            {/* Operation Type + Reset */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={handleClear}
-                  className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                  onClick={() => handleModeSwitch('buy')}
+                  className={`min-h-[38px] px-4 rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
+                    mode === 'buy'
+                      ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
                 >
-                  <Eraser className="w-3.5 h-3.5" />
-                  <span>{t(lang, 'clear')}</span>
+                  Achat d&apos;or
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeSwitch('sell')}
+                  className={`min-h-[38px] px-4 rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
+                    mode === 'sell'
+                      ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Vente d&apos;or
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={handleClear}
+                className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Eraser className="w-4 h-4" />
+                <span>{t(lang, 'clear')}</span>
+              </button>
             </div>
 
-            {/* Step 1, 2, 3: BASSE / POIDS (+ UNITÉ) / EAUX */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-              <div className="col-span-2 sm:col-span-1">
-                <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {t(lang, 'baseLabel')} ({mode === 'buy' ? 'Achat' : 'Vente'})
+            {/* Step 1 & Step 2: Price 24K + Weight */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    1. Prix du 24K (FCFA / g)
                   </label>
                   {savedModeRate > 0 && baseInput === '' && (
                     <button
@@ -244,9 +236,9 @@ export function CalculatorView() {
                         baseEditedRef.current = true;
                         setBaseInput(String(savedModeRate));
                       }}
-                      className="text-[10px] font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+                      className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
                     >
-                      {formatXof(savedModeRate)}
+                      Utiliser {formatXof(savedModeRate)}
                     </button>
                   )}
                 </div>
@@ -260,21 +252,21 @@ export function CalculatorView() {
                     baseEditedRef.current = true;
                     setBaseInput(e.target.value);
                   }}
-                  placeholder="Votre prix 24K"
-                  className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
+                  placeholder="Ex : 45000"
+                  className="w-full min-h-[46px] px-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                 />
               </div>
 
               <div>
-                <div className="flex items-center justify-between gap-1 mb-0.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    {t(lang, 'weightLabel')}
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    2. Poids pesé
                   </label>
                   <select
                     aria-label={t(lang, 'unitLabel')}
                     value={unit}
                     onChange={(e) => setUnit(e.target.value as GoldUnit)}
-                    className="text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded px-1 py-0 border border-slate-200 dark:border-slate-700"
+                    className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700"
                   >
                     {UNIT_OPTIONS.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -291,57 +283,60 @@ export function CalculatorView() {
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
                   placeholder="0,00"
-                  className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
-                  {t(lang, 'waterLabel')}
-                </label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
-                  min="0"
-                  value={waterInput}
-                  onChange={(e) => {
-                    setWaterInput(e.target.value);
-                    if (e.target.value.trim() !== '') setManualCaratInput('');
-                  }}
-                  placeholder="0,00"
-                  className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
+                  className="w-full min-h-[46px] px-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                 />
               </div>
             </div>
 
-            {/* Step 4: CARAT */}
-            <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
+            {/* Step 3: Carat OR Water Weight */}
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-1">
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 shrink-0 mr-0.5">
-                    4. Carat
+                <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  3. Pureté : choisissez le carat ou pesez dans l&apos;eau
+                </span>
+                {calc.density > 0 && manualCaratInput.trim() === '' && (
+                  <span className="text-xs font-mono font-bold text-amber-800 dark:text-amber-400">
+                    Carat auto : {calc.carat.toFixed(1).replace('.', ',')} K
                   </span>
-                  {[24, 22, 21, 18, 14].map((c) => {
-                    const isSelected = calc.carat > 0 && Math.abs(calc.carat - c) < 0.05;
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setManualCaratInput(String(c))}
-                        className={`min-h-[28px] px-1.5 rounded-md border font-mono text-xs font-bold transition-colors shrink-0 ${
-                          isSelected
-                            ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-amber-600'
-                        }`}
-                      >
-                        {c}K
-                      </button>
-                    );
-                  })}
-                </div>
+                )}
+              </div>
 
-                <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[24, 22, 21, 18, 14].map((c) => {
+                  const isSelected = calc.carat > 0 && Math.abs(calc.carat - c) < 0.05;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setManualCaratInput(String(c))}
+                      className={`min-h-[40px] px-3 rounded-xl border font-mono text-sm font-bold transition-colors shrink-0 ${
+                        isSelected
+                          ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-amber-600'
+                      }`}
+                    >
+                      {c}K
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Carat exact (1 – 24)
+                    </label>
+                    {manualCaratInput.trim() !== '' && calc.density > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setManualCaratInput('')}
+                        className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline"
+                      >
+                        Revenir en auto
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -350,234 +345,225 @@ export function CalculatorView() {
                     max="24"
                     value={manualCaratInput}
                     onChange={(e) => setManualCaratInput(e.target.value)}
-                    placeholder={calc.density > 0 ? `Auto ${calc.carat.toFixed(1)}K` : 'Carat (1–24)'}
-                    className="w-32 min-h-[28px] px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 font-mono text-xs font-bold text-slate-950 dark:text-white"
+                    placeholder={
+                      calc.density > 0 ? `Auto : ${calc.carat.toFixed(1)}K` : 'Ex : 22'
+                    }
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                   />
-                  {manualCaratInput.trim() !== '' && calc.density > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setManualCaratInput('')}
-                      className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline shrink-0"
-                    >
-                      Auto
-                    </button>
-                  )}
                 </div>
-              </div>
 
-              {/* Exact Bareme Mode + Quick Table Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                {calc.density > 0 && manualCaratInput.trim() === '' ? (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-slate-500">Barème :</span>
-                    <button
-                      type="button"
-                      onClick={() => setUseStandardDesignation(false)}
-                      className={`min-h-[26px] px-1.5 rounded-md font-semibold whitespace-nowrap ${
-                        !useStandardDesignation
-                          ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      Exact (0,1K)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUseStandardDesignation(true)}
-                      className={`min-h-[26px] px-1.5 rounded-md font-semibold whitespace-nowrap ${
-                        useStandardDesignation
-                          ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      Standard ({calc.standardDesignation ? calc.standardDesignation.label : '—'})
-                    </button>
-                  </div>
-                ) : (
-                  <span className="text-slate-500">Barème officiel 24K → 10K</span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowBareme(!showBareme)}
-                  className="font-semibold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
-                >
-                  {showBareme ? 'Masquer barème' : 'Barème 24–10K'}
-                </button>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    Poids dans l&apos;eau (g · optionnel)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    value={waterInput}
+                    onChange={(e) => {
+                      setWaterInput(e.target.value);
+                      if (e.target.value.trim() !== '') setManualCaratInput('');
+                    }}
+                    placeholder="0,00"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                  />
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Collapsible Options (Gold Form + Loss %) */}
-          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setShowOptions(!showOptions)}
-              className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white"
-            >
-              {showOptions ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              <span>
-                Options : {labelGoldForm(goldForm, lang)} · Perte {lossVal}%
-              </span>
-            </button>
+          {/* Collapsible Advanced Options */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowOptions(!showOptions)}
+                className="min-h-[34px] flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+              >
+                {showOptions ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                <span>
+                  Options avancées ({labelGoldForm(goldForm, lang)} · Perte {lossVal}%)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowBareme(!showBareme)}
+                className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+              >
+                {showBareme ? 'Masquer barème' : 'Voir barème 24–10K'}
+              </button>
+            </div>
 
             {showOptions && (
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex flex-wrap gap-1">
-                  {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setGoldForm(f)}
-                      className={`min-h-[28px] px-2 rounded-md border text-xs font-semibold ${
-                        goldForm === f
-                          ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {labelGoldForm(f, lang)}
-                    </button>
-                  ))}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div>
+                  <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                    Forme de l&apos;or
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setGoldForm(f)}
+                        className={`min-h-[36px] px-3 rounded-lg border text-xs font-semibold ${
+                          goldForm === f
+                            ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {labelGoldForm(f, lang)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Perte (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="50"
-                    value={lossInput}
-                    onChange={(e) => setLossInput(e.target.value)}
-                    placeholder="0"
-                    className="w-16 min-h-[28px] px-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
-                  />
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      Perte à la fonte (%)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="50"
+                      value={lossInput}
+                      onChange={(e) => setLossInput(e.target.value)}
+                      placeholder="0"
+                      className="w-20 min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold"
+                    />
+                  </div>
+
+                  {calc.density > 0 && manualCaratInput.trim() === '' && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-slate-500">Barème :</span>
+                      <button
+                        type="button"
+                        onClick={() => setUseStandardDesignation(false)}
+                        className={`min-h-[32px] px-2.5 rounded-lg font-semibold ${
+                          !useStandardDesignation
+                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Exact (0,1K)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUseStandardDesignation(true)}
+                        className={`min-h-[32px] px-2.5 rounded-lg font-semibold ${
+                          useStandardDesignation
+                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Standard ({calc.standardDesignation ? calc.standardDesignation.label : '—'})
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Bullion Summary & Actions */}
-        <div className="lg:col-span-5 p-2 sm:p-2.5 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white flex flex-col justify-between gap-1.5">
-          <div className="space-y-1.5">
-            {/* Header + Hero Total */}
+        {/* Right: Result Summary & Actions */}
+        <div className="lg:col-span-5 p-4 sm:p-5 rounded-2xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white flex flex-col justify-between gap-4">
+          <div className="space-y-4">
             <div>
-              <div className="flex items-center justify-between gap-1.5 text-xs">
-                <span className="font-medium text-slate-400">
-                  Valeur estimée
-                </span>
-                <span className="font-mono font-semibold text-amber-400 tabular-nums">
-                  {calc.pureGrams > 0 ? `Or fin : ${formatGrams(calc.pureGrams, 2)}` : '—'}
-                </span>
-              </div>
-              <p className="text-xl sm:text-2xl font-bold font-mono tracking-tight mt-0.5 text-white tabular-nums leading-tight">
-                {Math.round(calc.totalXof).toLocaleString('fr-FR')}
-                <span className="text-sm font-semibold text-amber-400 ml-1.5">
-                  FCFA
-                </span>
+              <p className="text-xs font-medium text-slate-400">
+                {mode === 'buy' ? 'Montant à payer (Achat)' : 'Montant à encaisser (Vente)'}
               </p>
-              <p className="text-[11px] font-mono text-slate-400 tabular-nums">
+              <p className="text-3xl sm:text-4xl font-bold font-mono tracking-tight mt-1 text-white tabular-nums leading-tight">
+                {Math.round(calc.totalXof).toLocaleString('fr-FR')}
+                <span className="text-base font-semibold text-amber-400 ml-2">FCFA</span>
+              </p>
+              <p className="text-xs font-mono text-slate-400 tabular-nums mt-1">
                 {baseVal > 0 && calc.carat > 0 ? (
                   <>
                     ≈ {formatCurrency(totalUsd, 'USD')} · {formatCurrency(totalEur, 'EUR')}
                   </>
                 ) : baseVal <= 0 ? (
                   <span className="font-sans text-amber-300">
-                    Saisissez votre prix du gramme 24K ci-contre.
+                    Entrez d&apos;abord votre prix du 24K.
                   </span>
                 ) : (
                   <span className="font-sans text-amber-300">
-                    Définissez le carat ou le poids dans l&apos;eau (Eaux).
+                    Choisissez un carat ou entrez le poids dans l&apos;eau.
                   </span>
                 )}
               </p>
             </div>
 
-            {/* 2x2 Key Metrics Matrix */}
-            <div className="grid grid-cols-2 border-y border-slate-800/90">
-              <div className="py-1.5 pr-2 border-b border-r border-slate-800/80 min-w-0">
-                <p className="text-[11px] text-slate-400 truncate">Carat &amp; Titre</p>
-                <p className="font-mono font-bold text-xs sm:text-sm text-amber-400 tabular-nums truncate">
-                  {calc.carat > 0 ? (
-                    <>
-                      {calc.carat.toFixed(1).replace('.', ',')} K
-                      <span className="text-[11px] font-normal text-slate-400 ml-1">
-                        {Math.round(calc.purityThousandths)}‰
-                        {calc.density > 0 && calc.standardDesignation
-                          ? ` · ${calc.standardDesignation.label}`
-                          : ''}
-                      </span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </p>
+            <div className="divide-y divide-slate-800 border-y border-slate-800 text-sm">
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <span className="text-slate-400">Carat &amp; Pureté</span>
+                <span className="font-mono font-bold text-amber-400 tabular-nums">
+                  {calc.carat > 0
+                    ? `${calc.carat.toFixed(1).replace('.', ',')} K · ${Math.round(calc.purityThousandths)}‰`
+                    : '—'}
+                </span>
               </div>
-
-              <div className="py-1.5 pl-2 border-b border-slate-800/80 min-w-0">
-                <p className="text-[11px] text-slate-400 truncate">Prix du gramme</p>
-                <p className="font-mono font-bold text-xs sm:text-sm text-emerald-400 tabular-nums truncate">
-                  {calc.unitPriceForCaratXof > 0 ? (
-                    <>
-                      {calc.unitPriceForCaratXof.toLocaleString('fr-FR', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}{' '}
-                      <span className="text-[11px] font-semibold">FCFA</span>
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </p>
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <span className="text-slate-400">Prix du gramme</span>
+                <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                  {calc.unitPriceForCaratXof > 0
+                    ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g`
+                    : '—'}
+                </span>
               </div>
-
-              <div className="py-1.5 pr-2 border-r border-slate-800/80 min-w-0">
-                <p className="text-[11px] text-slate-400 truncate">Densité</p>
-                <p className="font-mono font-semibold text-xs sm:text-sm text-white tabular-nums truncate">
-                  {calc.density > 0 ? calc.density.toFixed(4).replace('.', ',') : '—'}
-                </p>
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <span className="text-slate-400">Poids pesé · Or fin</span>
+                <span className="font-mono font-semibold text-white tabular-nums">
+                  {formatGrams(calc.weightGrams, 2)} ·{' '}
+                  <span className="text-amber-300">{formatGrams(calc.pureGrams, 2)}</span>
+                </span>
               </div>
-
-              <div className="py-1.5 pl-2 min-w-0">
-                <p className="text-[11px] text-slate-400 truncate">{t(lang, 'weighedWeight')}</p>
-                <p className="font-mono font-semibold text-xs sm:text-sm text-white tabular-nums truncate">
-                  {unit !== 'g' ? `${rawWeightVal} ${unit} · ` : ''}
-                  {formatGrams(calc.weightGrams, 2)}
-                </p>
-              </div>
+              {calc.density > 0 && (
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Densité mesurée</span>
+                  <span className="font-mono font-semibold text-white tabular-nums">
+                    {calc.density.toFixed(3).replace('.', ',')}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-1.5">
+          <div className="space-y-2">
             <button
               type="button"
               onClick={handleSaveAsTransaction}
               disabled={calc.weightGrams <= 0 || calc.carat <= 0}
-              className="flex-1 min-h-[34px] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-2.5 flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 active:scale-[0.99] transition-all"
+              className="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.99] transition-all"
             >
-              <Receipt className="w-3.5 h-3.5 shrink-0" />
-              <span>{t(lang, 'saveAndReceipt')}</span>
+              <Receipt className="w-4 h-4 shrink-0" />
+              <span>
+                {mode === 'buy'
+                  ? 'Enregistrer l’achat & Imprimer'
+                  : 'Enregistrer la vente & Imprimer'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={handleAddToTable}
               disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0}
-              title={t(lang, 'addToTable')}
-              className="min-h-[34px] rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs px-2.5 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors"
+              className="w-full min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm px-4 flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 transition-colors"
             >
               {addedFeedback ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
               ) : (
-                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <Plus className="w-4 h-4 shrink-0" />
               )}
               <span>
                 {addedFeedback
                   ? t(lang, 'rowAdded')
-                  : lang === 'fr'
-                  ? 'Ajouter au tableau'
-                  : t(lang, 'addToTable')}
+                  : 'Ajouter ce lot à une pesée multiple'}
               </span>
             </button>
           </div>
@@ -586,57 +572,57 @@ export function CalculatorView() {
 
       {/* Collapsible Exact Density -> Carat Barème (24K to 10K) */}
       {showBareme && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <div className="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-xs font-bold text-slate-950 dark:text-white uppercase tracking-tight">
-                Barème pour la désignation du carat (24 au 10 carats)
+              <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                Barème officiel densité → carat (24K à 10K)
               </h3>
               {calc.exactStep && (
-                <p className="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-400">
+                <p className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">
                   Détecté : {calc.exactStep.carat.toFixed(2).replace('.', ',')} K (densité{' '}
                   {calc.density.toFixed(2).replace('.', ',')})
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
                 <button
                   type="button"
                   onClick={() => setBaremeRange('low')}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
                     baremeRange === 'low'
                       ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  16 → 10 C
+                  16 → 10 K
                 </button>
                 <button
                   type="button"
                   onClick={() => setBaremeRange('high')}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
                     baremeRange === 'high'
                       ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  24 → 17 C
+                  24 → 17 K
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBareme(false)}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white px-1.5"
+                className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white px-2"
               >
                 Fermer
               </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto p-1.5">
+          <div className="overflow-x-auto p-2.5">
             <div
-              className={`grid gap-1 ${
+              className={`grid gap-1.5 ${
                 baremeRange === 'low'
                   ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 min-w-[680px]'
                   : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 min-w-[760px]'
@@ -650,7 +636,7 @@ export function CalculatorView() {
                   className="border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden flex flex-col justify-between bg-white dark:bg-slate-900"
                 >
                   <div>
-                    <div className="py-0.5 px-1 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-center text-[11px] font-extrabold text-slate-950 dark:text-white">
+                    <div className="py-1 px-1 bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 text-center text-xs font-bold text-slate-950 dark:text-white">
                       {col.title}
                     </div>
                     <div className="grid grid-cols-2 border-b border-slate-200 dark:border-slate-700 text-[10px] font-bold text-center py-0.5 bg-slate-50 dark:bg-slate-800/50">
@@ -712,83 +698,78 @@ export function CalculatorView() {
         </div>
       )}
 
-      {/* Excel-Style Multi-Lot Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <div className="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
-          <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
-            Tableau de pesée ({weighingRows.length} lot{weighingRows.length > 1 ? 's' : ''})
-          </h3>
-          {weighingRows.length > 0 && (
-            <div className="flex items-center gap-1">
+      {/* Multi-Lot Basket (Expands when lots are added) */}
+      {weighingRows.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                Pesée multiple ({weighingRows.length} lot{weighingRows.length > 1 ? 's' : ''})
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Total groupé pour un même client
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={clearWeighingRows}
-                className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300"
               >
                 Vider
               </button>
               <button
                 type="button"
                 onClick={handleSaveAllTableAsTransaction}
-                className="min-h-[28px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold whitespace-nowrap"
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold whitespace-nowrap"
               >
-                Valider ({formatXof(tableTotalAmount)})
+                Valider tout ({formatXof(tableTotalAmount)})
               </button>
             </div>
-          )}
-        </div>
+          </div>
 
-        {weighingRows.length === 0 ? (
-          <p className="py-2 px-2.5 text-center text-xs text-slate-500 dark:text-slate-400">
-            Ajoutez plusieurs pesées ici pour calculer le total d&apos;un même client.
-          </p>
-        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                  <th className="py-1 px-2 text-left font-bold">LOT</th>
-                  <th className="py-1 px-2 text-right font-bold">BASSE</th>
-                  <th className="py-1 px-2 text-right font-bold">POIDS</th>
-                  <th className="py-1 px-2 text-right font-bold">EAUX</th>
-                  <th className="py-1 px-2 text-right font-bold">DENSITÉ</th>
-                  <th className="py-1 px-2 text-right font-bold">CARAT</th>
-                  <th className="py-1 px-2 text-right font-bold">U/BASE</th>
-                  <th className="py-1 px-2 text-right font-bold">MONTANT</th>
-                  <th className="py-1 px-1" />
+                <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  <th className="py-2 px-3 text-left font-semibold">Lot</th>
+                  <th className="py-2 px-3 text-right font-semibold">Prix 24K</th>
+                  <th className="py-2 px-3 text-right font-semibold">Poids</th>
+                  <th className="py-2 px-3 text-right font-semibold">Eau</th>
+                  <th className="py-2 px-3 text-right font-semibold">Carat</th>
+                  <th className="py-2 px-3 text-right font-semibold">Prix/g</th>
+                  <th className="py-2 px-3 text-right font-semibold">Total</th>
+                  <th className="py-2 px-2" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
                 {weighingRows.map((row) => (
                   <tr key={row.id} className="whitespace-nowrap">
-                    <td className="py-1 px-2 font-sans font-semibold text-slate-900 dark:text-white">
+                    <td className="py-2 px-3 font-sans font-semibold text-slate-900 dark:text-white">
                       {row.label}
                     </td>
-                    <td className="py-1 px-2 text-right">{row.base24kXof.toLocaleString('fr-FR')}</td>
-                    <td className="py-1 px-2 text-right font-semibold">{row.weightGrams.toFixed(2)}</td>
-                    <td className="py-1 px-2 text-right">
-                      {row.waterGrams > 0 ? row.waterGrams.toFixed(2) : '—'}
+                    <td className="py-2 px-3 text-right">{row.base24kXof.toLocaleString('fr-FR')}</td>
+                    <td className="py-2 px-3 text-right font-semibold">{row.weightGrams.toFixed(2)} g</td>
+                    <td className="py-2 px-3 text-right">
+                      {row.waterGrams > 0 ? `${row.waterGrams.toFixed(2)} g` : '—'}
                     </td>
-                    <td className="py-1 px-2 text-right">
-                      {row.density > 0 ? row.density.toFixed(4) : '—'}
+                    <td className="py-2 px-3 text-right font-bold text-amber-800 dark:text-amber-400">
+                      {row.carat.toFixed(1)}K
                     </td>
-                    <td className="py-1 px-2 text-right font-bold text-amber-800 dark:text-amber-400">
-                      {row.carat.toFixed(1)}
+                    <td className="py-2 px-3 text-right">
+                      {Math.round(row.unitPriceForCaratXof).toLocaleString('fr-FR')}
                     </td>
-                    <td className="py-1 px-2 text-right">
-                      {row.unitPriceForCaratXof.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}
-                    </td>
-                    <td className="py-1 px-2 text-right font-bold text-slate-950 dark:text-white">
+                    <td className="py-2 px-3 text-right font-bold text-slate-950 dark:text-white">
                       {formatXof(row.totalXof)}
                     </td>
-                    <td className="py-1 px-1 text-right">
+                    <td className="py-2 px-2 text-right">
                       <button
                         type="button"
                         onClick={() => removeWeighingRow(row.id)}
-                        className="p-0.5 text-slate-400 hover:text-red-600"
+                        className="p-1.5 text-slate-400 hover:text-red-600"
                         aria-label="Supprimer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
                   </tr>
@@ -796,13 +777,13 @@ export function CalculatorView() {
               </tbody>
               <tfoot>
                 <tr className="bg-amber-50/70 dark:bg-amber-950/30 border-t-2 border-slate-200 dark:border-slate-700 font-mono font-bold whitespace-nowrap">
-                  <td className="py-1.5 px-2 font-sans text-slate-950 dark:text-white">TOTAL</td>
+                  <td className="py-2.5 px-3 font-sans text-slate-950 dark:text-white">TOTAL</td>
                   <td />
-                  <td className="py-1.5 px-2 text-right text-slate-950 dark:text-white">
+                  <td className="py-2.5 px-3 text-right text-slate-950 dark:text-white">
                     {tableTotalWeight.toFixed(2)} g
                   </td>
-                  <td colSpan={4} />
-                  <td className="py-1.5 px-2 text-right text-amber-800 dark:text-amber-400 text-xs sm:text-sm">
+                  <td colSpan={3} />
+                  <td className="py-2.5 px-3 text-right text-amber-800 dark:text-amber-400 text-sm">
                     {formatXof(tableTotalAmount)}
                   </td>
                   <td />
@@ -810,8 +791,8 @@ export function CalculatorView() {
               </tfoot>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Calculator,
+  ChevronRight,
   Coins,
-  FileDown,
   History,
   Lock,
+  Menu,
   Plus,
   Scale,
   Settings,
@@ -12,6 +13,7 @@ import {
   UserCheck,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { CompanyLogo } from './components/CompanyLogo';
 import { NewTransactionModal } from './components/NewTransactionModal';
@@ -30,21 +32,30 @@ import { StockView } from './features/stock/StockView';
 import { useNetworkSync } from './hooks/useNetworkSync';
 import { useAppStore } from './store/useAppStore';
 import type { NavTab } from './types/domain';
-import { computeBilanMetrics, computeStockAlertSummary } from './utils/financeMath';
+import { computeStockAlertSummary } from './utils/financeMath';
 import { t } from './utils/i18n';
-import { generateFinancialReportPdf } from './utils/pdfExport';
-import { canAccessTab, getRoleLabel, hasPermission } from './utils/roles';
+import { canAccessTab, getRoleLabel } from './utils/roles';
 
-const NAV_ITEMS: { id: NavTab; labelKey: string; shortKey?: string; icon: typeof Calculator }[] = [
-  { id: 'calculator', labelKey: 'navCalculator', icon: Calculator },
-  { id: 'purchases', labelKey: 'navPurchases', icon: ShoppingBag },
-  { id: 'history', labelKey: 'navHistory', shortKey: 'navHistoryShort', icon: History },
-  { id: 'stock', labelKey: 'navStock', shortKey: 'navStockShort', icon: Scale },
-  { id: 'cash', labelKey: 'navCash', icon: Wallet },
-  { id: 'rates', labelKey: 'navRates', icon: Coins },
-  { id: 'clients', labelKey: 'navClients', icon: Users },
-  { id: 'settings', labelKey: 'navSettings', icon: Settings },
+interface NavItemDef {
+  id: NavTab;
+  labelKey: string;
+  shortKey?: string;
+  icon: typeof Calculator;
+  group: 'operations' | 'management';
+}
+
+const NAV_ITEMS: NavItemDef[] = [
+  { id: 'calculator', labelKey: 'navCalculator', icon: Calculator, group: 'operations' },
+  { id: 'purchases', labelKey: 'navPurchases', icon: ShoppingBag, group: 'operations' },
+  { id: 'history', labelKey: 'navHistory', shortKey: 'navHistoryShort', icon: History, group: 'operations' },
+  { id: 'stock', labelKey: 'navStock', shortKey: 'navStockShort', icon: Scale, group: 'operations' },
+  { id: 'cash', labelKey: 'navCash', icon: Wallet, group: 'management' },
+  { id: 'rates', labelKey: 'navRates', icon: Coins, group: 'management' },
+  { id: 'clients', labelKey: 'navClients', icon: Users, group: 'management' },
+  { id: 'settings', labelKey: 'navSettings', icon: Settings, group: 'management' },
 ];
+
+const MOBILE_PRIMARY_IDS: NavTab[] = ['calculator', 'purchases', 'history', 'stock'];
 
 export default function App() {
   useNetworkSync();
@@ -64,17 +75,34 @@ export default function App() {
   const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
   const setRoleModalOpen = useAppStore((s) => s.setRoleModalOpen);
 
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
   const visibleNavItems = useMemo(
     () => NAV_ITEMS.filter((item) => canAccessTab(role, item.id)),
     [role]
   );
 
-  const visibleMobileNavItems = useMemo(
-    () => visibleNavItems.filter((item) => item.id !== 'rates'),
+  const operationItems = useMemo(
+    () => visibleNavItems.filter((item) => item.group === 'operations'),
     [visibleNavItems]
   );
 
-  const canViewCashAndProfit = hasPermission(role, 'canViewCashAndProfit');
+  const managementItems = useMemo(
+    () => visibleNavItems.filter((item) => item.group === 'management'),
+    [visibleNavItems]
+  );
+
+  const mobilePrimaryItems = useMemo(
+    () => visibleNavItems.filter((item) => MOBILE_PRIMARY_IDS.includes(item.id)),
+    [visibleNavItems]
+  );
+
+  const mobileSecondaryItems = useMemo(
+    () => visibleNavItems.filter((item) => !MOBILE_PRIMARY_IDS.includes(item.id)),
+    [visibleNavItems]
+  );
+
+  const isSecondaryTabActive = mobileSecondaryItems.some((item) => item.id === activeTab);
 
   const stockAlertCount = useMemo(
     () =>
@@ -86,28 +114,34 @@ export default function App() {
     [stockMovements, minStockThresholds, supplyItems]
   );
 
-  const handleQuickDownloadBilan = () => {
-    const state = useAppStore.getState();
-    if (!hasPermission(state.profile.role, 'canViewCashAndProfit')) return;
-    const bilan = computeBilanMetrics({
-      transactions: state.transactions,
-      expenses: state.expenses,
-      cashAdjustments: state.cashAdjustments,
-      clients: state.clients,
-      stockMovements: state.stockMovements,
-      buyPrice24kXof: state.shop.buyPrice24kXof,
-      period: 'month',
-    });
-    generateFinancialReportPdf(
-      state.shop,
-      bilan.summary.periodTx,
-      bilan.summary.periodExp,
-      'Mois',
-      {
-        period: 'month',
-        operatorName: state.profile.displayName,
-        bilan,
-      }
+  const activeNavItem = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+
+  const renderNavButton = (item: NavItemDef) => {
+    const Icon = item.icon;
+    const active = activeTab === item.id;
+    const showBadge = item.id === 'stock' && stockAlertCount > 0;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => setActiveTab(item.id)}
+        className={`w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+          active
+            ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950 font-bold'
+            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`}
+      >
+        <Icon className="w-4 h-4 shrink-0" />
+        <span className="truncate">{t(lang, item.labelKey)}</span>
+        {showBadge && (
+          <span
+            title={`${stockAlertCount} ${t(lang, 'stockAlertBannerDesc')}`}
+            className="ml-auto min-w-[20px] h-[20px] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-mono tabular-nums font-bold inline-flex items-center justify-center shrink-0"
+          >
+            {stockAlertCount}
+          </span>
+        )}
+      </button>
     );
   };
 
@@ -118,66 +152,52 @@ export default function App() {
         className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-950 dark:text-slate-100 flex flex-col lg:flex-row print:hidden"
       >
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex lg:w-48 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 no-print">
-          <div className="px-2.5 h-10 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
+        <aside className="hidden lg:flex lg:w-56 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 no-print">
+          <div className="px-3 h-14 flex items-center gap-2.5 border-b border-slate-200 dark:border-slate-800">
             <CompanyLogo name={shopName} logoDataUrl={logoDataUrl} size="sm" />
             <button
               type="button"
               onClick={() => setActiveTab('calculator')}
-              className="text-sm font-bold tracking-tight text-slate-950 dark:text-white truncate text-left"
+              className="text-base font-bold tracking-tight text-slate-950 dark:text-white truncate text-left"
             >
               {t(lang, 'appName')}
             </button>
           </div>
 
-          <nav className="flex-1 px-1.5 py-1.5 space-y-0.5 overflow-y-auto">
-            {visibleNavItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              const showBadge = item.id === 'stock' && stockAlertCount > 0;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full min-h-[34px] px-2.5 rounded-lg flex items-center gap-2 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{t(lang, item.labelKey)}</span>
-                  {showBadge && (
-                    <span
-                      title={`${stockAlertCount} ${t(lang, 'stockAlertBannerDesc')}`}
-                      className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-mono tabular-nums font-bold inline-flex items-center justify-center shrink-0"
-                    >
-                      {stockAlertCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto">
+            <div className="space-y-1">
+              <p className="px-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                Opérations
+              </p>
+              {operationItems.map(renderNavButton)}
+            </div>
+
+            <div className="space-y-1">
+              <p className="px-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                Gestion du comptoir
+              </p>
+              {managementItems.map(renderNavButton)}
+            </div>
           </nav>
 
           {/* Desktop Sidebar Connected Role Footer */}
-          <div className="p-1.5 border-t border-slate-200 dark:border-slate-800">
+          <div className="p-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => setRoleModalOpen(true)}
-              className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-bold text-amber-800 dark:text-amber-400 truncate">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-xs font-bold text-amber-800 dark:text-amber-400 truncate">
                   {getRoleLabel(role, lang, true)}
                 </span>
-                <UserCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <UserCheck className="w-4 h-4 text-slate-500 shrink-0" />
               </div>
-              <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate mt-0.5 leading-tight">
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mt-0.5 leading-tight">
                 {displayName}
               </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
                 {t(lang, 'switchRoleBtn')}
               </p>
             </button>
@@ -185,82 +205,38 @@ export default function App() {
         </aside>
 
         {/* Main Column */}
-        <div className="flex-1 lg:pl-48 flex flex-col min-h-dvh pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-2.5">
-          {/* Clean Minimal Top Bar with iPhone Safe Area */}
+        <div className="flex-1 lg:pl-56 flex flex-col min-h-dvh pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-6">
+          {/* Clean Top Bar */}
           <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 no-print">
-            <div className="h-10 max-w-7xl mx-auto px-2 sm:px-3 flex items-center justify-between gap-1.5">
-              <div className="min-w-0 flex items-center gap-1.5">
+            <div className="h-12 sm:h-14 max-w-6xl mx-auto px-3 sm:px-5 flex items-center justify-between gap-3">
+              <div className="min-w-0 flex items-center gap-2.5">
                 <span className="lg:hidden shrink-0">
                   <CompanyLogo name={shopName} logoDataUrl={logoDataUrl} size="sm" />
                 </span>
-                <span className="lg:hidden text-sm font-bold tracking-tight text-slate-950 dark:text-white truncate">
-                  {t(lang, 'appName')}
-                </span>
-                <h1 className="hidden lg:block text-sm sm:text-base font-bold text-slate-950 dark:text-white whitespace-nowrap">
-                  {t(lang, NAV_ITEMS.find((n) => n.id === activeTab)?.labelKey || 'navCalculator')}
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-950 dark:text-white truncate">
+                  {t(lang, activeNavItem.labelKey)}
                 </h1>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <PWAInstallButton compact />
-
-                <button
-                  type="button"
-                  onClick={() => setRoleModalOpen(true)}
-                  title={t(lang, 'switchRoleTitle')}
-                  aria-label={t(lang, 'switchRoleTitle')}
-                  className="min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
-                >
-                  <UserCheck className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-                  <span>{getRoleLabel(role, lang, true)}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('rates')}
-                  title={t(lang, 'navRates')}
-                  aria-label={t(lang, 'navRates')}
-                  className={`lg:hidden min-h-[32px] min-w-[32px] px-2 flex items-center justify-center gap-1 rounded-lg border text-xs font-bold active:scale-95 transition-transform ${
-                    activeTab === 'rates'
-                      ? 'border-amber-600 bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Coins className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t(lang, 'navRates')}</span>
-                </button>
-
+              <div className="flex items-center gap-2 shrink-0">
                 {pinEnabled && (
                   <button
                     type="button"
                     onClick={lockApp}
                     title={t(lang, 'lockApp')}
                     aria-label={t(lang, 'lockApp')}
-                    className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 active:scale-95 transition-transform"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all"
                   >
-                    <Lock className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {canViewCashAndProfit && (
-                  <button
-                    type="button"
-                    onClick={handleQuickDownloadBilan}
-                    title="Télécharger le bilan financier actuel (PDF A4)"
-                    aria-label="Télécharger le bilan financier actuel (PDF A4)"
-                    className="hidden sm:flex min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
-                  >
-                    <FileDown className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-                    <span>Bilan PDF</span>
+                    <Lock className="w-4 h-4" />
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setNewTransactionModalOpen(true, 'sell')}
-                  className="min-h-[32px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4" />
                   <span>{t(lang, 'newSale')}</span>
                 </button>
               </div>
@@ -268,7 +244,7 @@ export default function App() {
           </header>
 
           {/* Workspace Viewport */}
-          <main className="flex-1 w-full max-w-7xl mx-auto px-1.5 sm:px-2.5 py-1.5 sm:py-2">
+          <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-3 sm:py-4">
             {activeTab === 'calculator' && <CalculatorView />}
             {activeTab === 'purchases' && <BuyView />}
             {activeTab === 'history' && <HistoryView />}
@@ -280,44 +256,134 @@ export default function App() {
           </main>
         </div>
 
-        {/* Mobile & iPhone Bottom Tab Bar with Safe Area */}
+        {/* Mobile Bottom Tab Bar (5 Comfortable Thumb Targets) */}
         <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 no-print">
-          <div
-            className={`h-[48px] grid items-center ${
-              visibleMobileNavItems.length === 6 ? 'grid-cols-6' : 'grid-cols-7'
-            }`}
-          >
-            {visibleMobileNavItems.map((item) => {
+          <div className="h-[56px] grid grid-cols-5 items-center">
+            {mobilePrimaryItems.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const active = activeTab === item.id && !moreMenuOpen;
               const showBadge = item.id === 'stock' && stockAlertCount > 0;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`h-full px-0.5 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform ${
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setActiveTab(item.id);
+                  }}
+                  className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform ${
                     active
                       ? 'text-amber-700 dark:text-amber-400 font-bold'
                       : 'text-slate-600 dark:text-slate-400 font-medium'
                   }`}
                 >
                   <span className="relative inline-flex items-center justify-center">
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-5 h-5" />
                     {showBadge && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-red-600 text-white text-[9px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
+                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
                         {stockAlertCount}
                       </span>
                     )}
                   </span>
-                  <span className="text-[10px] leading-tight tracking-tight truncate max-w-[68px]">
+                  <span className="text-[11px] leading-tight tracking-tight truncate max-w-[72px]">
                     {t(lang, item.shortKey || item.labelKey)}
                   </span>
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
+              className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform ${
+                moreMenuOpen || isSecondaryTabActive
+                  ? 'text-amber-700 dark:text-amber-400 font-bold'
+                  : 'text-slate-600 dark:text-slate-400 font-medium'
+              }`}
+            >
+              <Menu className="w-5 h-5" />
+              <span className="text-[11px] leading-tight tracking-tight truncate max-w-[72px]">
+                {t(lang, 'navMore')}
+              </span>
+            </button>
           </div>
         </nav>
+
+        {/* Mobile "Plus" Menu Sheet */}
+        {moreMenuOpen && (
+          <div
+            className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end justify-center no-print"
+            onClick={() => setMoreMenuOpen(false)}
+          >
+            <div
+              className="w-full bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-10 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto" />
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-950 dark:text-white">
+                    {t(lang, 'appName')}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {displayName} · {getRoleLabel(role, lang, true)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  aria-label="Fermer le menu"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                {mobileSecondaryItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setMoreMenuOpen(false);
+                      }}
+                      className={`min-h-[48px] px-3.5 rounded-xl border flex items-center justify-between gap-3 text-sm font-semibold transition-colors ${
+                        active
+                          ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500 font-bold'
+                          : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className="w-5 h-5 shrink-0" />
+                        <span>{t(lang, item.labelKey)}</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 opacity-60 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setRoleModalOpen(true);
+                  }}
+                  className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center justify-center gap-2"
+                >
+                  <UserCheck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                  <span>{t(lang, 'switchRoleBtn')}</span>
+                </button>
+                <PWAInstallButton />
+              </div>
+            </div>
+          </div>
+        )}
 
         <NewTransactionModal />
         <RoleSwitcherModal />
