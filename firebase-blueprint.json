@@ -7,7 +7,7 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "role": { "type": "string", "enum": ["admin", "employee"] },
+        "role": { "type": "string", "enum": ["admin", "manager", "cashier", "weigher", "employee"] },
         "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "preferredLang": { "type": "string", "enum": ["fr", "bm", "en"] },
         "theme": { "type": "string", "enum": ["daylight", "dark"] },
@@ -229,7 +229,7 @@
         "memberUids": { "type": "array" },
         "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "actorRole": { "type": "string", "enum": ["admin", "employee"] },
+        "actorRole": { "type": "string", "enum": ["admin", "manager", "cashier", "weigher", "employee"] },
         "action": { "type": "string", "minLength": 1, "maxLength": 80 },
         "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
         "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },

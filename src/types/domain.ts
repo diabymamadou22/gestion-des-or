@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'employee';
+export type UserRole = 'admin' | 'manager' | 'cashier' | 'weigher' | 'employee';
 export type Language = 'fr' | 'bm' | 'en';
 export type ThemeMode = 'daylight' | 'dark';
 export type CurrencyCode = 'XOF' | 'USD' | 'EUR';
@@ -12,6 +12,18 @@ export type StockMovementType = 'purchase' | 'sale' | 'adjustment' | 'smelting';
 export type ExpenseCategory = 'transport' | 'salary' | 'rent' | 'security' | 'equipment' | 'other';
 export type CashAdjustmentType = 'deposit' | 'withdrawal';
 export type PrintFormat = 'a4' | 'thermal';
+export type SupplyCategory = 'acid' | 'scale' | 'crucible' | 'consumable' | 'other';
+
+export interface SupplyStockItem {
+  id: string;
+  name: string;
+  category: SupplyCategory;
+  quantity: number;
+  unit: string;
+  minThreshold: number;
+  notes?: string;
+  localUpdatedAt: number;
+}
 
 export type NavTab =
   | 'calculator'

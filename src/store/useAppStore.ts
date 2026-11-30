@@ -15,6 +15,7 @@ import type {
   RateHistoryEntry,
   ShopConfig,
   StockMovement,
+  SupplyStockItem,
   SyncEntityCollection,
   SyncQueueItem,
   TeamMember,
@@ -37,7 +38,13 @@ import {
 import { auth, testConnection } from '../services/firebaseClient';
 import { fetchLiveMarketRates } from '../services/marketRateService';
 import { hashPinSalted, verifyPinHash } from '../utils/cryptoPin';
-import { computeClientSettlementPlan } from '../utils/financeMath';
+import { computeClientSettlementPlan, getLocalDateKey } from '../utils/financeMath';
+import {
+  canAccessTab,
+  getRoleLabel,
+  hasPermission,
+  normalizeUserRole,
+} from '../utils/roles';
 import { generateSafeId } from '../utils/validation';
 
 interface AppState extends LocalDatabaseSnapshot {
@@ -55,15 +62,18 @@ interface AppState extends LocalDatabaseSnapshot {
   prefillTransactionFromConverter: ConverterSnapshot | null;
   editingTransaction: GoldTransaction | null;
   newTransactionModalOpen: boolean;
+  roleModalOpen: boolean;
   defaultTransactionType: TransactionType;
   printTransaction: GoldTransaction | null;
   printFormat: PrintFormat;
   weighingRows: WeighingLotRow[];
   cashAdjustments: CashAdjustment[];
+  supplyItems: SupplyStockItem[];
 
   // Navigation & UI
   setActiveTab: (tab: NavTab) => void;
   setNewTransactionModalOpen: (open: boolean, defaultType?: TransactionType) => void;
+  setRoleModalOpen: (open: boolean) => void;
   setPrefillTransaction: (snap: ConverterSnapshot | null) => void;
   setEditingTransaction: (tx: GoldTransaction | null) => void;
   triggerDirectPrint: (tx: GoldTransaction, format?: PrintFormat) => void;
@@ -81,7 +91,7 @@ interface AppState extends LocalDatabaseSnapshot {
   // Auth & Security
   setAuthUser: (uid: string | null, displayName?: string, email?: string) => void;
   enterOfflineLocalMode: () => void;
-  setRolePreview: (role: UserRole) => void;
+  setRolePreview: (role: UserRole, operatorName?: string) => void;
   setPinCode: (pin: string | null) => void;
   unlockWithPin: (pin: string) => boolean;
   lockApp: () => void;
@@ -153,6 +163,11 @@ interface AppState extends LocalDatabaseSnapshot {
     reason: string;
   }) => void;
   deleteStockMovement: (moveId: string) => void;
+  upsertSupplyItem: (
+    item: Omit<SupplyStockItem, 'id' | 'localUpdatedAt'> & { id?: string }
+  ) => SupplyStockItem | null;
+  adjustSupplyQuantity: (id: string, delta: number) => void;
+  deleteSupplyItem: (id: string) => void;
   addExpense: (
     expense: Omit<CashExpense, 'id' | 'shopId' | 'ownerId' | 'memberUids' | 'createdByUid' | 'localUpdatedAt'>
   ) => void;
@@ -243,6 +258,7 @@ function persistState(state: AppState): boolean {
     transactions: state.transactions,
     clients: state.clients,
     stockMovements: state.stockMovements,
+    supplyItems: state.supplyItems,
     expenses: state.expenses,
     cashAdjustments: state.cashAdjustments,
     rateHistory: state.rateHistory,
@@ -262,6 +278,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   syncQueue: initialLocal.syncQueue || [],
   weighingRows: initialLocal.weighingRows || [],
   cashAdjustments: initialLocal.cashAdjustments || [],
+  supplyItems: initialLocal.supplyItems || [],
   activeTab: 'calculator',
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   isSyncing: false,
@@ -276,17 +293,22 @@ export const useAppStore = create<AppState>((set, get) => ({
   prefillTransactionFromConverter: null,
   editingTransaction: null,
   newTransactionModalOpen: false,
+  roleModalOpen: false,
   defaultTransactionType: 'buy',
   printTransaction: null,
   printFormat: initialLocal.shop.printFormat || 'a4',
 
-  setActiveTab: (activeTab) => set({ activeTab }),
+  setActiveTab: (activeTab) =>
+    set((s) => ({
+      activeTab: canAccessTab(s.profile.role, activeTab) ? activeTab : 'calculator',
+    })),
   setNewTransactionModalOpen: (newTransactionModalOpen, defaultType) =>
     set((s) => ({
       newTransactionModalOpen,
       defaultTransactionType: defaultType ?? s.defaultTransactionType,
       editingTransaction: newTransactionModalOpen ? s.editingTransaction : null,
     })),
+  setRoleModalOpen: (roleModalOpen) => set({ roleModalOpen }),
   setPrefillTransaction: (prefillTransactionFromConverter) =>
     set({ prefillTransactionFromConverter, editingTransaction: null }),
   setEditingTransaction: (editingTransaction) =>
@@ -493,18 +515,39 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ isAuthenticated: true, authReady: true });
   },
 
-  setRolePreview: (role) => {
+  setRolePreview: (role, operatorName) => {
     set((state) => {
-      const audit = makeAudit(
-        state,
-        'SWITCH_ROLE',
-        'user',
-        state.profile.uid,
-        `Changement de rôle actif : ${role}`
-      );
-      const next = {
+      const normalized = normalizeUserRole(role);
+      const nextDisplayName = operatorName?.trim()
+        ? operatorName.trim().slice(0, 120)
+        : state.profile.displayName;
+      const roleLabel = getRoleLabel(normalized, state.profile.preferredLang);
+      const nextProfile: UserProfile = {
+        ...state.profile,
+        role: normalized,
+        displayName: nextDisplayName,
+      };
+      const audit: AuditLog = {
+        id: generateSafeId('audit'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        actorUid: nextProfile.uid,
+        actorName: nextProfile.displayName,
+        actorRole: normalized,
+        action: 'SWITCH_ROLE',
+        entityType: 'user',
+        entityId: nextProfile.uid,
+        details: `Connexion avec le rôle : ${roleLabel} (${nextProfile.displayName})`,
+        timestamp: new Date().toISOString(),
+      };
+      const nextActiveTab = canAccessTab(normalized, state.activeTab)
+        ? state.activeTab
+        : 'calculator';
+      const next: AppState = {
         ...state,
-        profile: { ...state.profile, role },
+        activeTab: nextActiveTab,
+        profile: nextProfile,
         auditLogs: [audit, ...state.auditLogs].slice(0, 200),
       };
       persistState(next);
@@ -514,7 +557,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setPinCode: (pin) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
       const pinHash = pin ? hashPinSalted(pin) : undefined;
       const next = {
         ...state,
@@ -544,7 +587,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setAdminPinCode: (pin) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
       const adminPinHash = pin ? hashPinSalted(pin) : undefined;
       const next = {
         ...state,
@@ -575,7 +618,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   updateShopSettings: (partial) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      const keys = Object.keys(partial);
+      const isThresholdOnly = keys.length > 0 && keys.every((k) => k === 'minStockThresholds');
+      const allowed = isThresholdOnly
+        ? hasPermission(state.profile.role, 'canManageEquipment') ||
+          hasPermission(state.profile.role, 'canManageShop')
+        : hasPermission(state.profile.role, 'canManageShop');
+      if (!allowed) return state;
       const sanitizedPartial: Partial<ShopConfig> = { ...partial };
       if (typeof sanitizedPartial.name === 'string') {
         const trimmedName = sanitizedPartial.name.trim();
@@ -637,7 +686,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   updateDailyRates: (params) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canEditRates')) return state;
       const nowIso = new Date().toISOString();
       const updatedShop: ShopConfig = {
         ...state.shop,
@@ -710,10 +759,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshLiveRates: async () => {
     const state = get();
-    if (state.profile.role !== 'admin') return;
+    if (!hasPermission(state.profile.role, 'canEditRates')) return;
     const fetched = await fetchLiveMarketRates(state.shop.worldGoldUsdOz);
     set((curr) => {
-      if (curr.profile.role !== 'admin') return curr;
+      if (!hasPermission(curr.profile.role, 'canEditRates')) return curr;
       const updatedShop: ShopConfig = {
         ...curr.shop,
         usdToXof: fetched.usdToXof,
@@ -744,8 +793,51 @@ export const useAppStore = create<AppState>((set, get) => ({
     const clampedPaidXof = Math.min(input.totalXof, Math.max(0, input.paidXof));
     const remainingXof = Math.max(0, input.totalXof - clampedPaidXof);
 
+    const trimmedClientName = input.clientName.trim();
+    const existingClient = state.clients.find(
+      (c) =>
+        (input.clientId && c.id === input.clientId) ||
+        (trimmedClientName && c.name.trim().toLowerCase() === trimmedClientName.toLowerCase())
+    );
+
+    let resolvedClientId = existingClient?.id;
+    let resolvedClientName = existingClient ? existingClient.name : trimmedClientName;
+    let updatedClients: ClientContact[];
+
+    if (existingClient) {
+      updatedClients = state.clients.map((c) => {
+        if (c.id !== existingClient.id || remainingXof <= 0) return c;
+        const balanceDelta = input.type === 'sell' ? remainingXof : -remainingXof;
+        return {
+          ...c,
+          balanceXof: c.balanceXof + balanceDelta,
+          localUpdatedAt: nowMs,
+        };
+      });
+    } else if (trimmedClientName) {
+      const initialBalance =
+        remainingXof > 0 ? (input.type === 'sell' ? remainingXof : -remainingXof) : 0;
+      const autoCreatedClient: ClientContact = {
+        id: generateSafeId('cli'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        name: trimmedClientName,
+        kind: input.type === 'sell' ? 'buyer' : 'seller',
+        balanceXof: initialBalance,
+        localUpdatedAt: nowMs,
+      };
+      resolvedClientId = autoCreatedClient.id;
+      resolvedClientName = autoCreatedClient.name;
+      updatedClients = [autoCreatedClient, ...state.clients];
+    } else {
+      updatedClients = state.clients;
+    }
+
     const newTx: GoldTransaction = {
       ...input,
+      clientId: resolvedClientId,
+      clientName: resolvedClientName,
       paidXof: clampedPaidXof,
       remainingXof,
       id: generateSafeId('tx'),
@@ -774,18 +866,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       createdByUid: state.profile.uid,
       localUpdatedAt: nowMs,
     };
-
-    const updatedClients = state.clients.map((c) => {
-      if (c.id !== newTx.clientId || newTx.remainingXof <= 0) return c;
-      // If we sell and client has remaining -> client owes us (+remaining)
-      // If we buy and we have remaining -> we owe supplier (-remaining)
-      const balanceDelta = newTx.type === 'sell' ? newTx.remainingXof : -newTx.remainingXof;
-      return {
-        ...c,
-        balanceXof: c.balanceXof + balanceDelta,
-        localUpdatedAt: nowMs,
-      };
-    });
 
     const updatedShop: ShopConfig = {
       ...state.shop,
@@ -824,9 +904,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       'upsert',
       updatedShop.ownerId
     );
-    if (newTx.clientId) {
-      const changedClient = updatedClients.find((c) => c.id === newTx.clientId);
-      if (changedClient) {
+    if (resolvedClientId) {
+      const changedClient = updatedClients.find((c) => c.id === resolvedClientId);
+      if (changedClient && (!existingClient || remainingXof > 0)) {
         queue = enqueueSync(
           queue,
           'clients',
@@ -871,17 +951,49 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   updateTransaction: (txId, patch) => {
     const state = get();
-    if (state.profile.role !== 'admin') return null;
+    if (!hasPermission(state.profile.role, 'canEditOrCancelTx')) return null;
     const oldTx = state.transactions.find((t) => t.id === txId);
     if (!oldTx || oldTx.status !== 'active') return null;
 
     const nowMs = Date.now();
     const clampedPaidXof = Math.min(patch.totalXof, Math.max(0, patch.paidXof));
     const remainingXof = Math.max(0, patch.totalXof - clampedPaidXof);
+    const overpaymentRefundXof = Math.max(0, Math.round(oldTx.paidXof - patch.totalXof));
+
+    const trimmedClientName = patch.clientName.trim();
+    const matchedClient = state.clients.find(
+      (c) =>
+        (patch.clientId && c.id === patch.clientId) ||
+        (trimmedClientName && c.name.trim().toLowerCase() === trimmedClientName.toLowerCase())
+    );
+
+    const touchedClientIds = new Set<string>();
+    let resolvedClientId = matchedClient?.id;
+    let resolvedClientName = matchedClient ? matchedClient.name : trimmedClientName;
+    let updatedClients: ClientContact[] = state.clients;
+
+    if (!matchedClient && trimmedClientName) {
+      const createdClient: ClientContact = {
+        id: generateSafeId('cli'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        name: trimmedClientName,
+        kind: patch.type === 'sell' ? 'buyer' : 'seller',
+        balanceXof: 0,
+        localUpdatedAt: nowMs,
+      };
+      resolvedClientId = createdClient.id;
+      resolvedClientName = createdClient.name;
+      touchedClientIds.add(createdClient.id);
+      updatedClients = [createdClient, ...state.clients];
+    }
 
     const updatedTx: GoldTransaction = {
       ...oldTx,
       ...patch,
+      clientId: resolvedClientId,
+      clientName: resolvedClientName,
       paidXof: clampedPaidXof,
       remainingXof,
       id: oldTx.id,
@@ -889,8 +1001,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       localUpdatedAt: nowMs,
     };
 
-    const touchedClientIds = new Set<string>();
-    const updatedClients = state.clients.map((c) => {
+    updatedClients = updatedClients.map((c) => {
       let delta = 0;
       if (oldTx.clientId === c.id && oldTx.remainingXof > 0) {
         delta += oldTx.type === 'sell' ? -oldTx.remainingXof : oldTx.remainingXof;
@@ -902,6 +1013,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       touchedClientIds.add(c.id);
       return { ...c, balanceXof: c.balanceXof + delta, localUpdatedAt: nowMs };
     });
+
+    const refundCashAdj: CashAdjustment | null =
+      overpaymentRefundXof > 0 && patch.paidXof >= oldTx.paidXof - 0.01
+        ? {
+            id: generateSafeId('cash'),
+            shopId: state.shop.id,
+            ownerId: state.shop.ownerId,
+            memberUids: state.shop.memberUids,
+            type: updatedTx.type === 'sell' ? 'withdrawal' : 'deposit',
+            amountXof: overpaymentRefundXof,
+            paymentMethod: updatedTx.paymentMethod,
+            description: `Remboursement trop-perçu ${updatedTx.receiptNumber} (${updatedTx.clientName})`.slice(
+              0,
+              240
+            ),
+            entryDate: getLocalDateKey(nowMs),
+            createdByUid: state.profile.uid,
+            localUpdatedAt: nowMs,
+          }
+        : null;
 
     const sign = updatedTx.type === 'buy' ? 1 : -1;
     let foundMove: StockMovement | null = null;
@@ -944,7 +1075,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       'UPDATE_TRANSACTION',
       'transaction',
       updatedTx.id,
-      `Modification ${updatedTx.receiptNumber} · ${updatedTx.clientName} · ${updatedTx.totalXof} FCFA`
+      `Modification ${updatedTx.receiptNumber} · ${updatedTx.clientName} · ${updatedTx.totalXof} FCFA${
+        refundCashAdj ? ` · Remboursement ${refundCashAdj.amountXof} FCFA` : ''
+      }`
     );
 
     let queue = enqueueSync(
@@ -961,6 +1094,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         'stockMovements',
         foundMove.id,
         foundMove as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+    }
+    if (refundCashAdj) {
+      queue = enqueueSync(
+        queue,
+        'cashAdjustments',
+        refundCashAdj.id,
+        refundCashAdj as unknown as Record<string, unknown>,
         'upsert',
         state.shop.ownerId
       );
@@ -998,6 +1141,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions: curr.transactions.map((t) => (t.id === txId ? updatedTx : t)),
         stockMovements: updatedMoves,
         clients: updatedClients,
+        cashAdjustments: refundCashAdj
+          ? [refundCashAdj, ...curr.cashAdjustments]
+          : curr.cashAdjustments,
         auditLogs: [audit, ...curr.auditLogs].slice(0, 200),
         syncQueue: queue,
         editingTransaction: null,
@@ -1011,7 +1157,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   cancelTransaction: (txId, reason) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canEditOrCancelTx')) return state;
       const target = state.transactions.find((t) => t.id === txId);
       if (!target || target.status === 'cancelled') return state;
       const nowMs = Date.now();
@@ -1116,7 +1262,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteTransaction: (txId) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.transactions.find((t) => t.id === txId);
       if (!target) return state;
       const nowMs = Date.now();
@@ -1311,7 +1457,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteClient: (clientId) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.clients.find((c) => c.id === clientId);
       if (!target) return state;
 
@@ -1358,6 +1504,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   recordClientSettlement: (clientId, amountXof, note, paymentMethod = 'cash') => {
     set((state) => {
+      if (!hasPermission(state.profile.role, 'canSettleClients')) return state;
       const target = state.clients.find((c) => c.id === clientId);
       if (!target || amountXof === 0) return state;
       const plan = computeClientSettlementPlan({
@@ -1439,7 +1586,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   addStockAdjustment: (params) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canAdjustStock')) return state;
       const nowMs = Date.now();
       const move: StockMovement = {
         id: generateSafeId('stk'),
@@ -1497,7 +1644,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteStockMovement: (moveId) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.stockMovements.find((m) => m.id === moveId);
       if (!target) return state;
       const audit = makeAudit(
@@ -1540,8 +1687,161 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Stockage local immédiat
   },
 
+  upsertSupplyItem: (input) => {
+    const state = get();
+    if (!hasPermission(state.profile.role, 'canManageEquipment')) return null;
+    const nowMs = Date.now();
+    const id = input.id || generateSafeId('sup');
+    const item: SupplyStockItem = {
+      id,
+      name: input.name.trim(),
+      category: input.category,
+      quantity: Math.max(0, input.quantity),
+      unit: input.unit.trim() || 'pcs',
+      minThreshold: Math.max(0, input.minThreshold),
+      notes: input.notes?.trim() || undefined,
+      localUpdatedAt: nowMs,
+    };
+    const exists = state.supplyItems.some((s) => s.id === id);
+    const updatedSupplies = exists
+      ? state.supplyItems.map((s) => (s.id === id ? item : s))
+      : [item, ...state.supplyItems];
+    const audit = makeAudit(
+      state,
+      exists ? 'UPDATE_SUPPLY_ITEM' : 'ADD_SUPPLY_ITEM',
+      'supply',
+      item.id,
+      `${item.name} · ${item.quantity} ${item.unit} (seuil min: ${item.minThreshold})`
+    );
+    const queue = enqueueSync(
+      state.syncQueue,
+      'auditLogs',
+      audit.id,
+      {
+        id: audit.id,
+        shopId: audit.shopId,
+        ownerId: audit.ownerId,
+        memberUids: audit.memberUids,
+        actorUid: audit.actorUid,
+        actorName: audit.actorName,
+        actorRole: audit.actorRole,
+        action: audit.action,
+        entityType: audit.entityType,
+        entityId: audit.entityId,
+        details: audit.details,
+      },
+      'upsert',
+      state.shop.ownerId
+    );
+    set((curr) => {
+      const next: AppState = {
+        ...curr,
+        supplyItems: updatedSupplies,
+        auditLogs: [audit, ...curr.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+    return item;
+  },
+
+  adjustSupplyQuantity: (id, delta) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canAdjustSupplies')) return state;
+      const target = state.supplyItems.find((s) => s.id === id);
+      if (!target || delta === 0) return state;
+      const nowMs = Date.now();
+      const nextQty = Math.max(0, Math.round((target.quantity + delta) * 100) / 100);
+      const updatedItem: SupplyStockItem = {
+        ...target,
+        quantity: nextQty,
+        localUpdatedAt: nowMs,
+      };
+      const audit = makeAudit(
+        state,
+        'ADJUST_SUPPLY_QTY',
+        'supply',
+        id,
+        `${target.name} : ${target.quantity} -> ${nextQty} ${target.unit}`
+      );
+      const queue = enqueueSync(
+        state.syncQueue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        supplyItems: state.supplyItems.map((s) => (s.id === id ? updatedItem : s)),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
+  deleteSupplyItem: (id) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
+      const target = state.supplyItems.find((s) => s.id === id);
+      if (!target) return state;
+      const audit = makeAudit(
+        state,
+        'DELETE_SUPPLY_ITEM',
+        'supply',
+        id,
+        `Suppression matériel : ${target.name}`
+      );
+      const queue = enqueueSync(
+        state.syncQueue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        supplyItems: state.supplyItems.filter((s) => s.id !== id),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
   addExpense: (input) => {
     set((state) => {
+      if (!hasPermission(state.profile.role, 'canRecordExpenses')) return state;
       const expense: CashExpense = {
         ...input,
         id: generateSafeId('exp'),
@@ -1594,7 +1894,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteExpense: (expenseId) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.expenses.find((e) => e.id === expenseId);
       if (!target) return state;
       const audit = makeAudit(
@@ -1638,6 +1938,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   addCashAdjustment: (input) => {
     set((state) => {
+      if (!hasPermission(state.profile.role, 'canManageCashMovements')) return state;
       const entry: CashAdjustment = {
         ...input,
         id: generateSafeId('cash'),
@@ -1688,7 +1989,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteCashAdjustment: (entryId) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.cashAdjustments.find((e) => e.id === entryId);
       if (!target) return state;
       const audit = makeAudit(
@@ -1732,12 +2033,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   addTeamMember: (name, phone, role) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
       const member: TeamMember = {
         uid: generateSafeId('emp'),
         name,
         phone,
-        role,
+        role: normalizeUserRole(role),
         active: true,
         addedAt: new Date().toISOString(),
       };
@@ -1753,7 +2054,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   toggleTeamMemberActive: (uid) => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
       const updatedShop: ShopConfig = {
         ...state.shop,
         teamMembers: state.shop.teamMembers.map((m) =>
@@ -1768,7 +2069,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   removeTeamMember: (uid) => {
     set((state) => {
-      if (state.profile.role !== 'admin' || uid === state.profile.uid) return state;
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins') || uid === state.profile.uid) {
+        return state;
+      }
       const updatedShop: ShopConfig = {
         ...state.shop,
         teamMembers: state.shop.teamMembers.filter((m) => m.uid !== uid),
@@ -1783,11 +2086,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => {
       const target = state.shop.teamMembers.find((m) => m.uid === memberUid && m.active);
       if (!target) return state;
+      const nextRole = normalizeUserRole(target.role);
       const nextProfile: UserProfile = {
         ...state.profile,
         uid: target.uid,
         displayName: target.name,
-        role: target.role,
+        role: nextRole,
       };
       const audit: AuditLog = {
         id: generateSafeId('audit'),
@@ -1796,15 +2100,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         memberUids: state.shop.memberUids,
         actorUid: target.uid,
         actorName: target.name,
-        actorRole: target.role,
+        actorRole: nextRole,
         action: 'SWITCH_OPERATOR',
         entityType: 'user',
         entityId: target.uid,
-        details: `Prise de poste : ${target.name} (${target.role})`,
+        details: `Prise de poste : ${target.name} (${getRoleLabel(nextRole, state.profile.preferredLang)})`,
         timestamp: new Date().toISOString(),
       };
+      const nextActiveTab = canAccessTab(nextRole, state.activeTab)
+        ? state.activeTab
+        : 'calculator';
       const next: AppState = {
         ...state,
+        activeTab: nextActiveTab,
         profile: nextProfile,
         auditLogs: [audit, ...state.auditLogs].slice(0, 200),
       };
@@ -1967,13 +2275,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   restoreBackup: (json) => {
-    if (get().profile.role !== 'admin') return;
+    if (!hasPermission(get().profile.role, 'canManageSyncAndBackup')) return;
     const parsed = localRepo.parseBackupJson(json);
     applyThemeToDom(parsed.profile.theme);
     set((curr) => {
       const next: AppState = {
         ...curr,
         ...parsed,
+        supplyItems: parsed.supplyItems || [],
         isLocked: false,
       };
       persistState(next);
@@ -1983,7 +2292,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadMaliDemoData: () => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canManageSyncAndBackup')) return state;
       const base = createDefaultSnapshot(state.profile.uid, state.profile.displayName);
       const now = Date.now();
       const day = 86400000;
@@ -2176,12 +2485,52 @@ export const useAppStore = create<AppState>((set, get) => ({
         localUpdatedAt: now - 3600000 * 5,
       };
 
+      const demoSupplies: SupplyStockItem[] = [
+        {
+          id: 'sup_demo_acid',
+          name: 'Acide nitrique test 18K/22K',
+          category: 'acid',
+          quantity: 2,
+          unit: 'flacons',
+          minThreshold: 3,
+          localUpdatedAt: now - 3600000,
+        },
+        {
+          id: 'sup_demo_crucible',
+          name: 'Creusets en graphite (100g)',
+          category: 'crucible',
+          quantity: 5,
+          unit: 'pcs',
+          minThreshold: 2,
+          localUpdatedAt: now - 7200000,
+        },
+        {
+          id: 'sup_demo_bags',
+          name: 'Sachets scellés pesée',
+          category: 'consumable',
+          quantity: 12,
+          unit: 'pcs',
+          minThreshold: 20,
+          localUpdatedAt: now - 10800000,
+        },
+        {
+          id: 'sup_demo_scale',
+          name: 'Balance de précision 0,01g',
+          category: 'scale',
+          quantity: 2,
+          unit: 'pcs',
+          minThreshold: 1,
+          localUpdatedAt: now - day,
+        },
+      ];
+
       const next: AppState = {
         ...state,
         shop: { ...state.shop, nextReceiptSeq: 4 },
         clients: [c1, c2],
         transactions: [tx3, tx2, tx1],
         stockMovements: moves,
+        supplyItems: demoSupplies,
         expenses: [exp1],
         rateHistory: base.rateHistory,
       };
@@ -2192,7 +2541,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   clearAllAddedData: () => {
     set((state) => {
-      if (state.profile.role !== 'admin') return state;
+      if (!hasPermission(state.profile.role, 'canManageSyncAndBackup')) return state;
       let queue = [...state.syncQueue];
       for (const tx of state.transactions) {
         queue = enqueueSync(queue, 'transactions', tx.id, {}, 'delete', state.shop.ownerId);
@@ -2227,6 +2576,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions: [],
         clients: [],
         stockMovements: [],
+        supplyItems: [],
         expenses: [],
         cashAdjustments: [],
         rateHistory: [],
@@ -2252,6 +2602,7 @@ if (typeof window !== 'undefined') {
         transactions: curr.transactions,
         clients: curr.clients,
         stockMovements: curr.stockMovements,
+        supplyItems: curr.supplyItems,
         expenses: curr.expenses,
         cashAdjustments: curr.cashAdjustments,
         rateHistory: curr.rateHistory,
@@ -2273,12 +2624,14 @@ if (typeof window !== 'undefined') {
       (idbSnap.clients?.length || 0) +
       (idbSnap.expenses?.length || 0) +
       (idbSnap.stockMovements?.length || 0) +
+      (idbSnap.supplyItems?.length || 0) +
       (idbSnap.cashAdjustments?.length || 0);
     const localScore =
       curr.transactions.length +
       curr.clients.length +
       curr.expenses.length +
       curr.stockMovements.length +
+      curr.supplyItems.length +
       curr.cashAdjustments.length;
 
     const idbHasMedia =
@@ -2290,7 +2643,19 @@ if (typeof window !== 'undefined') {
       applyThemeToDom(idbSnap.profile.theme);
       useAppStore.setState({
         ...idbSnap,
+        profile: {
+          ...idbSnap.profile,
+          role: normalizeUserRole(idbSnap.profile.role),
+        },
+        shop: {
+          ...idbSnap.shop,
+          teamMembers: (idbSnap.shop.teamMembers || []).map((m) => ({
+            ...m,
+            role: normalizeUserRole(m.role),
+          })),
+        },
         cashAdjustments: idbSnap.cashAdjustments || [],
+        supplyItems: idbSnap.supplyItems || [],
         weighingRows: idbSnap.weighingRows || [],
         syncQueue: idbSnap.syncQueue || [],
         isLocked: Boolean(idbSnap.profile.pinEnabled && idbSnap.pinHash),

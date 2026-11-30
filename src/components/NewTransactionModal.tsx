@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Pencil, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Camera, Pencil, Trash2, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
@@ -7,7 +7,7 @@ import {
   formatGrams,
   formatXof,
 } from '../utils/goldMath';
-import { labelGoldForm, labelPaymentMethod } from '../utils/i18n';
+import { labelGoldForm, labelPaymentMethod, t } from '../utils/i18n';
 import { compressImageFile, TransactionInputSchema } from '../utils/validation';
 
 export function NewTransactionModal() {
@@ -20,6 +20,7 @@ export function NewTransactionModal() {
   const setEditingTx = useAppStore((s) => s.setEditingTransaction);
   const shop = useAppStore((s) => s.shop);
   const clients = useAppStore((s) => s.clients);
+  const stockMovements = useAppStore((s) => s.stockMovements);
   const lang = useAppStore((s) => s.profile.preferredLang);
   const createTransaction = useAppStore((s) => s.createTransaction);
   const updateTransaction = useAppStore((s) => s.updateTransaction);
@@ -30,11 +31,9 @@ export function NewTransactionModal() {
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
   const [grossWeight, setGrossWeight] = useState<string>('');
   const [waterWeight, setWaterWeight] = useState<string>('');
-  const [caratInput, setCaratInput] = useState<string>('22');
-  const [lossPercent, setLossPercent] = useState<string>('0');
-  const [unitPrice, setUnitPrice] = useState<string>(
-    shop.sellPrice24kXof > 0 ? String(shop.sellPrice24kXof) : ''
-  );
+  const [caratInput, setCaratInput] = useState<string>('');
+  const [lossPercent, setLossPercent] = useState<string>('');
+  const [unitPrice, setUnitPrice] = useState<string>('');
   const [paidInput, setPaidInput] = useState<string>('');
   const [payFull, setPayFull] = useState<boolean>(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -43,6 +42,7 @@ export function NewTransactionModal() {
   const [showGoldFields, setShowGoldFields] = useState<boolean>(true);
   const [goldFieldsEdited, setGoldFieldsEdited] = useState<boolean>(false);
   const [caratManuallyEdited, setCaratManuallyEdited] = useState<boolean>(false);
+  const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,6 +50,7 @@ export function NewTransactionModal() {
     setErrorMsg(null);
     setGoldFieldsEdited(false);
     setCaratManuallyEdited(false);
+    setAllowNegativeStock(false);
 
     if (editingTx) {
       setType(editingTx.type);
@@ -91,26 +92,25 @@ export function NewTransactionModal() {
       setCaratManuallyEdited(Boolean(prefill.carat));
     } else {
       const initialType = defaultType || 'sell';
-      const initialRate =
-        initialType === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
       setType(initialType);
       setClientName('');
       setGoldForm('nuggets');
       setGrossWeight('');
       setWaterWeight('');
-      setCaratInput('22');
-      setUnitPrice(initialRate > 0 ? String(initialRate) : '');
-      setLossPercent(String(shop.lossPercent || 0));
+      setCaratInput('');
+      setUnitPrice('');
+      setLossPercent('');
       setNotes('');
       setShowGoldFields(true);
     }
-  }, [open, prefill, editingTx, defaultType, shop.buyPrice24kXof, shop.sellPrice24kXof, shop.lossPercent]);
+  }, [open, prefill, editingTx, defaultType]);
 
   if (!open) return null;
 
   const grossNum = Number.parseFloat(grossWeight.replace(',', '.')) || 0;
   const waterNum = Number.parseFloat(waterWeight.replace(',', '.')) || 0;
-  const caratNum = Number.parseFloat(caratInput.replace(',', '.')) || 22;
+  const caratNum =
+    caratInput.trim() !== '' ? Number.parseFloat(caratInput.replace(',', '.')) || 0 : null;
   const lossNum = Number.parseFloat(lossPercent.replace(',', '.')) || 0;
   const priceNum = Number.parseFloat(unitPrice.replace(',', '.')) || 0;
 
@@ -122,27 +122,46 @@ export function NewTransactionModal() {
     lossPercent: lossNum,
   });
 
-  // Préserve le total exact d'un lot multiple du calculateur tant que l'utilisateur n'édite pas les champs d'or
+  // Préserve le total exact (lot multiple ou modification sans réédition des champs or)
   const useExactPrefillTotal = Boolean(prefill?.exactTotalXof && !goldFieldsEdited);
-  const finalTotalXof = useExactPrefillTotal ? prefill!.exactTotalXof! : calc.totalXof;
-  const finalPureGrams = useExactPrefillTotal ? prefill!.netPureGrams : calc.pureGrams;
+  const useExactEditingTotal = Boolean(editingTx && !goldFieldsEdited);
+  const finalTotalXof = useExactPrefillTotal
+    ? prefill!.exactTotalXof!
+    : useExactEditingTotal
+    ? editingTx!.totalXof
+    : calc.totalXof;
+  const finalPureGrams = useExactPrefillTotal
+    ? prefill!.netPureGrams
+    : useExactEditingTotal
+    ? editingTx!.netPureWeightGrams
+    : calc.pureGrams;
   const finalPurityThousandths = useExactPrefillTotal
     ? prefill!.purityThousandths
+    : useExactEditingTotal
+    ? editingTx!.purityThousandths
     : Math.round(calc.purityThousandths);
-  const finalCarat = useExactPrefillTotal && prefill?.carat ? prefill.carat : calc.carat;
+  const finalCarat =
+    useExactPrefillTotal && prefill?.carat
+      ? prefill.carat
+      : useExactEditingTotal && editingTx?.carat
+      ? editingTx.carat
+      : calc.carat;
+
+  const availablePureForForm =
+    stockMovements
+      .filter((m) => m.goldForm === goldForm)
+      .reduce((s, m) => s + m.pureDeltaGrams, 0) +
+    (editingTx && editingTx.type === 'sell' && editingTx.goldForm === goldForm
+      ? editingTx.netPureWeightGrams
+      : 0);
+  const isInsufficientStock =
+    type === 'sell' && finalPureGrams > 0 && finalPureGrams > availablePureForForm + 0.001;
 
   const paidNum = payFull
     ? finalTotalXof
     : Math.max(0, Number.parseFloat(paidInput.replace(',', '.')) || 0);
-  const remaining = Math.max(0, finalTotalXof - paidNum);
 
-  const handleTypeChange = (nextType: TransactionType) => {
-    setType(nextType);
-    if (!goldFieldsEdited && !prefill && !editingTx) {
-      const rate = nextType === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
-      setUnitPrice(rate > 0 ? String(rate) : '');
-    }
-  };
+  const remaining = Math.max(0, finalTotalXof - paidNum);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -159,6 +178,14 @@ export function NewTransactionModal() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (finalCarat <= 0 || finalPurityThousandths <= 0) {
+      setErrorMsg('Veuillez saisir le carat (1 à 24) ou le poids dans l’eau.');
+      return;
+    }
+    if (isInsufficientStock && !allowNegativeStock) {
+      setErrorMsg(t(lang, 'insufficientStockWarn'));
+      return;
+    }
     const trimmedName = clientName.trim();
     const matchedClient = clients.find(
       (c) => c.name.toLowerCase() === trimmedName.toLowerCase()
@@ -259,38 +286,10 @@ export function NewTransactionModal() {
             </div>
           )}
 
-          {/* Transaction Type Switch */}
-          {!editingTx && (
-            <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
-              <button
-                type="button"
-                onClick={() => handleTypeChange('buy')}
-                className={`min-h-[28px] rounded-md text-xs font-bold transition-colors ${
-                  type === 'buy'
-                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Achat d&apos;or
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeChange('sell')}
-                className={`min-h-[28px] rounded-md text-xs font-bold transition-colors ${
-                  type === 'sell'
-                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Vente d&apos;or
-              </button>
-            </div>
-          )}
-
           {/* Contextual Client / Buyer Input + Quick Pickers */}
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-              {type === 'sell' ? 'Client / Acheteur *' : 'Fournisseur / Orpailleur *'}
+              {type === 'sell' ? t(lang, 'clientOrBuyer') : t(lang, 'supplierOrMiner')}
             </label>
             <input
               type="text"
@@ -392,20 +391,25 @@ export function NewTransactionModal() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                    Carat (K)
+                    Carat {waterNum > 0 && !caratManuallyEdited ? '(Auto)' : '(K)'}
                   </label>
                   <input
                     type="number"
                     step="any"
                     min="1"
                     max="24"
-                    required
-                    value={caratInput}
+                    required={waterNum <= 0}
+                    value={
+                      waterNum > 0 && !caratManuallyEdited
+                        ? calc.carat.toFixed(1)
+                        : caratInput
+                    }
                     onChange={(e) => {
                       setGoldFieldsEdited(true);
                       setCaratManuallyEdited(true);
                       setCaratInput(e.target.value);
                     }}
+                    placeholder="1 – 24"
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
@@ -443,6 +447,7 @@ export function NewTransactionModal() {
                       setGoldFieldsEdited(true);
                       setLossPercent(e.target.value);
                     }}
+                    placeholder="0"
                     className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
                   />
                 </div>
@@ -457,13 +462,15 @@ export function NewTransactionModal() {
                 <p className="text-xs font-mono text-slate-200 tabular-nums truncate">
                   {formatGrams(calc.weightGrams, 2)} ·{' '}
                   <span className="text-amber-400 font-bold">
-                    {finalCarat.toFixed(1).replace('.', ',')} K
+                    {finalCarat > 0 ? `${finalCarat.toFixed(1).replace('.', ',')} K` : '—'}
                   </span>{' '}
                   · Or fin {formatGrams(finalPureGrams, 2)}
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
-                  Basse {Math.round(priceNum).toLocaleString('fr-FR')} · U/Base{' '}
-                  {Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g
+                  Basse {priceNum > 0 ? Math.round(priceNum).toLocaleString('fr-FR') : '—'} · U/Base{' '}
+                  {calc.unitPriceForCaratXof > 0
+                    ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g`
+                    : '—'}
                   {calc.density > 0 ? ` · d=${calc.density.toFixed(4).replace('.', ',')}` : ''}
                 </p>
               </div>
@@ -598,19 +605,41 @@ export function NewTransactionModal() {
             )}
           </div>
 
+          {isInsufficientStock && (
+            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-800 space-y-1">
+              <div className="flex items-start gap-1.5 text-xs font-semibold text-red-800 dark:text-red-200">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                <span>
+                  {t(lang, 'insufficientStockWarn')} ({labelGoldForm(goldForm, lang)} :{' '}
+                  {formatGrams(availablePureForForm)} disponibles · {formatGrams(finalPureGrams)} demandés).
+                </span>
+              </div>
+              <label className="flex items-center gap-1.5 text-xs font-medium text-red-900 dark:text-red-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowNegativeStock}
+                  onChange={(e) => setAllowNegativeStock(e.target.checked)}
+                  className="rounded border-red-400 text-red-700"
+                />
+                <span>{t(lang, 'confirmNegativeStock')}</span>
+              </label>
+            </div>
+          )}
+
           <div className="flex gap-1.5 pt-0.5">
             <button
               type="button"
               onClick={closeModal}
               className="flex-1 min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-xs whitespace-nowrap"
             >
-              Annuler
+              {t(lang, 'cancel')}
             </button>
             <button
               type="submit"
-              className="flex-[2] min-h-[34px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-xs px-3 whitespace-nowrap"
+              disabled={isInsufficientStock && !allowNegativeStock}
+              className="flex-[2] min-h-[34px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-xs px-3 whitespace-nowrap disabled:opacity-40"
             >
-              Enregistrer
+              {t(lang, 'save')}
             </button>
           </div>
         </form>

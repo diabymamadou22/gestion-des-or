@@ -86,7 +86,7 @@ service cloud.firestore {
         data.keys().hasOnly(['uid', 'displayName', 'role', 'shopId', 'preferredLang', 'theme', 'pinEnabled', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
-        data.role in ['admin', 'employee'] &&
+        data.role in ['admin', 'manager', 'cashier', 'weigher', 'employee'] &&
         isValidId(data.shopId) &&
         data.preferredLang in ['fr', 'bm', 'en'] &&
         data.theme in ['daylight', 'dark'] &&
@@ -351,7 +351,7 @@ service cloud.firestore {
         isValidMemberUids(data.memberUids) &&
         isValidId(data.actorUid) &&
         data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
-        data.actorRole in ['admin', 'employee'] &&
+        data.actorRole in ['admin', 'manager', 'cashier', 'weigher', 'employee'] &&
         data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
         data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
         data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
@@ -383,7 +383,7 @@ service cloud.firestore {
         (
           isAdmin() ||
           (isOwner(userId) && incoming().role == 'admin' && incoming().shopId == ('shop_' + userId)) ||
-          (isOwner(userId) && incoming().role == 'employee')
+          (isOwner(userId) && incoming().role in ['manager', 'cashier', 'weigher', 'employee'])
         );
       allow update: if isValidId(userId) &&
         isVerifiedUser() &&

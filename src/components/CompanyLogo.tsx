@@ -1,9 +1,16 @@
-import { useId } from 'react';
-
 interface CompanyLogoProps {
   name: string;
   logoDataUrl?: string;
   size?: 'sm' | 'md' | 'lg';
+}
+
+const APP_ICON_SRC = '/pwa-192x192.png';
+
+let cachedAppIconImg: HTMLImageElement | null = null;
+if (typeof window !== 'undefined') {
+  const img = new Image();
+  img.src = APP_ICON_SRC;
+  cachedAppIconImg = img;
 }
 
 function getInitials(name: string): string {
@@ -39,59 +46,22 @@ export function CompanyLogo({ name, logoDataUrl, size = 'md' }: CompanyLogoProps
     );
   }
 
-  const initials = getInitials(name);
-  const gradId = `sanuGoldSeal-${useId().replace(/:/g, '')}`;
-
   return (
     <div
-      className={`${dim} rounded-xl bg-slate-950 border border-amber-500/60 flex items-center justify-center shrink-0 relative overflow-hidden`}
-      aria-label={`Emblème ${name}`}
+      className={`${dim} rounded-xl overflow-hidden flex items-center justify-center shrink-0`}
+      aria-label={`Icône ${name}`}
     >
-      <svg
-        viewBox="0 0 64 64"
-        className="w-full h-full"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FDE68A" />
-            <stop offset="50%" stopColor="#D97706" />
-            <stop offset="100%" stopColor="#92400E" />
-          </linearGradient>
-        </defs>
-        <rect width="64" height="64" rx="12" fill="#0F172A" />
-        <polygon
-          points="32,7 52,18 52,46 32,57 12,46 12,18"
-          fill="none"
-          stroke={`url(#${gradId})`}
-          strokeWidth="2.2"
-        />
-        <polygon
-          points="32,12 47,21 47,43 32,52 17,43 17,21"
-          fill="none"
-          stroke="#F59E0B"
-          strokeOpacity="0.35"
-          strokeWidth="1"
-        />
-        <text
-          x="32"
-          y="38"
-          textAnchor="middle"
-          fill={`url(#${gradId})`}
-          fontFamily="Outfit, Georgia, serif"
-          fontWeight="700"
-          fontSize="19"
-          letterSpacing="1"
-        >
-          {initials}
-        </text>
-      </svg>
+      <img
+        src={APP_ICON_SRC}
+        alt={`Icône ${name}`}
+        className="w-full h-full object-cover"
+      />
     </div>
   );
 }
 
 /**
- * Generates a high-DPI PNG data URL of the golden monogram emblem for jsPDF when no custom logo was uploaded.
+ * Generates a high-DPI PNG data URL of the app icon (or monogram fallback) for jsPDF when no custom logo was uploaded.
  */
 export function getDefaultLogoPngDataUrl(shopName: string): string | null {
   if (typeof document === 'undefined') return null;
@@ -102,7 +72,12 @@ export function getDefaultLogoPngDataUrl(shopName: string): string | null {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    // Dark navy rounded card
+    if (cachedAppIconImg && cachedAppIconImg.complete && cachedAppIconImg.naturalWidth > 0) {
+      ctx.drawImage(cachedAppIconImg, 0, 0, 180, 180);
+      return canvas.toDataURL('image/png');
+    }
+
+    // Fallback: dark navy rounded card with initials
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
     ctx.roundRect(0, 0, 180, 180, 28);

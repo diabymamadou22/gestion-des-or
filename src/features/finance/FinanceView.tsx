@@ -7,6 +7,7 @@ import { computeBilanMetrics, getLocalDateKey } from '../../utils/financeMath';
 import { formatXof } from '../../utils/goldMath';
 import { t } from '../../utils/i18n';
 import { exportTransactionsCsv, generateFinancialReportPdf } from '../../utils/pdfExport';
+import { hasPermission } from '../../utils/roles';
 import { CashAdjustmentSchema, ExpenseInputSchema } from '../../utils/validation';
 import { SalesPerformanceChart } from './SalesPerformanceChart';
 
@@ -27,6 +28,9 @@ export function FinanceView() {
   const stockMovements = useAppStore((s) => s.stockMovements);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
+  const canManageCash = hasPermission(role, 'canManageCashMovements');
+  const canRecordExpenses = hasPermission(role, 'canRecordExpenses');
+  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
   const operatorName = useAppStore((s) => s.profile.displayName);
   const lang = useAppStore((s) => s.profile.preferredLang);
   const addExpense = useAppStore((s) => s.addExpense);
@@ -75,6 +79,7 @@ export function FinanceView() {
     todayBuyTotal,
     todaySellTotal,
     todayNetProfit,
+    hasCostBasis,
     channelBalances: balances,
   } = bilanMetrics.summary;
 
@@ -141,7 +146,7 @@ export function FinanceView() {
       {/* Daily Activity Dashboard (Today) */}
       <div className="p-2 sm:p-2.5 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white">
         <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800">
-          <h2 className="text-xs font-bold text-slate-200">Activité du jour</h2>
+          <h2 className="text-xs font-bold text-slate-200">{t(lang, 'dailyActivity')}</h2>
           <span className="text-[11px] font-mono text-slate-400">
             {new Date().toLocaleDateString('fr-FR')}
           </span>
@@ -149,7 +154,7 @@ export function FinanceView() {
         <div className="grid grid-cols-3 gap-1.5 pt-1.5">
           <div className="min-w-0">
             <p className="text-[11px] text-slate-400 truncate">
-              Achats ({todayBuyCount})
+              {t(lang, 'purchasesLabel')} ({todayBuyCount})
             </p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-amber-400 truncate">
               {formatXof(todayBuyTotal)}
@@ -157,14 +162,14 @@ export function FinanceView() {
           </div>
           <div className="min-w-0">
             <p className="text-[11px] text-slate-400 truncate">
-              Ventes ({todaySellCount})
+              {t(lang, 'salesLabel')} ({todaySellCount})
             </p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-emerald-400 truncate">
               {formatXof(todaySellTotal)}
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] text-slate-400 truncate">Bénéfice net</p>
+            <p className="text-[11px] text-slate-400 truncate">{t(lang, 'netProfitLabel')}</p>
             <p
               className={`font-mono tabular-nums text-xs sm:text-sm font-bold truncate ${
                 todayNetProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
@@ -175,6 +180,12 @@ export function FinanceView() {
           </div>
         </div>
       </div>
+
+      {!hasCostBasis && (totalSellPeriod > 0 || todaySellTotal > 0) && (
+        <div className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs font-semibold text-amber-900 dark:text-amber-200">
+          {t(lang, 'costBasisMissingNotice')}
+        </div>
+      )}
 
       {/* Unified Cash Channels Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -269,25 +280,25 @@ export function FinanceView() {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
           <div>
-            <p className="text-[11px] text-slate-500">Achats</p>
+            <p className="text-[11px] text-slate-500">{t(lang, 'purchasesLabel')}</p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-400">
               {formatXof(totalBuyPeriod)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-slate-500">Ventes</p>
+            <p className="text-[11px] text-slate-500">{t(lang, 'salesLabel')}</p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400">
               {formatXof(totalSellPeriod)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-slate-500">Dépenses</p>
+            <p className="text-[11px] text-slate-500">{t(lang, 'expensesLabel')}</p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-red-700 dark:text-red-400">
               {formatXof(totalExpPeriod)}
             </p>
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-slate-500">Bénéfice net</p>
+            <p className="text-[11px] font-semibold text-slate-500">{t(lang, 'netProfitLabel')}</p>
             <p
               className={`font-mono tabular-nums text-xs sm:text-sm font-bold ${
                 estimatedNetProfit >= 0
@@ -310,9 +321,9 @@ export function FinanceView() {
         <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
           <div className="flex items-center justify-between gap-1.5">
             <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
-              Mouvements caisse
+              {t(lang, 'cashMovements')}
             </h3>
-            {role === 'admin' && (
+            {canManageCash && (
               <button
                 type="button"
                 onClick={() => setShowCashForm(!showCashForm)}
@@ -412,7 +423,7 @@ export function FinanceView() {
                       {c.type === 'deposit' ? '+' : '-'}
                       {formatXof(c.amountXof)}
                     </span>
-                    {role === 'admin' &&
+                    {canDeleteRecords &&
                       (confirmDeleteCashId === c.id ? (
                         <button
                           type="button"
@@ -447,17 +458,19 @@ export function FinanceView() {
             <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
               Dépenses
             </h3>
-            <button
-              type="button"
-              onClick={() => setShowExpenseForm(!showExpenseForm)}
-              className="min-h-[28px] px-2 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1"
-            >
-              {showExpenseForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{showExpenseForm ? t(lang, 'close') : 'Dépense'}</span>
-            </button>
+            {canRecordExpenses && (
+              <button
+                type="button"
+                onClick={() => setShowExpenseForm(!showExpenseForm)}
+                className="min-h-[28px] px-2 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1"
+              >
+                {showExpenseForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{showExpenseForm ? t(lang, 'close') : 'Dépense'}</span>
+              </button>
+            )}
           </div>
 
-          {showExpenseForm && (
+          {canRecordExpenses && showExpenseForm && (
             <form
               onSubmit={handleAddExpense}
               className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1"
@@ -534,7 +547,7 @@ export function FinanceView() {
                     <span className="font-mono font-bold tabular-nums text-xs text-red-700 dark:text-red-400">
                       -{formatXof(e.amountXof)}
                     </span>
-                    {role === 'admin' &&
+                    {canDeleteRecords &&
                       (confirmDeleteId === e.id ? (
                         <button
                           type="button"

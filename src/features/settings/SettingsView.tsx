@@ -17,7 +17,17 @@ import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { useAppStore } from '../../store/useAppStore';
 import type { CurrencyCode, GoldUnit, Language, PrintFormat, UserRole } from '../../types/domain';
 import { t } from '../../utils/i18n';
+import {
+  ASSIGNABLE_ROLES,
+  getRoleDefinition,
+  getRoleLabel,
+  hasPermission,
+  normalizeUserRole,
+  requiresAdminPinToSwitch,
+  ROLE_DEFINITIONS,
+} from '../../utils/roles';
 import { compressImageFile } from '../../utils/validation';
+import { SyncSecurityView } from '../sync/SyncSecurityView';
 
 export function SettingsView() {
   const shop = useAppStore((s) => s.shop);
@@ -31,13 +41,16 @@ export function SettingsView() {
   const setAdminPinCode = useAppStore((s) => s.setAdminPinCode);
   const verifyAdminPin = useAppStore((s) => s.verifyAdminPin);
   const setRolePreview = useAppStore((s) => s.setRolePreview);
+  const setRoleModalOpen = useAppStore((s) => s.setRoleModalOpen);
   const switchActiveMember = useAppStore((s) => s.switchActiveMember);
   const addTeamMember = useAppStore((s) => s.addTeamMember);
   const toggleTeamMemberActive = useAppStore((s) => s.toggleTeamMemberActive);
   const removeTeamMember = useAppStore((s) => s.removeTeamMember);
 
   const lang = profile.preferredLang;
-  const isAdmin = profile.role === 'admin';
+  const isAdmin = hasPermission(profile.role, 'canManageShop');
+  const canManageTeam = hasPermission(profile.role, 'canManageTeamAndPins');
+  const activeRoleDef = getRoleDefinition(profile.role);
 
   const [name, setName] = useState(shop.name);
   const [address, setAddress] = useState(shop.address);
@@ -80,10 +93,11 @@ export function SettingsView() {
   const [showAddMember, setShowAddMember] = useState(false);
   const [empName, setEmpName] = useState('');
   const [empPhone, setEmpPhone] = useState('');
-  const [empRole, setEmpRole] = useState<UserRole>('employee');
+  const [empRole, setEmpRole] = useState<UserRole | ''>('');
   const [saved, setSaved] = useState(false);
   const [shopError, setShopError] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'general' | 'sync'>('general');
 
   const handleSaveShop = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,7 +201,7 @@ export function SettingsView() {
   };
 
   const handleRoleChange = (nextRole: UserRole) => {
-    if (nextRole === 'admin' && profile.role !== 'admin' && profile.adminPinEnabled) {
+    if (requiresAdminPinToSwitch(profile.role, nextRole, profile.adminPinEnabled)) {
       setPendingMemberUid(null);
       setAdminPinInput('');
       setAdminPinError(null);
@@ -198,7 +212,7 @@ export function SettingsView() {
   };
 
   const handleSwitchMember = (memberUid: string, memberRole: UserRole) => {
-    if (memberRole === 'admin' && profile.role !== 'admin' && profile.adminPinEnabled) {
+    if (requiresAdminPinToSwitch(profile.role, memberRole, profile.adminPinEnabled)) {
       setPendingMemberUid(memberUid);
       setAdminPinInput('');
       setAdminPinError(null);
@@ -227,15 +241,45 @@ export function SettingsView() {
 
   const handleAddEmployee = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!empName.trim()) return;
+    if (!canManageTeam || !empName.trim() || !empRole) return;
     addTeamMember(empName.trim(), empPhone.trim(), empRole);
     setEmpName('');
     setEmpPhone('');
+    setEmpRole('');
     setShowAddMember(false);
   };
 
   return (
     <div className="space-y-1.5">
+      {/* Settings Section Sub-Tabs (Comptoir & Équipe | Sauvegarde, Cloud & Audit) */}
+      <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-fit">
+        <button
+          type="button"
+          onClick={() => setSettingsTab('general')}
+          className={`min-h-[30px] px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+            settingsTab === 'general'
+              ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+              : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {t(lang, 'settingsTabGeneral')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSettingsTab('sync')}
+          className={`min-h-[30px] px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+            settingsTab === 'sync'
+              ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+              : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {t(lang, 'settingsTabSync')}
+        </button>
+      </div>
+
+      {settingsTab === 'sync' ? (
+        <SyncSecurityView />
+      ) : (
         <div className="space-y-1.5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-1.5 items-start">
             {/* Shop Info */}
@@ -637,28 +681,114 @@ export function SettingsView() {
               )}
 
               {/* Role Switcher + PWA Install */}
-              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
-                    Profil actif : {profile.displayName}
-                  </p>
-                  <p className="text-[11px] text-slate-500 leading-tight">
-                    Employé : ne modifie ni les tarifs ni le stock.
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <PWAInstallButton compact />
-                  <select
-                    aria-label="Profil actif"
-                    value={profile.role}
-                    onChange={(e) => handleRoleChange(e.target.value as UserRole)}
-                    className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold"
-                  >
-                    <option value="admin">{t(lang, 'roleAdmin')}</option>
-                    <option value="employee">{t(lang, 'roleEmployee')}</option>
-                  </select>
+              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                      Profil actif : {profile.displayName} ·{' '}
+                      <span className="text-amber-800 dark:text-amber-400">
+                        {getRoleLabel(profile.role, lang)}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 leading-tight mt-0.5">
+                      {activeRoleDef.subtitles[lang] ?? activeRoleDef.subtitles.fr}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 shrink-0">
+                    <PWAInstallButton compact />
+                    <select
+                      aria-label="Profil actif"
+                      value={normalizeUserRole(profile.role)}
+                      onChange={(e) => handleRoleChange(e.target.value as UserRole)}
+                      className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold"
+                    >
+                      {ASSIGNABLE_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {getRoleLabel(r, lang)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setRoleModalOpen(true)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold whitespace-nowrap shrink-0"
+                    >
+                      {t(lang, 'switchRoleBtn')}
+                    </button>
+                  </div>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Defined Roles & Permissions Overview */}
+          <div className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                  Rôles disponibles &amp; droits d&apos;accès
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Connectez-vous avec le profil adapté à votre poste au comptoir.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRoleModalOpen(true)}
+                className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <UserCheck className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                <span>{t(lang, 'switchRoleBtn')}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-1.5">
+              {ASSIGNABLE_ROLES.map((rId) => {
+                const def = ROLE_DEFINITIONS[rId];
+                const isCurrent = normalizeUserRole(profile.role) === rId;
+                return (
+                  <div
+                    key={rId}
+                    className={`p-2 rounded-xl border flex flex-col justify-between gap-1.5 ${
+                      isCurrent
+                        ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-400 dark:border-amber-600'
+                        : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-1">
+                        <p className="text-xs font-bold text-slate-950 dark:text-white leading-tight">
+                          {def.titles[lang] ?? def.titles.fr}
+                        </p>
+                        {isCurrent && (
+                          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                            {t(lang, 'connectedBadge')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                        {def.subtitles[lang] ?? def.subtitles.fr}
+                      </p>
+                      <div className="pt-1 border-t border-slate-200/70 dark:border-slate-700/70 space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                        {(def.allowed[lang] ?? def.allowed.fr).slice(0, 2).map((line, i) => (
+                          <p key={i} className="leading-tight">
+                            • {line}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        onClick={() => handleRoleChange(rId)}
+                        className="w-full min-h-[28px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                      >
+                        {t(lang, 'connectAsRole')}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -668,19 +798,19 @@ export function SettingsView() {
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
                 Équipe du Comptoir
               </h3>
-              {profile.role === 'admin' && (
+              {canManageTeam && (
                 <button
                   type="button"
                   onClick={() => setShowAddMember(!showAddMember)}
                   className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                 >
                   {showAddMember ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                  <span>{showAddMember ? 'Fermer' : 'Ajouter un employé'}</span>
+                  <span>{showAddMember ? 'Fermer' : 'Ajouter un membre'}</span>
                 </button>
               )}
             </div>
 
-            {showAddMember && (
+            {canManageTeam && showAddMember && (
               <form
                 onSubmit={handleAddEmployee}
                 className="grid grid-cols-1 sm:grid-cols-4 gap-1.5 pt-0.5"
@@ -690,7 +820,7 @@ export function SettingsView() {
                   required
                   value={empName}
                   onChange={(e) => setEmpName(e.target.value)}
-                  placeholder="Nom de l'employé"
+                  placeholder="Nom du membre"
                   className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                 />
                 <input
@@ -701,12 +831,19 @@ export function SettingsView() {
                   className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                 />
                 <select
+                  required
                   value={empRole}
                   onChange={(e) => setEmpRole(e.target.value as UserRole)}
                   className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                 >
-                  <option value="employee">Employé</option>
-                  <option value="admin">Co-Patron</option>
+                  <option value="" disabled>
+                    Choisir un rôle...
+                  </option>
+                  {ASSIGNABLE_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {getRoleLabel(r, lang)}
+                    </option>
+                  ))}
                 </select>
                 <button
                   type="submit"
@@ -734,7 +871,7 @@ export function SettingsView() {
                         )}
                       </p>
                       <p className="text-[11px] text-slate-500 leading-tight">
-                        {m.role === 'admin' ? 'Patron' : 'Employé'} · {m.phone || 'Compte local'}
+                        {getRoleLabel(m.role, lang)} · {m.phone || 'Compte local'}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -750,13 +887,13 @@ export function SettingsView() {
                       )}
                       <button
                         type="button"
-                        disabled={profile.role !== 'admin' || isCurrentOperator}
+                        disabled={!canManageTeam || isCurrentOperator}
                         onClick={() => toggleTeamMemberActive(m.uid)}
                         className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold disabled:opacity-40 whitespace-nowrap"
                       >
                         {m.active ? 'Actif' : 'Suspendu'}
                       </button>
-                      {profile.role === 'admin' && !isCurrentOperator && (
+                      {canManageTeam && !isCurrentOperator && (
                         <button
                           type="button"
                           onClick={() => removeTeamMember(m.uid)}
@@ -774,6 +911,7 @@ export function SettingsView() {
             </div>
           </div>
         </div>
+      )}
 
       {showAdminPinModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3">

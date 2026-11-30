@@ -3,6 +3,7 @@ import * as d3 from 'd3';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
+import { t } from '../../utils/i18n';
 
 type Granularity = 'week' | 'month';
 
@@ -129,6 +130,7 @@ function buildMonthlyBuckets(sales: GoldTransaction[], count = 6): SalesBucket[]
 
 export function SalesPerformanceChart({ transactions }: { transactions: GoldTransaction[] }) {
   const theme = useAppStore((s) => s.profile.theme);
+  const lang = useAppStore((s) => s.profile.preferredLang);
   const [granularity, setGranularity] = useState<Granularity>('week');
   const [hovered, setHovered] = useState<{
     bucket: SalesBucket;
@@ -328,10 +330,11 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="min-w-0">
           <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white leading-tight">
-            Performance des ventes ({granularity === 'week' ? '8 dernières semaines' : '6 derniers mois'})
+            {t(lang, 'salesPerformance')} (
+            {granularity === 'week' ? t(lang, 'last8Weeks') : t(lang, 'last6Months')})
           </h3>
           <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
-            {windowSalesCount} vente{windowSalesCount > 1 ? 's' : ''} ·{' '}
+            {windowSalesCount} {t(lang, 'salesLabel').toLowerCase()} ·{' '}
             <span className="font-bold text-emerald-700 dark:text-emerald-400">
               {formatXof(windowTotalXof)}
             </span>
@@ -351,7 +354,7 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            Par semaine
+            {t(lang, 'byWeek')}
           </button>
           <button
             type="button"
@@ -365,7 +368,7 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            Par mois
+            {t(lang, 'byMonth')}
           </button>
         </div>
       </div>

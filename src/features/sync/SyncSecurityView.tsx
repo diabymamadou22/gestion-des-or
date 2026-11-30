@@ -23,6 +23,7 @@ import {
 } from '../../services/firebaseClient';
 import { useAppStore } from '../../store/useAppStore';
 import { t } from '../../utils/i18n';
+import { hasPermission } from '../../utils/roles';
 
 export function SyncSecurityView() {
   const transactionsCount = useAppStore((s) => s.transactions.length);
@@ -31,7 +32,7 @@ export function SyncSecurityView() {
   const shop = useAppStore((s) => s.shop);
   const profile = useAppStore((s) => s.profile);
   const lang = profile.preferredLang;
-  const isAdmin = profile.role === 'admin';
+  const canManageSync = hasPermission(profile.role, 'canManageSyncAndBackup');
   const auditLogs = useAppStore((s) => s.auditLogs);
   const syncQueue = useAppStore((s) => s.syncQueue);
   const isOnline = useAppStore((s) => s.isOnline);
@@ -269,7 +270,7 @@ export function SyncSecurityView() {
             Exporter sauvegarde (JSON)
           </button>
 
-          {isAdmin && (
+          {canManageSync && (
             <label className="min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-slate-50 dark:hover:bg-slate-800">
               <Upload className="w-3.5 h-3.5" />
               Importer sauvegarde
@@ -277,7 +278,7 @@ export function SyncSecurityView() {
             </label>
           )}
 
-          {isAdmin && (
+          {canManageSync && (
             <button
               type="button"
               onClick={() => {
@@ -291,7 +292,7 @@ export function SyncSecurityView() {
             </button>
           )}
 
-          {isAdmin &&
+          {canManageSync &&
             (confirmClearAll ? (
               <div className="flex items-center gap-1.5">
                 <button

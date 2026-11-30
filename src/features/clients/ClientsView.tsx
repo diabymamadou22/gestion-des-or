@@ -4,6 +4,7 @@ import {
   Check,
   CreditCard,
   FileText,
+  Lock,
   MapPin,
   MessageCircle,
   Pencil,
@@ -19,7 +20,8 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import type { ClientContact, ClientKind, PaymentMethod } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
-import { labelPaymentMethod } from '../../utils/i18n';
+import { labelPaymentMethod, t } from '../../utils/i18n';
+import { hasPermission } from '../../utils/roles';
 import { ClientInputSchema, compressImageFile } from '../../utils/validation';
 
 const MALI_LOCALITIES = ['Bamako', 'Kangaba', 'Kéniéba', 'Yanfolila', 'Kayes', 'Sikasso'];
@@ -50,6 +52,8 @@ export function ClientsView() {
   const transactions = useAppStore((s) => s.transactions);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
+  const canSettleClients = hasPermission(role, 'canSettleClients');
+  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
   const lang = useAppStore((s) => s.profile.preferredLang);
   const upsertClient = useAppStore((s) => s.upsertClient);
   const deleteClient = useAppStore((s) => s.deleteClient);
@@ -650,7 +654,7 @@ export function ClientsView() {
                     >
                       Fiche
                     </button>
-                    {role === 'admin' &&
+                    {canDeleteRecords &&
                       (confirmDeleteId === c.id ? (
                         <button
                           type="button"
@@ -756,7 +760,7 @@ export function ClientsView() {
                     </>
                   )}
                 </p>
-                {selectedClient.balanceXof !== 0 && (
+                {canSettleClients && selectedClient.balanceXof !== 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -774,46 +778,53 @@ export function ClientsView() {
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                <select
-                  aria-label="Canal de règlement"
-                  value={settleMethod}
-                  onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
-                  className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
-                >
-                  {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
-                    <option key={m} value={m}>
-                      {labelPaymentMethod(m, lang)}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  value={settleAmount}
-                  onChange={(e) => setSettleAmount(e.target.value)}
-                  placeholder="Ajustement (+/- FCFA)"
-                  className="flex-1 min-w-[120px] min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const amt = Number.parseFloat(settleAmount);
-                    if (!Number.isFinite(amt) || amt === 0) return;
-                    recordClientSettlement(
-                      selectedClient.id,
-                      amt,
-                      'Règlement manuel',
-                      settleMethod
-                    );
-                    setSettleAmount('');
-                    setSelectedClient(null);
-                  }}
-                  className="min-h-[34px] px-3 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1"
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  Appliquer
-                </button>
-              </div>
+              {canSettleClients ? (
+                <div className="flex flex-wrap gap-1.5">
+                  <select
+                    aria-label="Canal de règlement"
+                    value={settleMethod}
+                    onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
+                    className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+                  >
+                    {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
+                      <option key={m} value={m}>
+                        {labelPaymentMethod(m, lang)}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    value={settleAmount}
+                    onChange={(e) => setSettleAmount(e.target.value)}
+                    placeholder="Ajustement (+/- FCFA)"
+                    className="flex-1 min-w-[120px] min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const amt = Number.parseFloat(settleAmount);
+                      if (!Number.isFinite(amt) || amt === 0) return;
+                      recordClientSettlement(
+                        selectedClient.id,
+                        amt,
+                        'Règlement manuel',
+                        settleMethod
+                      );
+                      setSettleAmount('');
+                      setSelectedClient(null);
+                    }}
+                    className="min-h-[34px] px-3 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    Appliquer
+                  </button>
+                </div>
+              ) : (
+                <p className="flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-400">
+                  <Lock className="w-3.5 h-3.5" />
+                  {t(lang, 'adminRequired')}
+                </p>
+              )}
             </div>
 
             {selectedClientTxs.length > 0 && (
@@ -837,7 +848,7 @@ export function ClientsView() {
               </div>
             )}
 
-            {role === 'admin' && (
+            {canDeleteRecords && (
               <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-1.5">
                 {confirmDeleteId === selectedClient.id ? (
                   <div className="flex items-center gap-1.5">

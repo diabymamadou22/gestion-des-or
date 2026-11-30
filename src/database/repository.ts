@@ -22,10 +22,12 @@ import type {
   RateHistoryEntry,
   ShopConfig,
   StockMovement,
+  SupplyStockItem,
   SyncQueueItem,
   UserProfile,
   WeighingLotRow,
 } from '../types/domain';
+import { normalizeUserRole } from '../utils/roles';
 
 export interface LocalDatabaseSnapshot {
   profile: UserProfile;
@@ -33,6 +35,7 @@ export interface LocalDatabaseSnapshot {
   transactions: GoldTransaction[];
   clients: ClientContact[];
   stockMovements: StockMovement[];
+  supplyItems?: SupplyStockItem[];
   expenses: CashExpense[];
   cashAdjustments?: CashAdjustment[];
   rateHistory: RateHistoryEntry[];
@@ -162,6 +165,7 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
     transactions: [],
     clients: [],
     stockMovements: [],
+    supplyItems: [],
     expenses: [],
     cashAdjustments: [],
     rateHistory: [],
@@ -180,7 +184,19 @@ export class LocalRepository {
       if (!parsed.shop || !parsed.profile) return createDefaultSnapshot();
       return {
         ...parsed,
+        profile: {
+          ...parsed.profile,
+          role: normalizeUserRole(parsed.profile.role),
+        },
+        shop: {
+          ...parsed.shop,
+          teamMembers: (parsed.shop.teamMembers || []).map((m) => ({
+            ...m,
+            role: normalizeUserRole(m.role),
+          })),
+        },
         cashAdjustments: parsed.cashAdjustments || [],
+        supplyItems: parsed.supplyItems || [],
       };
     } catch {
       return createDefaultSnapshot();
@@ -216,7 +232,19 @@ export class LocalRepository {
     }
     return {
       ...parsed,
+      profile: {
+        ...parsed.profile,
+        role: normalizeUserRole(parsed.profile.role),
+      },
+      shop: {
+        ...parsed.shop,
+        teamMembers: (parsed.shop.teamMembers || []).map((m) => ({
+          ...m,
+          role: normalizeUserRole(m.role),
+        })),
+      },
       cashAdjustments: parsed.cashAdjustments || [],
+      supplyItems: parsed.supplyItems || [],
     };
   }
 }

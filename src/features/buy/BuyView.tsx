@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Camera, Check, ChevronDown, ChevronUp, Receipt, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldForm, PaymentMethod } from '../../types/domain';
 import { calculateMaliExcelRow, formatGrams, formatXof } from '../../utils/goldMath';
-import { labelGoldForm, labelPaymentMethod } from '../../utils/i18n';
+import { labelGoldForm, labelPaymentMethod, t } from '../../utils/i18n';
 import { compressImageFile, TransactionInputSchema } from '../../utils/validation';
 import { TransactionsView } from '../transactions/TransactionsView';
 
@@ -15,13 +15,11 @@ export function BuyView() {
   const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
 
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
-  const [buyPriceInput, setBuyPriceInput] = useState<string>(
-    shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : ''
-  );
+  const [buyPriceInput, setBuyPriceInput] = useState<string>('');
   const [weightInput, setWeightInput] = useState<string>('');
   const [waterInput, setWaterInput] = useState<string>('');
-  const [caratInput, setCaratInput] = useState<string>('22');
-  const [lossInput, setLossInput] = useState<string>(String(shop.lossPercent || 0));
+  const [caratInput, setCaratInput] = useState<string>('');
+  const [lossInput, setLossInput] = useState<string>('');
   const [clientName, setClientName] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [payFull, setPayFull] = useState<boolean>(true);
@@ -32,22 +30,11 @@ export function BuyView() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedReceipt, setSavedReceipt] = useState<string | null>(null);
 
-  const priceEditedRef = useRef(false);
-  const lossEditedRef = useRef(false);
-
-  useEffect(() => {
-    if (!priceEditedRef.current) {
-      setBuyPriceInput(shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : '');
-    }
-    if (!lossEditedRef.current) {
-      setLossInput(String(shop.lossPercent || 0));
-    }
-  }, [shop.buyPrice24kXof, shop.lossPercent]);
-
   const baseVal = Number.parseFloat(buyPriceInput.replace(',', '.')) || 0;
   const weightVal = Number.parseFloat(weightInput.replace(',', '.')) || 0;
   const waterVal = Number.parseFloat(waterInput.replace(',', '.')) || 0;
-  const caratVal = Number.parseFloat(caratInput.replace(',', '.')) || 22;
+  const caratVal =
+    caratInput.trim() !== '' ? Number.parseFloat(caratInput.replace(',', '.')) || 0 : null;
   const lossVal = Number.parseFloat(lossInput.replace(',', '.')) || 0;
 
   const calc = calculateMaliExcelRow({
@@ -106,6 +93,11 @@ export function BuyView() {
       return;
     }
 
+    if (calc.carat <= 0) {
+      setErrorMsg('Veuillez saisir le carat (1 à 24) ou le poids dans l’eau.');
+      return;
+    }
+
     const tx = createTransaction({
       type: 'buy',
       clientId: matchedClient?.id,
@@ -133,6 +125,8 @@ export function BuyView() {
       setSavedReceipt(tx.receiptNumber);
       setWeightInput('');
       setWaterInput('');
+      setCaratInput('');
+      setLossInput('');
       setClientName('');
       setPayFull(true);
       setPaidInput('');
@@ -164,7 +158,7 @@ export function BuyView() {
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <h2 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
-            Acheter de l&apos;or
+            {t(lang, 'buyGold')}
           </h2>
           {savedReceipt && (
             <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -206,9 +200,20 @@ export function BuyView() {
 
           <div className="lg:col-span-8 grid grid-cols-3 gap-1.5">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                Prix d&apos;achat (24K)
-              </label>
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  Prix d&apos;achat (24K)
+                </label>
+                {shop.buyPrice24kXof > 0 && buyPriceInput === '' && (
+                  <button
+                    type="button"
+                    onClick={() => setBuyPriceInput(String(shop.buyPrice24kXof))}
+                    className="text-[10px] font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+                  >
+                    {formatXof(shop.buyPrice24kXof)}
+                  </button>
+                )}
+              </div>
               <input
                 type="number"
                 inputMode="decimal"
@@ -216,10 +221,7 @@ export function BuyView() {
                 min="1"
                 required
                 value={buyPriceInput}
-                onChange={(e) => {
-                  priceEditedRef.current = true;
-                  setBuyPriceInput(e.target.value);
-                }}
+                onChange={(e) => setBuyPriceInput(e.target.value)}
                 placeholder="Votre prix 24K"
                 className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold text-slate-950 dark:text-white"
               />
@@ -256,6 +258,7 @@ export function BuyView() {
                   setWaterInput('');
                   setCaratInput(e.target.value);
                 }}
+                placeholder="1 – 24"
                 className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold text-slate-950 dark:text-white"
               />
             </div>
@@ -266,7 +269,7 @@ export function BuyView() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-1.5 items-start">
           <div className="lg:col-span-5">
             <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-              Fournisseur / Orpailleur *
+              {t(lang, 'supplierOrMiner')}
             </label>
             <input
               type="text"
@@ -383,10 +386,8 @@ export function BuyView() {
                   min="0"
                   max="50"
                   value={lossInput}
-                  onChange={(e) => {
-                    lossEditedRef.current = true;
-                    setLossInput(e.target.value);
-                  }}
+                  onChange={(e) => setLossInput(e.target.value)}
+                  placeholder="0"
                   className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
                 />
               </div>
@@ -439,7 +440,9 @@ export function BuyView() {
               {formatXof(calc.totalXof)}
             </span>
             <span className="text-slate-300">
-              U/Base {Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g
+              {calc.unitPriceForCaratXof > 0
+                ? `U/Base ${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g`
+                : 'U/Base —'}
             </span>
             <span className="text-slate-400">
               Or fin {formatGrams(calc.pureGrams, 2)}
@@ -453,11 +456,11 @@ export function BuyView() {
 
           <button
             type="submit"
-            disabled={calc.weightGrams <= 0 || baseVal <= 0}
+            disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0}
             className="min-h-[34px] px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 shrink-0"
           >
             <Receipt className="w-3.5 h-3.5 shrink-0" />
-            <span>Enregistrer</span>
+            <span>{t(lang, 'save')}</span>
           </button>
         </div>
       </form>

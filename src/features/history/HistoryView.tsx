@@ -22,6 +22,7 @@ import {
   exportTransactionsCsv,
   generateReceiptPdf,
 } from '../../utils/pdfExport';
+import { hasPermission } from '../../utils/roles';
 
 type TypeFilter = 'all' | 'sell' | 'buy';
 type StatusFilter = 'all' | 'settled' | 'unpaid' | 'cancelled';
@@ -31,6 +32,8 @@ export function HistoryView() {
   const clients = useAppStore((s) => s.clients);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
+  const canEditOrCancelTx = hasPermission(role, 'canEditOrCancelTx');
+  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
   const lang = useAppStore((s) => s.profile.preferredLang);
   const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
   const setEditingTransaction = useAppStore((s) => s.setEditingTransaction);
@@ -214,9 +217,9 @@ export function HistoryView() {
             <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-fit">
               {(
                 [
-                  ['all', 'Toutes'],
-                  ['sell', 'Ventes'],
-                  ['buy', 'Achats'],
+                  ['all', t(lang, 'allTypes')],
+                  ['sell', t(lang, 'salesLabel')],
+                  ['buy', t(lang, 'purchasesLabel')],
                 ] as const
               ).map(([tab, label]) => (
                 <button
@@ -241,10 +244,10 @@ export function HistoryView() {
             <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-fit overflow-x-auto no-scrollbar">
               {(
                 [
-                  ['all', 'Tous statuts'],
-                  ['settled', 'Soldées'],
-                  ['unpaid', 'À solder'],
-                  ['cancelled', 'Annulées'],
+                  ['all', t(lang, 'allStatuses')],
+                  ['settled', t(lang, 'settledPlural')],
+                  ['unpaid', t(lang, 'unpaidFilter')],
+                  ['cancelled', t(lang, 'cancelledPlural')],
                 ] as const
               ).map(([tab, label]) => (
                 <button
@@ -274,7 +277,7 @@ export function HistoryView() {
                 className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 whitespace-nowrap shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Réinitialiser</span>
+                <span>{t(lang, 'resetFilters')}</span>
               </button>
             )}
             <button
@@ -435,13 +438,13 @@ export function HistoryView() {
                           className="min-h-[30px] px-2 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                         >
                           <Printer className="w-3.5 h-3.5" />
-                          <span>Réimprimer</span>
+                          <span>{t(lang, 'reprint')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
-                          aria-label="Reçu PDF"
-                          title="Télécharger PDF"
+                          aria-label={t(lang, 'exportPdf')}
+                          title={t(lang, 'exportPdf')}
                           className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                         >
                           <FileDown className="w-3.5 h-3.5" />
@@ -454,7 +457,7 @@ export function HistoryView() {
                           }}
                           className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap"
                         >
-                          Détails
+                          {t(lang, 'details')}
                         </button>
                       </div>
                     </div>
@@ -568,12 +571,12 @@ export function HistoryView() {
                               className="min-h-[30px] px-2 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                             >
                               <Printer className="w-3.5 h-3.5" />
-                              <span>Réimprimer</span>
+                              <span>{t(lang, 'reprint')}</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
-                              title="Télécharger PDF"
+                              title={t(lang, 'exportPdf')}
                               className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                             >
                               <FileDown className="w-3.5 h-3.5" />
@@ -582,7 +585,7 @@ export function HistoryView() {
                               href={buildWhatsappShareUrl(tx, shop)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Partager WhatsApp"
+                              title={t(lang, 'shareWhatsapp')}
                               className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-emerald-700 dark:text-emerald-400"
                             >
                               <Share2 className="w-3.5 h-3.5" />
@@ -595,7 +598,7 @@ export function HistoryView() {
                               }}
                               className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
                             >
-                              Détails
+                              {t(lang, 'details')}
                             </button>
                           </div>
                         </td>
@@ -615,7 +618,7 @@ export function HistoryView() {
                 </span>
                 <span aria-hidden="true">·</span>
                 <label className="inline-flex items-center gap-1">
-                  <span>Lignes</span>
+                  <span>{t(lang, 'rowsLabel')}</span>
                   <select
                     value={pageSize}
                     onChange={(e) => {
@@ -639,7 +642,7 @@ export function HistoryView() {
                   className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40 flex items-center gap-0.5 whitespace-nowrap"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Précédent</span>
+                  <span className="hidden sm:inline">{t(lang, 'previousPage')}</span>
                 </button>
 
                 <div className="flex items-center gap-0.5">
@@ -674,7 +677,7 @@ export function HistoryView() {
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40 flex items-center gap-0.5 whitespace-nowrap"
                 >
-                  <span className="hidden sm:inline">Suivant</span>
+                  <span className="hidden sm:inline">{t(lang, 'nextPage')}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -780,7 +783,7 @@ export function HistoryView() {
                 <Printer className="w-3.5 h-3.5" />
                 {t(lang, 'printThermal')}
               </button>
-              {role === 'admin' && selectedTx.status === 'active' && (
+              {canEditOrCancelTx && selectedTx.status === 'active' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -832,7 +835,7 @@ export function HistoryView() {
               </div>
             )}
 
-            {role === 'admin' && selectedTx.status === 'active' && (
+            {canEditOrCancelTx && selectedTx.status === 'active' && (
               <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
                 <label className="block text-xs font-semibold text-amber-800 dark:text-amber-400">
                   Annuler l&apos;opération (trace barrée)
@@ -857,7 +860,7 @@ export function HistoryView() {
               </div>
             )}
 
-            {role === 'admin' && (
+            {canDeleteRecords && (
               <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-500">
                   Supprime l&apos;opération et ajuste le stock.

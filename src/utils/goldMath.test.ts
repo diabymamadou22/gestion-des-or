@@ -23,6 +23,15 @@ test('calculateMaliExcelRow computes density, exact bareme carat, and loss-adjus
   const expectedNetPure = 100 * (res.carat / 24) * 0.98;
   assert.ok(Math.abs(res.pureGrams - expectedNetPure) < 1e-6);
   assert.equal(res.totalXof, Math.round(70000 * (res.carat / 24) * 100 * 0.98));
+
+  const emptyCarat = calculateMaliExcelRow({
+    base24kXof: 70000,
+    weightGrams: 10,
+    waterGrams: 0,
+    manualCarat: null,
+  });
+  assert.equal(emptyCarat.carat, 0);
+  assert.equal(emptyCarat.totalXof, 0);
 });
 
 test('aggregateWeighingLots preserves multi-lot lossPercent and exact total', () => {

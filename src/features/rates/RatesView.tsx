@@ -6,6 +6,8 @@ import {
   formatXof,
   INTERNATIONAL_GOLD_DENSITY_BAREME,
 } from '../../utils/goldMath';
+import { t } from '../../utils/i18n';
+import { hasPermission } from '../../utils/roles';
 
 export function RatesView() {
   const shop = useAppStore((s) => s.shop);
@@ -53,10 +55,10 @@ export function RatesView() {
     shop.alertThresholdXof,
   ]);
 
-  const isAdmin = role === 'admin';
+  const canEditRates = hasPermission(role, 'canEditRates');
 
   const handleFetchWorld = async () => {
-    if (!isAdmin) return;
+    if (!canEditRates) return;
     setFetching(true);
     setErrorMsg(null);
     await refreshLiveRates();
@@ -84,7 +86,7 @@ export function RatesView() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!canEditRates) return;
     setErrorMsg(null);
 
     const parsedBuy = Number.parseFloat(buyPrice.replace(',', '.')) || 0;
@@ -164,10 +166,10 @@ export function RatesView() {
               Tarif utilisé par défaut dans la calculatrice
             </p>
           </div>
-          {!isAdmin && (
+          {!canEditRates && (
             <span className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-400 shrink-0">
               <Lock className="w-3.5 h-3.5" />
-              Patron requis
+              {t(lang, 'roleElevatedRequired')}
             </span>
           )}
         </div>
@@ -193,7 +195,7 @@ export function RatesView() {
               type="number"
               inputMode="decimal"
               min="1"
-              disabled={!isAdmin}
+              disabled={!canEditRates}
               value={buyPrice}
               onChange={(e) => setBuyPrice(e.target.value)}
               placeholder="Votre prix achat"
@@ -208,7 +210,7 @@ export function RatesView() {
               type="number"
               inputMode="decimal"
               min="1"
-              disabled={!isAdmin}
+              disabled={!canEditRates}
               value={sellPrice}
               onChange={(e) => setSellPrice(e.target.value)}
               placeholder="Votre prix vente"
@@ -246,7 +248,7 @@ export function RatesView() {
                 </div>
                 <button
                   type="button"
-                  disabled={!isAdmin || !isOnline || fetching}
+                  disabled={!canEditRates || !isOnline || fetching}
                   onClick={handleFetchWorld}
                   className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-800 dark:text-slate-200 disabled:opacity-50"
                 >
@@ -263,7 +265,7 @@ export function RatesView() {
                   <input
                     type="number"
                     step="0.5"
-                    disabled={!isAdmin}
+                    disabled={!canEditRates}
                     value={worldGold}
                     onChange={(e) => setWorldGold(e.target.value)}
                     placeholder="Optionnel"
@@ -277,7 +279,7 @@ export function RatesView() {
                   <input
                     type="number"
                     step="0.5"
-                    disabled={!isAdmin}
+                    disabled={!canEditRates}
                     value={usdToXof}
                     onChange={(e) => setUsdToXof(e.target.value)}
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
@@ -290,7 +292,7 @@ export function RatesView() {
                   <input
                     type="number"
                     step="0.001"
-                    disabled={!isAdmin}
+                    disabled={!canEditRates}
                     value={eurToXof}
                     onChange={(e) => setEurToXof(e.target.value)}
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
@@ -303,7 +305,7 @@ export function RatesView() {
                   <input
                     type="number"
                     step="0.1"
-                    disabled={!isAdmin}
+                    disabled={!canEditRates}
                     value={marginPct}
                     onChange={(e) => setMarginPct(e.target.value)}
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
@@ -311,7 +313,7 @@ export function RatesView() {
                 </div>
               </div>
 
-              {isAdmin && (
+              {canEditRates && (
                 <button
                   type="button"
                   onClick={handleApplyWorldMargin}
@@ -330,7 +332,7 @@ export function RatesView() {
                   type="number"
                   step="any"
                   min="0"
-                  disabled={!isAdmin}
+                  disabled={!canEditRates}
                   value={alertThreshold}
                   onChange={(e) => setAlertThreshold(e.target.value)}
                   placeholder="Seuil optionnel"
@@ -341,7 +343,7 @@ export function RatesView() {
           )}
         </div>
 
-        {isAdmin && (
+        {canEditRates && (
           <button
             type="submit"
             className="w-full min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs sm:text-sm"

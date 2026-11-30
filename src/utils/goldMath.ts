@@ -435,7 +435,7 @@ export function calculateMaliExcelRow(params: {
       ? params.useStandardDesignation && standardDesignation
         ? standardDesignation.carat
         : estimateCaratFromDensity(density)
-      : 22;
+      : 0;
 
   const purityThousandths = (carat / 24) * 1000;
   const unitPriceForCaratXof = base24kXof * (carat / 24);
@@ -491,7 +491,7 @@ export function aggregateWeighingLots(
     return {
       totalWeightGrams: 0,
       totalWaterGrams: 0,
-      weightedCarat: 22,
+      weightedCarat: 0,
       weightedLossPercent: 0,
       totalNetPureGrams: 0,
       effectiveBase24kXof: fallbackBase24k,

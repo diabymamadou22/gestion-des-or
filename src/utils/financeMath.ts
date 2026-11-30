@@ -3,9 +3,11 @@ import type {
   CashExpense,
   ClientContact,
   ExpenseCategory,
+  GoldForm,
   GoldTransaction,
   PaymentMethod,
   StockMovement,
+  SupplyStockItem,
 } from '../types/domain';
 import { generateSafeId } from './validation';
 
@@ -67,6 +69,7 @@ export interface FinancialSummary {
   todayBuyTotal: number;
   todaySellTotal: number;
   todayNetProfit: number;
+  hasCostBasis: boolean;
   channelBalances: ChannelBalance[];
 }
 
@@ -121,8 +124,11 @@ export function computeFinancialSummary(params: {
   const allBuys = activeTx.filter((t) => t.type === 'buy' && t.netPureWeightGrams > 0);
   const totalBuyPureGrams = allBuys.reduce((s, t) => s + t.netPureWeightGrams, 0);
   const totalBuyAmountAll = allBuys.reduce((s, t) => s + t.totalXof, 0);
+  const hasCostBasis = totalBuyPureGrams > 0 || params.fallbackBuyPrice24kXof > 0;
   const avgBuyCostPerPureGramXof =
-    totalBuyPureGrams > 0 ? totalBuyAmountAll / totalBuyPureGrams : params.fallbackBuyPrice24kXof;
+    totalBuyPureGrams > 0
+      ? totalBuyAmountAll / totalBuyPureGrams
+      : Math.max(0, params.fallbackBuyPrice24kXof);
 
   const periodSoldPureGrams = periodTx
     .filter((t) => t.type === 'sell')
@@ -158,6 +164,7 @@ export function computeFinancialSummary(params: {
     todayBuyTotal,
     todaySellTotal,
     todayNetProfit,
+    hasCostBasis,
     channelBalances,
   };
 }
@@ -241,16 +248,12 @@ export function computeBilanMetrics(params: {
     .filter((c) => c.balanceXof < 0)
     .reduce((s, c) => s + Math.abs(c.balanceXof), 0);
 
-  const stockGrossGrams = Math.max(
-    0,
-    params.stockMovements.reduce((s, m) => s + m.grossDeltaGrams, 0)
-  );
-  const stockPureGrams = Math.max(
-    0,
-    params.stockMovements.reduce((s, m) => s + m.pureDeltaGrams, 0)
-  );
+  const stockGrossGrams = params.stockMovements.reduce((s, m) => s + m.grossDeltaGrams, 0);
+  const stockPureGrams = params.stockMovements.reduce((s, m) => s + m.pureDeltaGrams, 0);
   const stockEstimatedValueXof =
-    params.buyPrice24kXof > 0 ? Math.round(stockPureGrams * params.buyPrice24kXof) : null;
+    params.buyPrice24kXof > 0 && stockPureGrams >= 0
+      ? Math.round(stockPureGrams * params.buyPrice24kXof)
+      : null;
 
   const periodCashAdjustments = params.cashAdjustments.filter((c) =>
     isDateInPeriod(c.entryDate, params.period, nowMs)
@@ -422,5 +425,51 @@ export function computeClientSettlementPlan(params: {
     updatedTransactions,
     changedTransactionIds,
     createdCashAdjustment,
+  };
+}
+
+const GOLD_ALERT_FORMS: GoldForm[] = ['nuggets', 'powder', 'ingot', 'jewelry'];
+
+export interface GoldStockAlertItem {
+  form: GoldForm;
+  grossGrams: number;
+  pureGrams: number;
+  thresholdGrams: number;
+  isDeficit: boolean;
+  isLow: boolean;
+}
+
+export interface StockAlertSummary {
+  byForm: GoldStockAlertItem[];
+  goldAlerts: GoldStockAlertItem[];
+  supplyAlerts: SupplyStockItem[];
+  totalAlertCount: number;
+}
+
+export function computeStockAlertSummary(params: {
+  stockMovements: StockMovement[];
+  minStockThresholds?: Partial<Record<GoldForm, number>>;
+  supplyItems: SupplyStockItem[];
+}): StockAlertSummary {
+  const byForm: GoldStockAlertItem[] = GOLD_ALERT_FORMS.map((form) => {
+    const moves = params.stockMovements.filter((m) => m.goldForm === form);
+    const grossGrams = moves.reduce((s, m) => s + m.grossDeltaGrams, 0);
+    const pureGrams = moves.reduce((s, m) => s + m.pureDeltaGrams, 0);
+    const thresholdGrams = params.minStockThresholds?.[form] ?? 0;
+    const isDeficit = pureGrams < -0.001;
+    const isLow = thresholdGrams > 0 && pureGrams < thresholdGrams;
+    return { form, grossGrams, pureGrams, thresholdGrams, isDeficit, isLow };
+  });
+
+  const goldAlerts = byForm.filter((item) => item.isDeficit || item.isLow);
+  const supplyAlerts = params.supplyItems.filter(
+    (item) => item.minThreshold > 0 && item.quantity < item.minThreshold
+  );
+
+  return {
+    byForm,
+    goldAlerts,
+    supplyAlerts,
+    totalAlertCount: goldAlerts.length + supplyAlerts.length,
   };
 }

@@ -59,6 +59,16 @@ export const CashAdjustmentSchema = z.object({
   entryDate: z.string().min(1).max(40),
 });
 
+export const SupplyItemInputSchema = z.object({
+  id: z.string().max(128).optional(),
+  name: z.string().trim().min(2, 'Nom du matériel requis').max(120),
+  category: z.enum(['acid', 'scale', 'crucible', 'consumable', 'other']),
+  quantity: z.number().min(0, 'Quantité positive ou nulle requise').max(1000000),
+  unit: z.string().trim().min(1, 'Unité requise').max(24),
+  minThreshold: z.number().min(0, 'Seuil positif ou nul requis').max(1000000),
+  notes: z.string().trim().max(240).optional(),
+});
+
 export function sanitizeId(raw: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_');
   return cleaned.slice(0, 128) || 'id_0';

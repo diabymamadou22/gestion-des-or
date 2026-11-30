@@ -20,6 +20,7 @@ import {
   exportTransactionsCsv,
   generateReceiptPdf,
 } from '../../utils/pdfExport';
+import { hasPermission } from '../../utils/roles';
 
 export function TransactionsView({
   mode,
@@ -32,6 +33,8 @@ export function TransactionsView({
   const clients = useAppStore((s) => s.clients);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
+  const canEditOrCancelTx = hasPermission(role, 'canEditOrCancelTx');
+  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
   const lang = useAppStore((s) => s.profile.preferredLang);
   const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
   const setEditingTransaction = useAppStore((s) => s.setEditingTransaction);
@@ -291,7 +294,7 @@ export function TransactionsView({
                       >
                         <Share2 className="w-3.5 h-3.5" />
                       </a>
-                      {role === 'admin' && tx.status === 'active' && (
+                      {canEditOrCancelTx && tx.status === 'active' && (
                         <button
                           type="button"
                           onClick={() => setEditingTransaction(tx)}
@@ -312,7 +315,7 @@ export function TransactionsView({
                       >
                         Détails
                       </button>
-                      {role === 'admin' &&
+                      {canDeleteRecords &&
                         (confirmDeleteId === tx.id ? (
                           <button
                             type="button"
@@ -447,7 +450,7 @@ export function TransactionsView({
                             >
                               <Share2 className="w-3.5 h-3.5" />
                             </a>
-                            {role === 'admin' && tx.status === 'active' && (
+                            {canEditOrCancelTx && tx.status === 'active' && (
                               <button
                                 type="button"
                                 onClick={() => setEditingTransaction(tx)}
@@ -467,7 +470,7 @@ export function TransactionsView({
                             >
                               Détails
                             </button>
-                            {role === 'admin' &&
+                            {canDeleteRecords &&
                               (confirmDeleteId === tx.id ? (
                                 <button
                                   type="button"
@@ -591,7 +594,7 @@ export function TransactionsView({
                 <Printer className="w-3.5 h-3.5" />
                 {t(lang, 'printThermal')}
               </button>
-              {role === 'admin' && selectedTx.status === 'active' && (
+              {canEditOrCancelTx && selectedTx.status === 'active' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -643,7 +646,7 @@ export function TransactionsView({
               </div>
             )}
 
-            {role === 'admin' && selectedTx.status === 'active' && (
+            {canEditOrCancelTx && selectedTx.status === 'active' && (
               <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
                 <label className="block text-xs font-semibold text-amber-800 dark:text-amber-400">
                   Annuler l&apos;opération (trace barrée)
@@ -668,7 +671,7 @@ export function TransactionsView({
               </div>
             )}
 
-            {role === 'admin' && (
+            {canDeleteRecords && (
               <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-500">
                   Supprime l&apos;opération et ajuste le stock.

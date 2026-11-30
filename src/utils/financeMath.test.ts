@@ -6,11 +6,13 @@ import type {
   ClientContact,
   GoldTransaction,
   StockMovement,
+  SupplyStockItem,
 } from '../types/domain';
 import {
   computeBilanMetrics,
   computeClientSettlementPlan,
   computeFinancialSummary,
+  computeStockAlertSummary,
   getLocalDateKey,
   isDateInPeriod,
 } from './financeMath';
@@ -364,4 +366,147 @@ test('computeBilanMetrics aggregates income statement, stock, receivables/payabl
   assert.equal(bilan.expensesByCategory.length, 1);
   assert.equal(bilan.expensesByCategory[0].totalXof, 12000);
   assert.equal(bilan.expensesByCategory[0].count, 2);
+});
+
+test('computeFinancialSummary flags missing cost basis and computeBilanMetrics exposes negative stock deficit', () => {
+  const nowMs = new Date(2026, 10, 29, 16, 0, 0).getTime();
+  const transactions: GoldTransaction[] = [
+    {
+      ...baseShopMeta,
+      id: 'tx_s_only',
+      receiptNumber: 'SG-2026-0200',
+      createdByUid: 'u_1',
+      createdByName: 'Patron',
+      type: 'sell',
+      status: 'active',
+      clientName: 'Acheteur Z',
+      goldForm: 'nuggets',
+      grossWeightGrams: 5,
+      purityThousandths: 1000,
+      pureWeightGrams: 5,
+      lossPercent: 0,
+      netPureWeightGrams: 5,
+      unitPriceXof: 60000,
+      totalXof: 300000,
+      paidXof: 300000,
+      remainingXof: 0,
+      paymentMethod: 'cash',
+      txDate: new Date(nowMs).toISOString(),
+      localUpdatedAt: nowMs,
+    },
+  ];
+  const stockMovements: StockMovement[] = [
+    {
+      ...baseShopMeta,
+      id: 'sm_neg',
+      goldForm: 'nuggets',
+      movementType: 'sale',
+      grossDeltaGrams: -5,
+      pureDeltaGrams: -5,
+      reason: 'Vente sans stock',
+      createdByUid: 'u_1',
+      localUpdatedAt: nowMs,
+    },
+  ];
+
+  const bilan = computeBilanMetrics({
+    transactions,
+    expenses: [],
+    cashAdjustments: [],
+    clients: [],
+    stockMovements,
+    buyPrice24kXof: 0,
+    period: 'day',
+    nowMs,
+  });
+
+  assert.equal(bilan.summary.hasCostBasis, false);
+  assert.equal(bilan.stockGrossGrams, -5);
+  assert.equal(bilan.stockPureGrams, -5);
+  assert.equal(bilan.stockEstimatedValueXof, null);
+});
+
+test('computeStockAlertSummary counts gold deficits, gold low thresholds, and low equipment supplies accurately', () => {
+  const nowMs = Date.now();
+  const stockMovements: StockMovement[] = [
+    {
+      ...baseShopMeta,
+      id: 'sm_nuggets',
+      goldForm: 'nuggets',
+      movementType: 'purchase',
+      grossDeltaGrams: 12,
+      pureDeltaGrams: 10,
+      reason: 'Achat pépites',
+      createdByUid: 'u_1',
+      localUpdatedAt: nowMs,
+    },
+    {
+      ...baseShopMeta,
+      id: 'sm_powder',
+      goldForm: 'powder',
+      movementType: 'sale',
+      grossDeltaGrams: -2,
+      pureDeltaGrams: -2,
+      reason: 'Déficit poudre',
+      createdByUid: 'u_1',
+      localUpdatedAt: nowMs,
+    },
+    {
+      ...baseShopMeta,
+      id: 'sm_ingot',
+      goldForm: 'ingot',
+      movementType: 'purchase',
+      grossDeltaGrams: 50,
+      pureDeltaGrams: 50,
+      reason: 'Lingot OK',
+      createdByUid: 'u_1',
+      localUpdatedAt: nowMs,
+    },
+  ];
+  const supplyItems: SupplyStockItem[] = [
+    {
+      id: 'sup_1',
+      name: 'Acide nitrique',
+      category: 'acid',
+      quantity: 2,
+      unit: 'flacons',
+      minThreshold: 3,
+      localUpdatedAt: nowMs,
+    },
+    {
+      id: 'sup_2',
+      name: 'Creuset graphite',
+      category: 'crucible',
+      quantity: 3,
+      unit: 'pcs',
+      minThreshold: 3, // equal to threshold -> not strictly below
+      localUpdatedAt: nowMs,
+    },
+    {
+      id: 'sup_3',
+      name: 'Balance secours',
+      category: 'scale',
+      quantity: 0,
+      unit: 'pcs',
+      minThreshold: 0, // threshold disabled
+      localUpdatedAt: nowMs,
+    },
+  ];
+
+  const summary = computeStockAlertSummary({
+    stockMovements,
+    minStockThresholds: { nuggets: 15, ingot: 40 },
+    supplyItems,
+  });
+
+  // nuggets (10 < 15 -> low), powder (-2 -> deficit), ingot (50 >= 40 -> ok), jewelry (0, threshold 0 -> ok)
+  assert.equal(summary.goldAlerts.length, 2);
+  assert.deepEqual(
+    summary.goldAlerts.map((a) => a.form),
+    ['nuggets', 'powder']
+  );
+  // sup_1 (2 < 3 -> low), sup_2 (3 === 3 -> ok), sup_3 (threshold 0 -> disabled)
+  assert.equal(summary.supplyAlerts.length, 1);
+  assert.equal(summary.supplyAlerts[0].id, 'sup_1');
+  assert.equal(summary.totalAlertCount, 3);
 });
