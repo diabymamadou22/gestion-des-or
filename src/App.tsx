@@ -205,10 +205,10 @@ export default function App() {
         </aside>
 
         {/* Main Column */}
-        <div className="flex-1 lg:pl-56 flex flex-col min-h-dvh pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-6">
+        <div className="flex-1 lg:pl-56 flex flex-col min-h-dvh pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-4">
           {/* Clean Top Bar */}
           <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 no-print">
-            <div className="h-12 sm:h-14 max-w-6xl mx-auto px-3 sm:px-5 flex items-center justify-between gap-3">
+            <div className="h-12 sm:h-13 max-w-6xl mx-auto px-3 sm:px-5 flex items-center justify-between gap-3">
               <div className="min-w-0 flex items-center gap-2.5">
                 <span className="lg:hidden shrink-0">
                   <CompanyLogo name={shopName} logoDataUrl={logoDataUrl} size="sm" />
@@ -244,7 +244,7 @@ export default function App() {
           </header>
 
           {/* Workspace Viewport */}
-          <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-3 sm:py-4">
+          <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-2.5 sm:py-3">
             {activeTab === 'calculator' && <CalculatorView />}
             {activeTab === 'purchases' && <BuyView />}
             {activeTab === 'history' && <HistoryView />}

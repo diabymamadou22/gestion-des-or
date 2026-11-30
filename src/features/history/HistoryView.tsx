@@ -166,10 +166,10 @@ export function HistoryView() {
   };
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3">
       {/* Filtered Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Opérations affichées
           </p>
@@ -177,7 +177,7 @@ export function HistoryView() {
             {stats.count}
           </p>
         </div>
-        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total ventes
           </p>
@@ -185,7 +185,7 @@ export function HistoryView() {
             {formatXof(stats.totalSalesXof)}
           </p>
         </div>
-        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total achats
           </p>
@@ -193,7 +193,7 @@ export function HistoryView() {
             {formatXof(stats.totalBuysXof)}
           </p>
         </div>
-        <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {t(lang, 'remainingToSettle')}
           </p>
@@ -210,7 +210,7 @@ export function HistoryView() {
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+      <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           {/* Search Bar */}
           <div className="relative flex-1">
@@ -492,13 +492,13 @@ export function HistoryView() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-600 dark:text-slate-400">
-                    <th className="py-2.5 px-3 text-left font-semibold">Reçu · Date</th>
-                    <th className="py-2.5 px-3 text-left font-semibold">Type · Nature</th>
-                    <th className="py-2.5 px-3 text-left font-semibold">Client / Vendeur</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Poids · Carat</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Total</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Statut</th>
-                    <th className="py-2.5 px-3 text-right font-semibold">Actions</th>
+                    <th className="py-2 px-3 text-left font-semibold">Reçu · Date</th>
+                    <th className="py-2 px-3 text-left font-semibold">Type · Nature</th>
+                    <th className="py-2 px-3 text-left font-semibold">Client / Vendeur</th>
+                    <th className="py-2 px-3 text-right font-semibold">Poids · Carat</th>
+                    <th className="py-2 px-3 text-right font-semibold">Total</th>
+                    <th className="py-2 px-3 text-right font-semibold">Statut</th>
+                    <th className="py-2 px-3 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -511,7 +511,7 @@ export function HistoryView() {
                           tx.status === 'cancelled' ? 'opacity-60' : ''
                         }`}
                       >
-                        <td className="py-2.5 px-3 whitespace-nowrap">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <p
                             className={`font-mono font-bold text-slate-950 dark:text-white leading-tight ${
                               tx.status === 'cancelled' ? 'line-through' : ''
@@ -526,7 +526,7 @@ export function HistoryView() {
                             })}
                           </p>
                         </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <span
                             className={`text-xs font-bold ${
                               tx.type === 'buy'
@@ -541,7 +541,7 @@ export function HistoryView() {
                             {labelGoldForm(tx.goldForm, lang)}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2 px-3">
                           <p
                             className={`font-semibold text-slate-900 dark:text-white leading-tight ${
                               tx.status === 'cancelled' ? 'line-through' : ''
@@ -553,7 +553,7 @@ export function HistoryView() {
                             {labelPaymentMethod(tx.paymentMethod, lang)} · {tx.createdByName}
                           </p>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                           <span className="font-semibold text-slate-900 dark:text-white">
                             {formatGrams(tx.grossWeightGrams)}
                           </span>
@@ -562,13 +562,13 @@ export function HistoryView() {
                           </span>
                         </td>
                         <td
-                          className={`py-2.5 px-3 text-right font-mono font-bold tabular-nums text-slate-950 dark:text-white whitespace-nowrap ${
+                          className={`py-2 px-3 text-right font-mono font-bold tabular-nums text-slate-950 dark:text-white whitespace-nowrap ${
                             tx.status === 'cancelled' ? 'line-through' : ''
                           }`}
                         >
                           {formatXof(tx.totalXof)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                        <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                           {tx.status === 'cancelled' ? (
                             <span className="text-xs font-sans font-semibold text-red-700 dark:text-red-400">
                               Annulée
@@ -583,7 +583,7 @@ export function HistoryView() {
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"

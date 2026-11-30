@@ -5,8 +5,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Droplets,
   Printer,
   Receipt,
+  Scale,
   Trash2,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -27,6 +29,7 @@ export function BuyView() {
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
   const [buyPriceInput, setBuyPriceInput] = useState<string>('');
   const [weightInput, setWeightInput] = useState<string>('');
+  const [purityMode, setPurityMode] = useState<'carat' | 'water'>('carat');
   const [waterInput, setWaterInput] = useState<string>('');
   const [caratInput, setCaratInput] = useState<string>('');
   const [lossInput, setLossInput] = useState<string>('');
@@ -42,16 +45,18 @@ export function BuyView() {
 
   const baseVal = Number.parseFloat(buyPriceInput.replace(',', '.')) || 0;
   const weightVal = Number.parseFloat(weightInput.replace(',', '.')) || 0;
-  const waterVal = Number.parseFloat(waterInput.replace(',', '.')) || 0;
+  const waterVal = purityMode === 'water' ? Number.parseFloat(waterInput.replace(',', '.')) || 0 : 0;
   const caratVal =
-    caratInput.trim() !== '' ? Number.parseFloat(caratInput.replace(',', '.')) || 0 : null;
+    purityMode === 'carat' && caratInput.trim() !== ''
+      ? Number.parseFloat(caratInput.replace(',', '.')) || 0
+      : null;
   const lossVal = Number.parseFloat(lossInput.replace(',', '.')) || 0;
 
   const calc = calculateMaliExcelRow({
     base24kXof: baseVal,
     weightGrams: weightVal,
     waterGrams: waterVal,
-    manualCarat: waterVal > 0 ? null : caratVal,
+    manualCarat: caratVal,
     lossPercent: lossVal,
   });
 
@@ -166,18 +171,18 @@ export function BuyView() {
     .slice(0, 5);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <form
         onSubmit={handleSubmit}
-        className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4"
+        className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-950 dark:text-white">
-              Nouvel achat d&apos;or
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+            <h2 className="text-base font-bold text-slate-950 dark:text-white leading-tight">
+              Acheter un lot d&apos;or
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Remplissez les informations puis enregistrez pour imprimer le reçu.
+              Suivez les 3 étapes puis enregistrez pour imprimer le reçu.
             </p>
           </div>
           {savedReceipt && (
@@ -189,16 +194,16 @@ export function BuyView() {
         </div>
 
         {errorMsg && (
-          <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200">
+          <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200">
             {errorMsg}
           </div>
         )}
 
-        {/* Step 1: Gold Details */}
-        <div className="space-y-3">
+        {/* Step 1: Form + 24K Price + Weight */}
+        <div className="space-y-2">
           <div>
-            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              1. Forme de l&apos;or
+            <span className="block text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 mb-1">
+              1. Quel or achetez-vous ?
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
@@ -206,7 +211,7 @@ export function BuyView() {
                   key={f}
                   type="button"
                   onClick={() => setGoldForm(f)}
-                  className={`min-h-[42px] px-3 rounded-xl border text-xs sm:text-sm font-semibold truncate transition-colors ${
+                  className={`min-h-[38px] px-3 rounded-xl border text-xs sm:text-sm font-semibold truncate transition-colors ${
                     goldForm === f
                       ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 font-bold'
                       : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300'
@@ -218,19 +223,19 @@ export function BuyView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Prix 24K (FCFA / g)
+                <label className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  Prix du 24K (FCFA / g)
                 </label>
-                {shop.buyPrice24kXof > 0 && buyPriceInput === '' && (
+                {shop.buyPrice24kXof > 0 && baseVal !== shop.buyPrice24kXof && (
                   <button
                     type="button"
                     onClick={() => setBuyPriceInput(String(shop.buyPrice24kXof))}
                     className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
                   >
-                    Utiliser {formatXof(shop.buyPrice24kXof)}
+                    Tarif jour : {formatXof(shop.buyPrice24kXof)}
                   </button>
                 )}
               </div>
@@ -243,12 +248,12 @@ export function BuyView() {
                 value={buyPriceInput}
                 onChange={(e) => setBuyPriceInput(e.target.value)}
                 placeholder="Ex : 45000"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Poids pesé (g)
               </label>
               <input
@@ -260,119 +265,184 @@ export function BuyView() {
                 value={weightInput}
                 onChange={(e) => setWeightInput(e.target.value)}
                 placeholder="0,00"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-1 mb-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Carat {waterVal > 0 ? '(calculé)' : '(1 – 24)'}
-                </label>
-                <div className="flex items-center gap-1">
-                  {[24, 22, 21, 18].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => {
-                        setWaterInput('');
-                        setCaratInput(String(c));
-                      }}
-                      className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-bold border ${
-                        caratInput === String(c)
-                          ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {c}K
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="any"
-                min="1"
-                max="24"
-                required={waterVal <= 0}
-                value={waterVal > 0 ? calc.carat.toFixed(1) : caratInput}
-                onChange={(e) => {
-                  setWaterInput('');
-                  setCaratInput(e.target.value);
-                }}
-                placeholder="Ex : 22"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
               />
             </div>
           </div>
         </div>
 
-        {/* Step 2: Seller & Payment */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          <div className="lg:col-span-5">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              2. {t(lang, 'supplierOrMiner')}
-            </label>
-            <input
-              type="text"
-              required
-              value={clientName}
-              onChange={(e) => setClientName(e.target.value)}
-              placeholder="Nom du vendeur..."
-              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
-            />
-            {sellerSuggestions.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-1.5">
-                {sellerSuggestions.map((c) => (
+        {/* Step 2: Purity (Known Carat OR Water Weighing) */}
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
+              2. Pureté de l&apos;or
+            </span>
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setPurityMode('carat')}
+                className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  purityMode === 'carat'
+                    ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>Je connais le carat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPurityMode('water')}
+                className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  purityMode === 'water'
+                    ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                <span>Peser dans l&apos;eau</span>
+              </button>
+            </div>
+          </div>
+
+          {purityMode === 'carat' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+              <div className="sm:col-span-7 grid grid-cols-5 gap-1.5">
+                {[24, 22, 21, 18, 14].map((c) => {
+                  const isSelected =
+                    caratInput.trim() !== '' &&
+                    calc.carat > 0 &&
+                    Math.abs(calc.carat - c) < 0.05;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCaratInput(String(c))}
+                      className={`min-h-[40px] rounded-xl border font-mono text-sm font-bold transition-colors ${
+                        isSelected
+                          ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-amber-600 bg-slate-50/40 dark:bg-slate-800/40'
+                      }`}
+                    >
+                      {c}K
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="sm:col-span-5">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  min="1"
+                  max="24"
+                  required
+                  value={caratInput}
+                  onChange={(e) => setCaratInput(e.target.value)}
+                  placeholder="Carat exact (1 – 24)"
+                  aria-label="Carat exact (1 à 24)"
+                  className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={waterInput}
+                onChange={(e) => setWaterInput(e.target.value)}
+                placeholder="Poids mesuré dans l'eau (g)"
+                className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+              />
+              <div className="min-h-[40px] px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+                  Carat calculé
+                </span>
+                <span className="font-mono text-sm font-bold text-amber-800 dark:text-amber-400 tabular-nums">
+                  {calc.density > 0
+                    ? `${calc.carat.toFixed(1).replace('.', ',')} K (dens. ${calc.density.toFixed(2).replace('.', ',')})`
+                    : 'En attente...'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Step 3: Seller & 1-Tap Payment (3 Balanced Columns on Desktop) */}
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-start">
+            <div className="lg:col-span-4">
+              <label className="block text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 mb-1">
+                3. {t(lang, 'supplierOrMiner')}
+              </label>
+              <input
+                type="text"
+                required
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
+                placeholder="Nom du vendeur..."
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
+              />
+              {sellerSuggestions.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {sellerSuggestions.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setClientName(c.name)}
+                      className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600"
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-4">
+              <span className="block text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Mode de paiement
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
                   <button
-                    key={c.id}
+                    key={m}
                     type="button"
-                    onClick={() => setClientName(c.name)}
-                    className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600"
+                    onClick={() => setPaymentMethod(m)}
+                    className={`min-h-[36px] px-2 rounded-xl border text-xs font-semibold truncate transition-colors ${
+                      paymentMethod === m
+                        ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500 font-bold'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                    }`}
                   >
-                    {c.name}
+                    {labelPaymentMethod(m, lang)}
                   </button>
                 ))}
               </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Mode de paiement
-              </label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold"
-              >
-                {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
-                  <option key={m} value={m}>
-                    {labelPaymentMethod(m, lang)}
-                  </option>
-                ))}
-              </select>
             </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Paiement
-                </label>
+
+            <div className="lg:col-span-4">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  Règlement
+                </span>
                 <button
                   type="button"
                   onClick={() => setPayFull(!payFull)}
-                  className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline"
+                  className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
                 >
-                  {payFull ? 'Payer en partie ?' : 'Tout payer'}
+                  {payFull ? 'Payer une partie ?' : 'Tout payer'}
                 </button>
               </div>
               {payFull ? (
-                <div className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-sm font-bold">
+                <div className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs sm:text-sm font-bold">
                   <span className="font-mono truncate">{formatXof(calc.totalXof)}</span>
                   <span className="text-emerald-700 dark:text-emerald-400 shrink-0 ml-2">
-                    Soldé
+                    Totalité
                   </span>
                 </div>
               ) : (
@@ -383,7 +453,7 @@ export function BuyView() {
                   value={paidInput}
                   onChange={(e) => setPaidInput(e.target.value)}
                   placeholder="Montant payé (FCFA)"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold"
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                 />
               )}
             </div>
@@ -395,31 +465,17 @@ export function BuyView() {
           <button
             type="button"
             onClick={() => setShowExtras(!showExtras)}
-            className="min-h-[34px] flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+            className="min-h-[32px] flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
           >
             {showExtras ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            <span>Options : Poids dans l&apos;eau, Perte ({lossVal}%), Notes &amp; Photo</span>
+            <span>Options : Perte ({lossVal}%), Remarque &amp; Photo du lot</span>
           </button>
 
           {showExtras && (
-            <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
-              <div className="lg:col-span-2">
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+              <div className="sm:col-span-3">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                  Poids dans l&apos;eau (g)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={waterInput}
-                  onChange={(e) => setWaterInput(e.target.value)}
-                  placeholder="0,00"
-                  className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
-                />
-              </div>
-              <div className="lg:col-span-2">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                  Perte (%)
+                  Perte à la fonte (%)
                 </label>
                 <input
                   type="number"
@@ -429,10 +485,10 @@ export function BuyView() {
                   value={lossInput}
                   onChange={(e) => setLossInput(e.target.value)}
                   placeholder="0"
-                  className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                  className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                 />
               </div>
-              <div className="lg:col-span-5">
+              <div className="sm:col-span-5">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Remarque / Provenance
                 </label>
@@ -441,15 +497,15 @@ export function BuyView() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Ex : Kéniéba..."
-                  className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                  className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                 />
               </div>
-              <div className="lg:col-span-3">
+              <div className="sm:col-span-4">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   Photo du lot
                 </label>
                 {photoDataUrl ? (
-                  <div className="min-h-[40px] px-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-h-[38px] px-3 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-semibold text-emerald-800 dark:text-emerald-300">
                       Photo jointe
                     </span>
@@ -463,9 +519,9 @@ export function BuyView() {
                     </button>
                   </div>
                 ) : (
-                  <label className="min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <label className="min-h-[38px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
                     <Camera className="w-4 h-4" />
-                    <span>Joindre photo</span>
+                    <span>Joindre une photo</span>
                     <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
                   </label>
                 )}
@@ -474,18 +530,22 @@ export function BuyView() {
           )}
         </div>
 
-        {/* Step 3: Summary Bar & Submit */}
-        <div className="p-3.5 rounded-2xl bg-slate-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Summary Bar & Submit */}
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0 space-y-0.5">
             <p className="text-xs text-slate-400">Total à payer au vendeur</p>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono tabular-nums">
               <span className="text-amber-400 font-bold text-xl sm:text-2xl">
                 {formatXof(calc.totalXof)}
               </span>
-              {calc.unitPriceForCaratXof > 0 && (
+              {calc.unitPriceForCaratXof > 0 ? (
                 <span className="text-xs text-slate-300">
                   {Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g · Or fin{' '}
                   {formatGrams(calc.pureGrams, 2)}
+                </span>
+              ) : (
+                <span className="font-sans text-xs text-amber-300">
+                  Entrez le prix 24K, le poids et la pureté pour calculer.
                 </span>
               )}
             </div>
@@ -494,7 +554,7 @@ export function BuyView() {
           <button
             type="submit"
             disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0}
-            className="min-h-[46px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 shrink-0 active:scale-[0.99] transition-all"
+            className="min-h-[44px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 shrink-0 active:scale-[0.99] transition-all"
           >
             <Receipt className="w-4 h-4 shrink-0" />
             <span>Enregistrer l&apos;achat &amp; Imprimer</span>
@@ -502,8 +562,8 @@ export function BuyView() {
         </div>
       </form>
 
-      {/* Lightweight Recent Purchases List */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+      {/* Recent Purchases List */}
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-950 dark:text-white">
             Derniers achats
@@ -519,17 +579,17 @@ export function BuyView() {
         </div>
 
         {recentBuys.length === 0 ? (
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-3 text-center">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-2.5 text-center">
             Aucun achat enregistré pour le moment.
           </p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {recentBuys.map((tx) => {
-              const caratVal = tx.carat ?? (tx.purityThousandths / 1000) * 24;
+              const txCarat = tx.carat ?? (tx.purityThousandths / 1000) * 24;
               return (
                 <div
                   key={tx.id}
-                  className={`py-2.5 flex items-center justify-between gap-3 ${
+                  className={`py-2 flex items-center justify-between gap-3 ${
                     tx.status === 'cancelled' ? 'opacity-55 line-through' : ''
                   }`}
                 >
@@ -538,7 +598,7 @@ export function BuyView() {
                       {tx.clientName}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                      {formatGrams(tx.grossWeightGrams)} · {caratVal.toFixed(1)}K ·{' '}
+                      {formatGrams(tx.grossWeightGrams)} · {txCarat.toFixed(1)}K ·{' '}
                       {new Date(tx.txDate).toLocaleDateString('fr-FR')}
                     </p>
                   </div>
@@ -549,7 +609,7 @@ export function BuyView() {
                     <button
                       type="button"
                       onClick={() => triggerDirectPrint(tx)}
-                      className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800"
                     >
                       <Printer className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">{t(lang, 'reprint')}</span>

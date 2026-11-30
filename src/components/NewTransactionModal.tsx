@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Camera, ChevronDown, ChevronUp, Pencil, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Droplets,
+  Pencil,
+  Scale,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
@@ -30,6 +40,7 @@ export function NewTransactionModal() {
   const [clientName, setClientName] = useState<string>('');
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
   const [grossWeight, setGrossWeight] = useState<string>('');
+  const [purityMode, setPurityMode] = useState<'carat' | 'water'>('carat');
   const [waterWeight, setWaterWeight] = useState<string>('');
   const [caratInput, setCaratInput] = useState<string>('');
   const [lossPercent, setLossPercent] = useState<string>('');
@@ -58,7 +69,9 @@ export function NewTransactionModal() {
       setClientName(editingTx.clientName);
       setGoldForm(editingTx.goldForm);
       setGrossWeight(String(Number(editingTx.grossWeightGrams.toFixed(2))));
-      setWaterWeight(editingTx.waterWeightGrams ? String(Number(editingTx.waterWeightGrams.toFixed(2))) : '');
+      const hasWater = Boolean(editingTx.waterWeightGrams && editingTx.waterWeightGrams > 0);
+      setPurityMode(hasWater ? 'water' : 'carat');
+      setWaterWeight(hasWater ? String(Number(editingTx.waterWeightGrams!.toFixed(2))) : '');
       const c = editingTx.carat ?? (editingTx.purityThousandths / 1000) * 24;
       setCaratInput(String(Number(c.toFixed(2))));
       setLossPercent(String(Number(editingTx.lossPercent.toFixed(2))));
@@ -70,9 +83,9 @@ export function NewTransactionModal() {
       setPhotoDataUrl(editingTx.photoDataUrl);
       setShowGoldFields(true);
       setShowExtraOptions(
-        Boolean(editingTx.waterWeightGrams || editingTx.lossPercent > 0 || editingTx.notes || editingTx.photoDataUrl)
+        Boolean(editingTx.lossPercent > 0 || editingTx.notes || editingTx.photoDataUrl)
       );
-      setCaratManuallyEdited(true);
+      setCaratManuallyEdited(!hasWater);
       return;
     }
 
@@ -84,7 +97,9 @@ export function NewTransactionModal() {
       setType(prefill.mode);
       if (prefill.goldForm) setGoldForm(prefill.goldForm);
       setGrossWeight(String(Number(prefill.grossGrams.toFixed(2))));
-      setWaterWeight(prefill.waterGrams ? String(Number(prefill.waterGrams.toFixed(2))) : '');
+      const hasWater = Boolean(prefill.waterGrams && prefill.waterGrams > 0);
+      setPurityMode(hasWater ? 'water' : 'carat');
+      setWaterWeight(hasWater ? String(Number(prefill.waterGrams!.toFixed(2))) : '');
       const c = prefill.carat ?? (prefill.purityThousandths / 1000) * 24;
       setCaratInput(String(Number(c.toFixed(2))));
       setLossPercent(String(Number(prefill.lossPercent.toFixed(2))));
@@ -93,16 +108,15 @@ export function NewTransactionModal() {
       );
       setNotes(prefill.notesHint || '');
       setShowGoldFields(prefill.pricePerGram24kXof <= 0);
-      setShowExtraOptions(
-        Boolean(prefill.waterGrams || prefill.lossPercent > 0 || prefill.notesHint)
-      );
-      setCaratManuallyEdited(Boolean(prefill.carat));
+      setShowExtraOptions(Boolean(prefill.lossPercent > 0 || prefill.notesHint));
+      setCaratManuallyEdited(!hasWater && Boolean(prefill.carat));
     } else {
       const initialType = defaultType || 'sell';
       setType(initialType);
       setClientName('');
       setGoldForm('nuggets');
       setGrossWeight('');
+      setPurityMode('carat');
       setWaterWeight('');
       setCaratInput('');
       setUnitPrice('');
@@ -116,9 +130,11 @@ export function NewTransactionModal() {
   if (!open) return null;
 
   const grossNum = Number.parseFloat(grossWeight.replace(',', '.')) || 0;
-  const waterNum = Number.parseFloat(waterWeight.replace(',', '.')) || 0;
+  const waterNum = purityMode === 'water' ? Number.parseFloat(waterWeight.replace(',', '.')) || 0 : 0;
   const caratNum =
-    caratInput.trim() !== '' ? Number.parseFloat(caratInput.replace(',', '.')) || 0 : null;
+    purityMode === 'carat' && caratInput.trim() !== ''
+      ? Number.parseFloat(caratInput.replace(',', '.')) || 0
+      : null;
   const lossNum = Number.parseFloat(lossPercent.replace(',', '.')) || 0;
   const priceNum = Number.parseFloat(unitPrice.replace(',', '.')) || 0;
 
@@ -126,11 +142,11 @@ export function NewTransactionModal() {
     base24kXof: priceNum,
     weightGrams: grossNum,
     waterGrams: waterNum,
-    manualCarat: waterNum > 0 && !caratManuallyEdited ? null : caratNum,
+    manualCarat: purityMode === 'water' && !caratManuallyEdited ? null : caratNum,
     lossPercent: lossNum,
   });
 
-  // Préserve le total exact (lot multiple ou modification sans réédition des champs or)
+  // Preserve exact total for multi-lot snapshots or edits without re-editing gold fields
   const useExactPrefillTotal = Boolean(prefill?.exactTotalXof && !goldFieldsEdited);
   const useExactEditingTotal = Boolean(editingTx && !goldFieldsEdited);
   const finalTotalXof = useExactPrefillTotal
@@ -286,11 +302,39 @@ export function NewTransactionModal() {
 
         <form
           onSubmit={handleSubmit}
-          className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 space-y-3"
+          className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 space-y-3.5"
         >
           {errorMsg && (
-            <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200">
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200">
               {errorMsg}
+            </div>
+          )}
+
+          {/* Switch between Sell and Buy when creating */}
+          {!editingTx && (
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setType('sell')}
+                className={`min-h-[38px] rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                  type === 'sell'
+                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Vente d&apos;or
+              </button>
+              <button
+                type="button"
+                onClick={() => setType('buy')}
+                className={`min-h-[38px] rounded-lg text-xs sm:text-sm font-bold transition-colors ${
+                  type === 'buy'
+                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Achat d&apos;or
+              </button>
             </div>
           )}
 
@@ -307,7 +351,7 @@ export function NewTransactionModal() {
               placeholder={
                 type === 'sell' ? 'Nom de l’acheteur...' : 'Nom du vendeur / orpailleur...'
               }
-              className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
+              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
             />
             {(() => {
               const q = clientName.trim().toLowerCase();
@@ -324,13 +368,13 @@ export function NewTransactionModal() {
                 .slice(0, 4);
               if (suggestions.length === 0) return null;
               return (
-                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                <div className="flex flex-wrap gap-1.5 mt-2">
                   {suggestions.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       onClick={() => setClientName(c.name)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600 transition-colors"
+                      className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600 transition-colors"
                     >
                       {c.name}
                     </button>
@@ -349,9 +393,9 @@ export function NewTransactionModal() {
                     key={f}
                     type="button"
                     onClick={() => setGoldForm(f)}
-                    className={`min-h-[36px] px-1.5 rounded-xl border text-xs font-semibold truncate ${
+                    className={`min-h-[38px] px-1.5 rounded-xl border text-xs font-semibold truncate ${
                       goldForm === f
-                        ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300'
+                        ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 font-bold'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
@@ -359,10 +403,11 @@ export function NewTransactionModal() {
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-3 gap-2">
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Prix 24K (g)
+                    Prix 24K (FCFA / g)
                   </label>
                   <input
                     type="number"
@@ -375,13 +420,13 @@ export function NewTransactionModal() {
                       setGoldFieldsEdited(true);
                       setUnitPrice(e.target.value);
                     }}
-                    placeholder="FCFA"
-                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    placeholder="Ex : 45000"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Poids (g)
+                    Poids pesé (g)
                   </label>
                   <input
                     type="number"
@@ -394,39 +439,127 @@ export function NewTransactionModal() {
                       setGrossWeight(e.target.value);
                     }}
                     placeholder="0,00"
-                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Carat {waterNum > 0 && !caratManuallyEdited ? '(Auto)' : '(K)'}
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="1"
-                    max="24"
-                    required={waterNum <= 0}
-                    value={
-                      waterNum > 0 && !caratManuallyEdited
-                        ? calc.carat.toFixed(1)
-                        : caratInput
-                    }
-                    onChange={(e) => {
-                      setGoldFieldsEdited(true);
-                      setCaratManuallyEdited(true);
-                      setCaratInput(e.target.value);
-                    }}
-                    placeholder="1 – 24"
-                    className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
-                  />
+              </div>
+
+              {/* Purity: Known Carat OR Water Weight */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Pureté
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGoldFieldsEdited(true);
+                        setCaratManuallyEdited(true);
+                        setPurityMode('carat');
+                      }}
+                      className={`min-h-[30px] px-2.5 rounded-md text-xs font-bold flex items-center gap-1 ${
+                        purityMode === 'carat'
+                          ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Scale className="w-3 h-3" />
+                      <span>Par carat</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGoldFieldsEdited(true);
+                        setCaratManuallyEdited(false);
+                        setPurityMode('water');
+                      }}
+                      className={`min-h-[30px] px-2.5 rounded-md text-xs font-bold flex items-center gap-1 ${
+                        purityMode === 'water'
+                          ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Droplets className="w-3 h-3" />
+                      <span>Dans l&apos;eau</span>
+                    </button>
+                  </div>
                 </div>
+
+                {purityMode === 'carat' ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[24, 22, 21, 18, 14].map((c) => {
+                        const isSelected =
+                          caratInput.trim() !== '' &&
+                          calc.carat > 0 &&
+                          Math.abs(calc.carat - c) < 0.05;
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => {
+                              setGoldFieldsEdited(true);
+                              setCaratManuallyEdited(true);
+                              setCaratInput(String(c));
+                            }}
+                            className={`min-h-[38px] rounded-xl border font-mono text-xs sm:text-sm font-bold ${
+                              isSelected
+                                ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {c}K
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <input
+                      type="number"
+                      step="any"
+                      min="1"
+                      max="24"
+                      required
+                      value={caratInput}
+                      onChange={(e) => {
+                        setGoldFieldsEdited(true);
+                        setCaratManuallyEdited(true);
+                        setCaratInput(e.target.value);
+                      }}
+                      placeholder="Carat exact (1 – 24)"
+                      className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 items-center">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={waterWeight}
+                      onChange={(e) => {
+                        setGoldFieldsEdited(true);
+                        setCaratManuallyEdited(false);
+                        setWaterWeight(e.target.value);
+                      }}
+                      placeholder="Poids dans l'eau (g)"
+                      className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    />
+                    <div className="min-h-[42px] px-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between text-xs font-mono font-bold text-amber-800 dark:text-amber-300">
+                      <span>Carat :</span>
+                      <span>
+                        {calc.density > 0 ? `${calc.carat.toFixed(1).replace('.', ',')} K` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* Instant Summary Bar */}
-          <div className="p-3 rounded-xl bg-slate-950 text-white space-y-2">
+          <div className="p-3.5 rounded-xl bg-slate-950 text-white space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-mono text-slate-200 tabular-nums truncate">
@@ -470,8 +603,8 @@ export function NewTransactionModal() {
                       }}
                       className="text-amber-400 hover:text-amber-300 font-semibold underline"
                     >
-                      Utiliser tarif {type === 'sell' ? 'vente' : 'achat'} (
-                      {formatXof(targetShopRate)})
+                      Tarif {type === 'sell' ? 'vente' : 'achat'} du jour :{' '}
+                      {formatXof(targetShopRate)}
                     </button>
                   ) : (
                     <span className="text-slate-400">{labelGoldForm(goldForm, lang)}</span>
@@ -491,24 +624,30 @@ export function NewTransactionModal() {
             })()}
           </div>
 
-          {/* Payment Method & Settlement */}
-          <div className="grid grid-cols-2 gap-2.5">
+          {/* 1-Tap Payment Method & Settlement */}
+          <div className="space-y-2.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Mode de paiement
-              </label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full min-h-[42px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
-              >
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
-                  <option key={m} value={m}>
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPaymentMethod(m)}
+                    className={`min-h-[38px] px-2 rounded-xl border text-xs font-semibold truncate ${
+                      paymentMethod === m
+                        ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500 font-bold'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
                     {labelPaymentMethod(m, lang)}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
+
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -517,9 +656,9 @@ export function NewTransactionModal() {
                 <button
                   type="button"
                   onClick={() => setPayFull(!payFull)}
-                  className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline"
+                  className="text-xs font-bold text-amber-800 dark:text-amber-400 underline"
                 >
-                  {payFull ? 'Crédit ?' : 'Tout payer'}
+                  {payFull ? 'Vendre/payer à crédit ?' : 'Tout solder'}
                 </button>
               </div>
               {payFull ? (
@@ -536,14 +675,14 @@ export function NewTransactionModal() {
                   max={finalTotalXof}
                   value={paidInput}
                   onChange={(e) => setPaidInput(e.target.value)}
-                  placeholder="Montant payé..."
+                  placeholder="Montant payé aujourd'hui..."
                   className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                 />
               )}
             </div>
           </div>
 
-          {/* Collapsible Extra Options (Water, Loss, Notes, Photo) */}
+          {/* Collapsible Extra Options (Loss, Notes, Photo) */}
           <div className="pt-1">
             <button
               type="button"
@@ -551,49 +690,29 @@ export function NewTransactionModal() {
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
             >
               {showExtraOptions ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              <span>Options (poids dans l&apos;eau, perte, note, photo)</span>
+              <span>Options (perte à la fonte, remarque, photo)</span>
             </button>
 
             {showExtraOptions && (
               <div className="mt-2.5 space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                 {showGoldFields && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Poids dans l&apos;eau (g)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={waterWeight}
-                        onChange={(e) => {
-                          setGoldFieldsEdited(true);
-                          setCaratManuallyEdited(false);
-                          setWaterWeight(e.target.value);
-                        }}
-                        placeholder="0,00"
-                        className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Perte à la fonte (%)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        max="50"
-                        value={lossPercent}
-                        onChange={(e) => {
-                          setGoldFieldsEdited(true);
-                          setLossPercent(e.target.value);
-                        }}
-                        placeholder="0"
-                        className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                      Perte à la fonte (%)
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      max="50"
+                      value={lossPercent}
+                      onChange={(e) => {
+                        setGoldFieldsEdited(true);
+                        setLossPercent(e.target.value);
+                      }}
+                      placeholder="0"
+                      className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
+                    />
                   </div>
                 )}
 

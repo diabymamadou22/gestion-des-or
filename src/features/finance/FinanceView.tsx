@@ -142,10 +142,10 @@ export function FinanceView() {
       : 'Année';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Daily Activity Dashboard (Today) */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white space-y-3">
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+      <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white space-y-2.5">
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
           <h2 className="text-sm font-bold text-slate-200">{t(lang, 'dailyActivity')}</h2>
           <span className="text-xs font-mono text-slate-400">
             {new Date().toLocaleDateString('fr-FR')}
@@ -190,7 +190,7 @@ export function FinanceView() {
       {/* Unified Cash Channels Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
         {balances.map((b) => (
-          <div key={b.method} className="px-3.5 py-3 min-w-0">
+          <div key={b.method} className="px-3.5 py-2.5 min-w-0">
             <p className="text-xs font-semibold text-slate-500 truncate">
               {shortChannelLabel(b.method)}
             </p>
@@ -208,7 +208,7 @@ export function FinanceView() {
       </div>
 
       {/* Period Summary & Export */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+      <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
             {(
@@ -278,7 +278,7 @@ export function FinanceView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
           <div>
             <p className="text-xs text-slate-500">{t(lang, 'purchasesLabel')}</p>
             <p className="font-mono tabular-nums text-sm sm:text-base font-bold text-amber-800 dark:text-amber-400 mt-0.5">
@@ -316,9 +316,9 @@ export function FinanceView() {
       <SalesPerformanceChart transactions={transactions} />
 
       {/* Cash Movements & Expenses Side-by-Side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
         {/* Cash Deposits & Withdrawals */}
-        <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-950 dark:text-white">
               {t(lang, 'cashMovements')}
@@ -453,7 +453,7 @@ export function FinanceView() {
         </div>
 
         {/* Expenses */}
-        <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-950 dark:text-white">
               Dépenses du comptoir

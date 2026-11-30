@@ -210,16 +210,16 @@ export function ClientsView() {
     : [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Debt Summary */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <span className="text-xs font-semibold text-slate-500">Clients nous doivent</span>
           <span className="font-mono font-bold text-base tabular-nums text-emerald-700 dark:text-emerald-400">
             {formatXof(totalReceivable)}
           </span>
         </div>
-        <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <span className="text-xs font-semibold text-slate-500">Nous devons</span>
           <span className="font-mono font-bold text-base tabular-nums text-red-700 dark:text-red-400">
             {formatXof(totalPayable)}
@@ -302,10 +302,10 @@ export function ClientsView() {
       {showAdd && (
         <form
           onSubmit={handleCreate}
-          className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5"
+          className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
         >
           {/* Form Header */}
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white leading-tight">
                 {editingClientId ? 'Modifier la fiche client' : 'Nouveau client / contact'}
@@ -576,9 +576,9 @@ export function ClientsView() {
       )}
 
       {/* Directory */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
         {filtered.length === 0 ? (
-          <div className="md:col-span-2 xl:col-span-3 p-6 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3">
+          <div className="md:col-span-2 xl:col-span-3 p-5 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
             <p className="text-sm text-slate-500">Aucun contact trouvé.</p>
             {!showAdd && (
               <button
@@ -597,7 +597,7 @@ export function ClientsView() {
             return (
               <div
                 key={c.id}
-                className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2.5"
+                className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2"
               >
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-2">
@@ -615,7 +615,7 @@ export function ClientsView() {
                   </p>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs text-slate-500 leading-tight">
                       {c.balanceXof > 0

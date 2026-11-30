@@ -250,13 +250,13 @@ export function SettingsView() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* 3 Focused Sub-Tabs */}
       <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-full sm:w-fit overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setSettingsTab('shop')}
-          className={`min-h-[38px] px-3.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
+          className={`min-h-[36px] px-3.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
             settingsTab === 'shop'
               ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-300'
@@ -267,7 +267,7 @@ export function SettingsView() {
         <button
           type="button"
           onClick={() => setSettingsTab('team')}
-          className={`min-h-[38px] px-3.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
+          className={`min-h-[36px] px-3.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
             settingsTab === 'team'
               ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-300'
@@ -278,7 +278,7 @@ export function SettingsView() {
         <button
           type="button"
           onClick={() => setSettingsTab('sync')}
-          className={`min-h-[38px] px-3.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
+          className={`min-h-[36px] px-3.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
             settingsTab === 'sync'
               ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-300'
@@ -291,11 +291,11 @@ export function SettingsView() {
       {settingsTab === 'sync' ? (
         <SyncSecurityView />
       ) : settingsTab === 'shop' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* Shop Info */}
           <form
             onSubmit={handleSaveShop}
-            className="lg:col-span-7 p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5"
+            className="lg:col-span-7 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-950 dark:text-white">
@@ -488,7 +488,7 @@ export function SettingsView() {
           </form>
 
           {/* Display, Language & App Install */}
-          <div className="lg:col-span-5 p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="lg:col-span-5 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
             <h2 className="text-base font-bold text-slate-950 dark:text-white">
               Écran, Langue &amp; Application
             </h2>
@@ -555,10 +555,10 @@ export function SettingsView() {
         </div>
       ) : (
         /* Team, Roles & PIN Security Tab */
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Active Profile + PIN Controls */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <div className="lg:col-span-6 p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            <div className="lg:col-span-6 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-slate-950 dark:text-white">
@@ -733,7 +733,7 @@ export function SettingsView() {
             </div>
 
             {/* Team Members */}
-            <div className="lg:col-span-6 p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="lg:col-span-6 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-slate-950 dark:text-white">
                   Équipe du comptoir
@@ -853,7 +853,7 @@ export function SettingsView() {
           </div>
 
           {/* Defined Roles & Permissions Overview */}
-          <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
             <div>
               <h3 className="text-base font-bold text-slate-950 dark:text-white">
                 Rôles disponibles &amp; droits d&apos;accès

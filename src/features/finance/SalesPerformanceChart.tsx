@@ -326,14 +326,14 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
   }, [buckets, containerWidth, theme]);
 
   return (
-    <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+    <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white leading-tight">
+          <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-tight">
             {t(lang, 'salesPerformance')} (
             {granularity === 'week' ? t(lang, 'last8Weeks') : t(lang, 'last6Months')})
           </h3>
-          <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+          <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
             {windowSalesCount} {t(lang, 'salesLabel').toLowerCase()} ·{' '}
             <span className="font-bold text-emerald-700 dark:text-emerald-400">
               {formatXof(windowTotalXof)}
@@ -341,16 +341,16 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
           </p>
         </div>
 
-        <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl shrink-0">
           <button
             type="button"
             onClick={() => {
               setGranularity('week');
               setHovered(null);
             }}
-            className={`min-h-[26px] px-2 rounded-md text-xs font-bold whitespace-nowrap ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap ${
               granularity === 'week'
-                ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+                ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -362,9 +362,9 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
               setGranularity('month');
               setHovered(null);
             }}
-            className={`min-h-[26px] px-2 rounded-md text-xs font-bold whitespace-nowrap ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap ${
               granularity === 'month'
-                ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+                ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -388,7 +388,7 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
               top: `${Math.max(4, hovered.y - 52)}px`,
               transform: 'translateX(-50%)',
             }}
-            className="pointer-events-none absolute z-10 px-2 py-1 rounded-lg bg-slate-950 dark:bg-slate-800 text-white border border-slate-700 text-[11px] whitespace-nowrap shadow-md"
+            className="pointer-events-none absolute z-10 px-2.5 py-1.5 rounded-xl bg-slate-950 dark:bg-slate-800 text-white border border-slate-700 text-xs whitespace-nowrap shadow-md"
           >
             <p className="font-semibold text-slate-200">{hovered.bucket.tooltipTitle}</p>
             <p className="font-mono font-bold text-emerald-400 tabular-nums">
@@ -401,6 +401,9 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
           </div>
         )}
       </div>
+      <p className="text-[11px] text-slate-400 dark:text-slate-500">
+        Touchez une barre pour afficher le détail de la période.
+      </p>
     </div>
   );
 }

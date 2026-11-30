@@ -169,9 +169,9 @@ export function StockView() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Total Valuation Strip */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white grid grid-cols-2 sm:grid-cols-3 gap-3">
+      <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         <div>
           <p className="text-xs text-slate-400">{t(lang, 'stockGross')}</p>
           <p
@@ -208,7 +208,7 @@ export function StockView() {
       {alertSummary.totalAlertCount > 0 && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-red-50/80 dark:bg-red-950/30 border border-red-300 dark:border-red-800 space-y-2.5"
+          className="p-3 rounded-xl bg-red-50/80 dark:bg-red-950/30 border border-red-300 dark:border-red-800 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -341,13 +341,13 @@ export function StockView() {
       )}
 
       {/* Gold Category Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {alertSummary.byForm.map((item) => {
           const isAlert = item.isDeficit || item.isLow;
           return (
             <div
               key={item.form}
-              className={`p-3.5 rounded-xl border space-y-1 ${
+              className={`p-3 rounded-xl border space-y-1 ${
                 isAlert
                   ? 'bg-red-50/40 dark:bg-red-950/20 border-red-400 dark:border-red-700'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
@@ -403,7 +403,7 @@ export function StockView() {
       </div>
 
       {/* Equipment & Materials Inventory Section */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+      <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Package className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
@@ -551,7 +551,7 @@ export function StockView() {
               return (
                 <div
                   key={sup.id}
-                  className={`py-2.5 px-2 -mx-2 rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-sm ${
+                  className={`py-2 px-2 -mx-2 rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-sm ${
                     isLow ? 'bg-red-50/50 dark:bg-red-950/20' : ''
                   }`}
                 >
@@ -739,7 +739,7 @@ export function StockView() {
       )}
 
       {/* Movements Log */}
-      <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+      <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-slate-950 dark:text-white">
             {t(lang, 'recentMovements')}
@@ -762,13 +762,13 @@ export function StockView() {
         </div>
 
         {stockMovements.length === 0 ? (
-          <p className="text-xs sm:text-sm text-slate-500 py-4 text-center">
+          <p className="text-xs sm:text-sm text-slate-500 py-3 text-center">
             {t(lang, 'noStockMovements')}
           </p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
             {stockMovements.slice(0, 30).map((m) => (
-              <div key={m.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
+              <div key={m.id} className="py-2 flex items-center justify-between gap-2 text-sm">
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900 dark:text-white truncate">
                     {m.reason}
