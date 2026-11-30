@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { Camera, Pencil, Trash2, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
@@ -8,11 +8,12 @@ import {
   formatXof,
 } from '../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod } from '../utils/i18n';
-import { TransactionInputSchema } from '../utils/validation';
+import { compressImageFile, TransactionInputSchema } from '../utils/validation';
 
 export function NewTransactionModal() {
   const open = useAppStore((s) => s.newTransactionModalOpen);
   const setOpen = useAppStore((s) => s.setNewTransactionModalOpen);
+  const defaultType = useAppStore((s) => s.defaultTransactionType);
   const prefill = useAppStore((s) => s.prefillTransactionFromConverter);
   const setPrefill = useAppStore((s) => s.setPrefillTransaction);
   const editingTx = useAppStore((s) => s.editingTransaction);
@@ -27,78 +28,133 @@ export function NewTransactionModal() {
   const [type, setType] = useState<TransactionType>('sell');
   const [clientName, setClientName] = useState<string>('');
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
-  const [grossWeight, setGrossWeight] = useState<string>('10');
+  const [grossWeight, setGrossWeight] = useState<string>('');
   const [waterWeight, setWaterWeight] = useState<string>('');
   const [caratInput, setCaratInput] = useState<string>('22');
   const [lossPercent, setLossPercent] = useState<string>('0');
-  const [unitPrice, setUnitPrice] = useState<string>(String(shop.sellPrice24kXof));
+  const [unitPrice, setUnitPrice] = useState<string>(
+    shop.sellPrice24kXof > 0 ? String(shop.sellPrice24kXof) : ''
+  );
   const [paidInput, setPaidInput] = useState<string>('');
   const [payFull, setPayFull] = useState<boolean>(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [notes, setNotes] = useState<string>('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
   const [showGoldFields, setShowGoldFields] = useState<boolean>(true);
+  const [goldFieldsEdited, setGoldFieldsEdited] = useState<boolean>(false);
+  const [caratManuallyEdited, setCaratManuallyEdited] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
+    setGoldFieldsEdited(false);
+    setCaratManuallyEdited(false);
 
     if (editingTx) {
       setType(editingTx.type);
       setClientName(editingTx.clientName);
       setGoldForm(editingTx.goldForm);
-      setGrossWeight(editingTx.grossWeightGrams.toFixed(2));
-      setWaterWeight(editingTx.waterWeightGrams ? editingTx.waterWeightGrams.toFixed(2) : '');
+      setGrossWeight(String(Number(editingTx.grossWeightGrams.toFixed(2))));
+      setWaterWeight(editingTx.waterWeightGrams ? String(Number(editingTx.waterWeightGrams.toFixed(2))) : '');
       const c = editingTx.carat ?? (editingTx.purityThousandths / 1000) * 24;
-      setCaratInput(c.toFixed(1));
-      setLossPercent(String(editingTx.lossPercent));
-      setUnitPrice(String(editingTx.unitPriceXof));
+      setCaratInput(String(Number(c.toFixed(2))));
+      setLossPercent(String(Number(editingTx.lossPercent.toFixed(2))));
+      setUnitPrice(String(Math.round(editingTx.unitPriceXof)));
       setPaymentMethod(editingTx.paymentMethod);
       setPayFull(editingTx.remainingXof <= 0);
       setPaidInput(editingTx.remainingXof > 0 ? String(editingTx.paidXof) : '');
+      setNotes(editingTx.notes || '');
+      setPhotoDataUrl(editingTx.photoDataUrl);
       setShowGoldFields(true);
+      setCaratManuallyEdited(true);
       return;
     }
 
     setPayFull(true);
+    setPaidInput('');
+    setPhotoDataUrl(undefined);
+
     if (prefill) {
-      setType('sell');
+      setType(prefill.mode);
       if (prefill.goldForm) setGoldForm(prefill.goldForm);
-      setGrossWeight(prefill.grossGrams.toFixed(2));
-      setWaterWeight(prefill.waterGrams ? prefill.waterGrams.toFixed(2) : '');
+      setGrossWeight(String(Number(prefill.grossGrams.toFixed(2))));
+      setWaterWeight(prefill.waterGrams ? String(Number(prefill.waterGrams.toFixed(2))) : '');
       const c = prefill.carat ?? (prefill.purityThousandths / 1000) * 24;
-      setCaratInput(c.toFixed(1));
-      setLossPercent(String(prefill.lossPercent));
-      setUnitPrice(String(prefill.pricePerGram24kXof));
-      setShowGoldFields(false);
+      setCaratInput(String(Number(c.toFixed(2))));
+      setLossPercent(String(Number(prefill.lossPercent.toFixed(2))));
+      setUnitPrice(
+        prefill.pricePerGram24kXof > 0 ? String(Math.round(prefill.pricePerGram24kXof)) : ''
+      );
+      setNotes(prefill.notesHint || '');
+      setShowGoldFields(prefill.pricePerGram24kXof <= 0);
+      setCaratManuallyEdited(Boolean(prefill.carat));
     } else {
-      setType('sell');
+      const initialType = defaultType || 'sell';
+      const initialRate =
+        initialType === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
+      setType(initialType);
       setClientName('');
+      setGoldForm('nuggets');
+      setGrossWeight('');
       setWaterWeight('');
       setCaratInput('22');
-      setUnitPrice(String(shop.sellPrice24kXof));
+      setUnitPrice(initialRate > 0 ? String(initialRate) : '');
       setLossPercent(String(shop.lossPercent || 0));
+      setNotes('');
       setShowGoldFields(true);
     }
-  }, [open, prefill, editingTx, shop.sellPrice24kXof, shop.lossPercent]);
+  }, [open, prefill, editingTx, defaultType, shop.buyPrice24kXof, shop.sellPrice24kXof, shop.lossPercent]);
 
   if (!open) return null;
 
-  const grossNum = Number.parseFloat(grossWeight) || 0;
-  const waterNum = Number.parseFloat(waterWeight) || 0;
-  const caratNum = Number.parseFloat(caratInput) || 22;
-  const lossNum = Number.parseFloat(lossPercent) || 0;
-  const priceNum = Number.parseFloat(unitPrice) || 0;
+  const grossNum = Number.parseFloat(grossWeight.replace(',', '.')) || 0;
+  const waterNum = Number.parseFloat(waterWeight.replace(',', '.')) || 0;
+  const caratNum = Number.parseFloat(caratInput.replace(',', '.')) || 22;
+  const lossNum = Number.parseFloat(lossPercent.replace(',', '.')) || 0;
+  const priceNum = Number.parseFloat(unitPrice.replace(',', '.')) || 0;
 
   const calc = calculateMaliExcelRow({
     base24kXof: priceNum,
     weightGrams: grossNum,
     waterGrams: waterNum,
-    manualCarat: caratNum,
+    manualCarat: waterNum > 0 && !caratManuallyEdited ? null : caratNum,
     lossPercent: lossNum,
   });
 
-  const paidNum = payFull ? calc.totalXof : Math.max(0, Number.parseFloat(paidInput) || 0);
-  const remaining = Math.max(0, calc.totalXof - paidNum);
+  // Préserve le total exact d'un lot multiple du calculateur tant que l'utilisateur n'édite pas les champs d'or
+  const useExactPrefillTotal = Boolean(prefill?.exactTotalXof && !goldFieldsEdited);
+  const finalTotalXof = useExactPrefillTotal ? prefill!.exactTotalXof! : calc.totalXof;
+  const finalPureGrams = useExactPrefillTotal ? prefill!.netPureGrams : calc.pureGrams;
+  const finalPurityThousandths = useExactPrefillTotal
+    ? prefill!.purityThousandths
+    : Math.round(calc.purityThousandths);
+  const finalCarat = useExactPrefillTotal && prefill?.carat ? prefill.carat : calc.carat;
+
+  const paidNum = payFull
+    ? finalTotalXof
+    : Math.max(0, Number.parseFloat(paidInput.replace(',', '.')) || 0);
+  const remaining = Math.max(0, finalTotalXof - paidNum);
+
+  const handleTypeChange = (nextType: TransactionType) => {
+    setType(nextType);
+    if (!goldFieldsEdited && !prefill && !editingTx) {
+      const rate = nextType === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
+      setUnitPrice(rate > 0 ? String(rate) : '');
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 520);
+      setPhotoDataUrl(compressed);
+    } catch {
+      setErrorMsg('Photo invalide.');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,12 +170,14 @@ export function NewTransactionModal() {
       clientName: trimmedName,
       goldForm,
       grossWeightGrams: grossNum,
-      purityThousandths: Math.round(calc.purityThousandths),
+      purityThousandths: finalPurityThousandths,
       lossPercent: lossNum,
       unitPriceXof: priceNum,
+      totalXof: finalTotalXof,
       paidXof: paidNum,
       paymentMethod,
       txDate: new Date().toISOString(),
+      notes: notes.trim() || undefined,
     });
 
     if (!parsed.success) {
@@ -135,17 +193,19 @@ export function NewTransactionModal() {
       grossWeightGrams: calc.weightGrams,
       waterWeightGrams: waterNum > 0 ? waterNum : undefined,
       density: calc.density > 0 ? Number(calc.density.toFixed(4)) : undefined,
-      carat: Number(calc.carat.toFixed(1)),
-      purityThousandths: Math.round(calc.purityThousandths),
-      pureWeightGrams: calc.weightGrams * (calc.carat / 24),
+      carat: Number(finalCarat.toFixed(2)),
+      purityThousandths: finalPurityThousandths,
+      pureWeightGrams: calc.weightGrams * (finalCarat / 24),
       lossPercent: lossNum,
-      netPureWeightGrams: calc.pureGrams,
+      netPureWeightGrams: finalPureGrams,
       unitPriceXof: priceNum,
-      totalXof: calc.totalXof,
+      totalXof: finalTotalXof,
       paidXof: paidNum,
       remainingXof: remaining,
       paymentMethod,
       txDate: editingTx ? editingTx.txDate : new Date().toISOString(),
+      notes: notes.trim() || undefined,
+      photoDataUrl,
     };
 
     const tx = editingTx
@@ -174,6 +234,8 @@ export function NewTransactionModal() {
             <h2 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white truncate">
               {editingTx
                 ? `Modifier ${editingTx.receiptNumber}`
+                : type === 'buy'
+                ? 'Enregistrer un achat'
                 : 'Enregistrer une vente'}
             </h2>
             <button
@@ -191,60 +253,105 @@ export function NewTransactionModal() {
           onSubmit={handleSubmit}
           className="p-2 sm:p-2.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:pb-2.5 space-y-1.5"
         >
-            {errorMsg && (
-              <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-medium text-red-800 dark:text-red-200">
-                {errorMsg}
-              </div>
-            )}
-
-            {/* Contextual Client / Buyer Input + Quick Pickers */}
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                {type === 'sell' ? 'Client / Acheteur *' : 'Fournisseur / Orpailleur *'}
-              </label>
-              <input
-                type="text"
-                required
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                placeholder={
-                  type === 'sell' ? 'Nom de l’acheteur...' : 'Nom du vendeur / orpailleur...'
-                }
-                className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
-              />
-              {(() => {
-                const q = clientName.trim().toLowerCase();
-                const exactMatch = clients.some((c) => c.name.toLowerCase() === q);
-                if (exactMatch || clients.length === 0) return null;
-                const preferredKind = type === 'sell' ? 'buyer' : 'seller';
-                const suggestions = [...clients]
-                  .sort((a, b) => {
-                    const aScore = a.kind === preferredKind || a.kind === 'both' ? 0 : 1;
-                    const bScore = b.kind === preferredKind || b.kind === 'both' ? 0 : 1;
-                    return aScore - bScore;
-                  })
-                  .filter((c) => !q || c.name.toLowerCase().includes(q))
-                  .slice(0, 4);
-                if (suggestions.length === 0) return null;
-                return (
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {suggestions.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setClientName(c.name)}
-                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600 transition-colors"
-                      >
-                        {c.name}
-                      </button>
-                    ))}
-                  </div>
-                );
-              })()}
+          {errorMsg && (
+            <div className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-medium text-red-800 dark:text-red-200">
+              {errorMsg}
             </div>
+          )}
 
-            {/* Gold Inputs (collapsed into summary when prefilled from Calculator unless user clicks Modifier) */}
-            {showGoldFields && (
+          {/* Transaction Type Switch */}
+          {!editingTx && (
+            <div className="grid grid-cols-2 gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
+              <button
+                type="button"
+                onClick={() => handleTypeChange('buy')}
+                className={`min-h-[28px] rounded-md text-xs font-bold transition-colors ${
+                  type === 'buy'
+                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Achat d&apos;or
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTypeChange('sell')}
+                className={`min-h-[28px] rounded-md text-xs font-bold transition-colors ${
+                  type === 'sell'
+                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Vente d&apos;or
+              </button>
+            </div>
+          )}
+
+          {/* Contextual Client / Buyer Input + Quick Pickers */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+              {type === 'sell' ? 'Client / Acheteur *' : 'Fournisseur / Orpailleur *'}
+            </label>
+            <input
+              type="text"
+              required
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              placeholder={
+                type === 'sell' ? 'Nom de l’acheteur...' : 'Nom du vendeur / orpailleur...'
+              }
+              className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
+            />
+            {(() => {
+              const q = clientName.trim().toLowerCase();
+              const exactMatch = clients.some((c) => c.name.toLowerCase() === q);
+              if (exactMatch || clients.length === 0) return null;
+              const preferredKind = type === 'sell' ? 'buyer' : 'seller';
+              const suggestions = [...clients]
+                .sort((a, b) => {
+                  const aScore = a.kind === preferredKind || a.kind === 'both' ? 0 : 1;
+                  const bScore = b.kind === preferredKind || b.kind === 'both' ? 0 : 1;
+                  return aScore - bScore;
+                })
+                .filter((c) => !q || c.name.toLowerCase().includes(q))
+                .slice(0, 4);
+              if (suggestions.length === 0) return null;
+              return (
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {suggestions.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setClientName(c.name)}
+                      className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-amber-600 transition-colors"
+                    >
+                      {c.name}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Gold Inputs */}
+          {showGoldFields && (
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-4 gap-1">
+                {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setGoldForm(f)}
+                    className={`min-h-[28px] px-1 rounded-lg border text-[11px] font-semibold truncate ${
+                      goldForm === f
+                        ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {labelGoldForm(f, lang)}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
@@ -253,11 +360,15 @@ export function NewTransactionModal() {
                   <input
                     type="number"
                     inputMode="decimal"
-                    step="500"
-                    min="0"
+                    step="any"
+                    min="1"
                     required
                     value={unitPrice}
-                    onChange={(e) => setUnitPrice(e.target.value)}
+                    onChange={(e) => {
+                      setGoldFieldsEdited(true);
+                      setUnitPrice(e.target.value);
+                    }}
+                    placeholder="Votre prix 24K"
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
@@ -271,7 +382,11 @@ export function NewTransactionModal() {
                     min="0.01"
                     required
                     value={grossWeight}
-                    onChange={(e) => setGrossWeight(e.target.value)}
+                    onChange={(e) => {
+                      setGoldFieldsEdited(true);
+                      setGrossWeight(e.target.value);
+                    }}
+                    placeholder="0,00"
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
@@ -281,147 +396,224 @@ export function NewTransactionModal() {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="1"
                     max="24"
                     required
                     value={caratInput}
-                    onChange={(e) => setCaratInput(e.target.value)}
+                    onChange={(e) => {
+                      setGoldFieldsEdited(true);
+                      setCaratManuallyEdited(true);
+                      setCaratInput(e.target.value);
+                    }}
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
               </div>
-            )}
-
-            {/* Instant Summary Bar */}
-            <div className="p-2 rounded-xl bg-slate-950 text-white space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-mono text-slate-200 tabular-nums truncate">
-                    {formatGrams(calc.weightGrams, 2)} ·{' '}
-                    <span className="text-amber-400 font-bold">
-                      {calc.carat.toFixed(1).replace('.', ',')} K
-                    </span>{' '}
-                    · Or fin {formatGrams(calc.pureGrams, 2)}
-                  </p>
-                  <p className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
-                    Basse {Math.round(priceNum).toLocaleString('fr-FR')} · U/Base{' '}
-                    {Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g
-                    {calc.density > 0 ? ` · d=${calc.density.toFixed(4).replace('.', ',')}` : ''}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-[11px] text-amber-400 font-medium">
-                    {type === 'sell' ? 'À encaisser' : 'À payer'}
-                  </p>
-                  <p className="text-base sm:text-lg font-bold font-mono tabular-nums leading-tight">
-                    {formatXof(calc.totalXof)}
-                  </p>
-                </div>
-              </div>
-
-              {(() => {
-                const targetShopRate =
-                  type === 'sell' ? shop.sellPrice24kXof : shop.buyPrice24kXof;
-                const showRateShortcut = targetShopRate > 0 && priceNum !== targetShopRate;
-                if (!prefill && !showRateShortcut) return null;
-                return (
-                  <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                    {showRateShortcut ? (
-                      <button
-                        type="button"
-                        onClick={() => setUnitPrice(String(targetShopRate))}
-                        className="text-amber-400 hover:text-amber-300 font-semibold underline"
-                      >
-                        Appliquer tarif {type === 'sell' ? 'vente' : 'achat'} (
-                        {formatXof(targetShopRate)})
-                      </button>
-                    ) : (
-                      <span className="text-slate-400">{labelGoldForm(goldForm, lang)}</span>
-                    )}
-                    {prefill && (
-                      <button
-                        type="button"
-                        onClick={() => setShowGoldFields(!showGoldFields)}
-                        className="flex items-center gap-1 text-slate-300 hover:text-white font-semibold"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        <span>{showGoldFields ? 'Masquer détails' : 'Modifier'}</span>
-                      </button>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Payment Method & Settlement */}
-            <div className="grid grid-cols-2 gap-1.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                  Mode de paiement
-                </label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
-                >
-                  {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
-                    <option key={m} value={m}>
-                      {labelPaymentMethod(m, lang)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-0.5">
-                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                    Paiement
+              <div className="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                    Eaux (g, optionnel)
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setPayFull(!payFull)}
-                    className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 underline"
-                  >
-                    {payFull ? 'Crédit ?' : '100% Payé'}
-                  </button>
-                </div>
-                {payFull ? (
-                  <div className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs font-bold">
-                    <span className="font-mono truncate">{formatXof(calc.totalXof)}</span>
-                    <span className="text-emerald-700 dark:text-emerald-400 shrink-0 ml-1">
-                      Soldé
-                    </span>
-                  </div>
-                ) : (
                   <input
                     type="number"
+                    step="0.01"
                     min="0"
-                    max={calc.totalXof}
-                    value={paidInput}
-                    onChange={(e) => setPaidInput(e.target.value)}
-                    placeholder="Montant payé..."
-                    className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                    value={waterWeight}
+                    onChange={(e) => {
+                      setGoldFieldsEdited(true);
+                      setCaratManuallyEdited(false);
+                      setWaterWeight(e.target.value);
+                    }}
+                    placeholder="0,00"
+                    className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
                   />
-                )}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                    Perte / Fonte (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="50"
+                    value={lossPercent}
+                    onChange={(e) => {
+                      setGoldFieldsEdited(true);
+                      setLossPercent(e.target.value);
+                    }}
+                    className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Instant Summary Bar */}
+          <div className="p-2 rounded-xl bg-slate-950 text-white space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-mono text-slate-200 tabular-nums truncate">
+                  {formatGrams(calc.weightGrams, 2)} ·{' '}
+                  <span className="text-amber-400 font-bold">
+                    {finalCarat.toFixed(1).replace('.', ',')} K
+                  </span>{' '}
+                  · Or fin {formatGrams(finalPureGrams, 2)}
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
+                  Basse {Math.round(priceNum).toLocaleString('fr-FR')} · U/Base{' '}
+                  {Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g
+                  {calc.density > 0 ? ` · d=${calc.density.toFixed(4).replace('.', ',')}` : ''}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-[11px] text-amber-400 font-medium">
+                  {type === 'sell' ? 'À encaisser' : 'À payer'}
+                </p>
+                <p className="text-base sm:text-lg font-bold font-mono tabular-nums leading-tight">
+                  {formatXof(finalTotalXof)}
+                </p>
               </div>
             </div>
 
-            <div className="flex gap-1.5 pt-0.5">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="flex-1 min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-xs whitespace-nowrap"
+            {(() => {
+              const targetShopRate =
+                type === 'sell' ? shop.sellPrice24kXof : shop.buyPrice24kXof;
+              const showRateShortcut = targetShopRate > 0 && priceNum !== targetShopRate;
+              if (!prefill && !showRateShortcut) return null;
+              return (
+                <div className="pt-1 border-t border-slate-800 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                  {showRateShortcut ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGoldFieldsEdited(true);
+                        setUnitPrice(String(targetShopRate));
+                      }}
+                      className="text-amber-400 hover:text-amber-300 font-semibold underline"
+                    >
+                      Appliquer tarif {type === 'sell' ? 'vente' : 'achat'} (
+                      {formatXof(targetShopRate)})
+                    </button>
+                  ) : (
+                    <span className="text-slate-400">{labelGoldForm(goldForm, lang)}</span>
+                  )}
+                  {prefill && (
+                    <button
+                      type="button"
+                      onClick={() => setShowGoldFields(!showGoldFields)}
+                      className="flex items-center gap-1 text-slate-300 hover:text-white font-semibold"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>{showGoldFields ? 'Masquer détails' : 'Modifier'}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Payment Method & Settlement */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
+                Mode de paiement
+              </label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
               >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                className="flex-[2] min-h-[34px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-xs px-3 whitespace-nowrap"
-              >
-                Enregistrer
-              </button>
+                {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
+                  <option key={m} value={m}>
+                    {labelPaymentMethod(m, lang)}
+                  </option>
+                ))}
+              </select>
             </div>
-          </form>
+            <div>
+              <div className="flex items-center justify-between mb-0.5">
+                <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                  Paiement
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setPayFull(!payFull)}
+                  className="text-[11px] font-semibold text-amber-800 dark:text-amber-400 underline"
+                >
+                  {payFull ? 'Crédit ?' : '100% Payé'}
+                </button>
+              </div>
+              {payFull ? (
+                <div className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs font-bold">
+                  <span className="font-mono truncate">{formatXof(finalTotalXof)}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400 shrink-0 ml-1">
+                    Soldé
+                  </span>
+                </div>
+              ) : (
+                <input
+                  type="number"
+                  min="0"
+                  max={finalTotalXof}
+                  value={paidInput}
+                  onChange={(e) => setPaidInput(e.target.value)}
+                  placeholder="Montant payé..."
+                  className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Notes & Photo */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 items-center">
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Observation / détail du lot (optionnel)..."
+              className="sm:col-span-2 w-full min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+            />
+            {photoDataUrl ? (
+              <div className="min-h-[32px] px-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-1 text-xs">
+                <span className="truncate font-semibold text-emerald-800 dark:text-emerald-300">
+                  Photo jointe
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPhotoDataUrl(undefined)}
+                  className="text-red-600 p-0.5"
+                  aria-label="Retirer photo"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <label className="min-h-[32px] px-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                <Camera className="w-3.5 h-3.5" />
+                <span>Photo lot</span>
+                <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+              </label>
+            )}
+          </div>
+
+          <div className="flex gap-1.5 pt-0.5">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="flex-1 min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-xs whitespace-nowrap"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="flex-[2] min-h-[34px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-xs px-3 whitespace-nowrap"
+            >
+              Enregistrer
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

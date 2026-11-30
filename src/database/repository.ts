@@ -1,9 +1,12 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   setDoc,
+  updateDoc,
   deleteDoc,
+  deleteField,
   serverTimestamp,
   query,
   where,
@@ -147,62 +150,21 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
       defaultUnit: 'g',
       printFormat: 'a4',
       lossPercent: 0,
-      buyPrice24kXof: 70000,
-      sellPrice24kXof: 72000,
-      worldGoldUsdOz: 2650,
+      buyPrice24kXof: 0,
+      sellPrice24kXof: 0,
+      worldGoldUsdOz: 0,
       usdToXof: 608,
       eurToXof: 655.957,
       marginPercent: 3.5,
-      alertThresholdXof: 53000,
+      alertThresholdXof: 0,
       nextReceiptSeq: 1,
-      lastRateFetchAt: nowIso,
     },
     transactions: [],
     clients: [],
     stockMovements: [],
     expenses: [],
     cashAdjustments: [],
-    rateHistory: [
-      {
-        id: 'rate_init_1',
-        shopId,
-        ownerId: uid,
-        memberUids: [uid],
-        buyPrice24kXof: 48800,
-        sellPrice24kXof: 50800,
-        worldGoldUsdOz: 2615,
-        usdToXof: 608,
-        eurToXof: 655.957,
-        recordedAt: new Date(Date.now() - 86400000 * 3).toISOString(),
-        createdByUid: uid,
-      },
-      {
-        id: 'rate_init_2',
-        shopId,
-        ownerId: uid,
-        memberUids: [uid],
-        buyPrice24kXof: 49200,
-        sellPrice24kXof: 51100,
-        worldGoldUsdOz: 2635,
-        usdToXof: 608,
-        eurToXof: 655.957,
-        recordedAt: new Date(Date.now() - 86400000 * 1).toISOString(),
-        createdByUid: uid,
-      },
-      {
-        id: 'rate_init_3',
-        shopId,
-        ownerId: uid,
-        memberUids: [uid],
-        buyPrice24kXof: 49500,
-        sellPrice24kXof: 51500,
-        worldGoldUsdOz: 2650,
-        usdToXof: 608,
-        eurToXof: 655.957,
-        recordedAt: nowIso,
-        createdByUid: uid,
-      },
-    ],
+    rateHistory: [],
     auditLogs: [],
     converterHistory: [],
     syncQueue: [],
@@ -225,17 +187,20 @@ export class LocalRepository {
     }
   }
 
-  save(snapshot: LocalDatabaseSnapshot): void {
+  save(snapshot: LocalDatabaseSnapshot): { quotaFallbackUsed: boolean } {
     // Sauvegarde haute capacité asynchrone dans IndexedDB
     void saveSnapshotToIndexedDb(snapshot);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      return { quotaFallbackUsed: false };
     } catch {
       try {
         // Si localStorage approche 5 Mo (beaucoup de photos), on allège la copie synchrone ; IndexedDB garde 100% des photos
         localStorage.setItem(STORAGE_KEY, JSON.stringify(createQuotaSafeCopy(snapshot)));
+        return { quotaFallbackUsed: true };
       } catch (err) {
         console.error('Local storage quota exceeded:', err);
+        return { quotaFallbackUsed: true };
       }
     }
   }
@@ -269,6 +234,13 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return out;
 }
 
+function resolveMemberUids(raw: unknown, ownerId: string, currentUid: string): string[] {
+  const list = Array.isArray(raw)
+    ? raw.filter((v): v is string => typeof v === 'string' && v.length > 0 && v !== 'local_patron')
+    : [];
+  return Array.from(new Set([ownerId, currentUid, ...list])).slice(0, 20);
+}
+
 export async function syncQueueItemToFirestore(
   item: SyncQueueItem,
   shopId: string
@@ -282,16 +254,33 @@ export async function syncQueueItemToFirestore(
     const path = `shops/${shopId}`;
     const ref = doc(db, 'shops', shopId);
     const s = item.payload as unknown as ShopConfig;
-    const firestoreShop = stripUndefined({
-      id: shopId,
+    const ownerId = s.ownerId && s.ownerId !== 'local_patron' ? s.ownerId : user.uid;
+    const memberUids = resolveMemberUids(s.memberUids, ownerId, user.uid);
+
+    const rawThresholds = s.minStockThresholds;
+    const cleanedThresholds: Record<string, number> | undefined =
+      rawThresholds && typeof rawThresholds === 'object'
+        ? (() => {
+            const out: Record<string, number> = {};
+            for (const key of ['nuggets', 'powder', 'ingot', 'jewelry'] as const) {
+              const v = rawThresholds[key];
+              if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+                out[key] = v;
+              }
+            }
+            return Object.keys(out).length > 0 ? out : undefined;
+          })()
+        : undefined;
+
+    const mutableShopFields = stripUndefined({
       name: s.name,
       address: s.address || '',
       phone: s.phone || '',
-      logoDataUrl: s.logoDataUrl,
-      ownerId: user.uid,
-      memberUids: Array.from(new Set([user.uid, ...(s.memberUids || [])])).slice(0, 20),
+      logoDataUrl: s.logoDataUrl ? s.logoDataUrl : undefined,
+      memberUids,
       defaultCurrency: s.defaultCurrency,
       defaultUnit: s.defaultUnit,
+      printFormat: s.printFormat || 'a4',
       lossPercent: s.lossPercent,
       buyPrice24kXof: s.buyPrice24kXof,
       sellPrice24kXof: s.sellPrice24kXof,
@@ -300,12 +289,33 @@ export async function syncQueueItemToFirestore(
       eurToXof: s.eurToXof,
       marginPercent: s.marginPercent,
       alertThresholdXof: s.alertThresholdXof,
-      nextReceiptSeq: s.nextReceiptSeq,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      minStockThresholds: cleanedThresholds,
+      nextReceiptSeq: Math.max(1, Math.trunc(s.nextReceiptSeq || 1)),
     });
+
     try {
-      await setDoc(ref, firestoreShop, { merge: true });
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        const updateShopPayload: Record<string, unknown> = {
+          ...mutableShopFields,
+          updatedAt: serverTimestamp(),
+        };
+        if (s.logoDataUrl === '') {
+          updateShopPayload.logoDataUrl = deleteField();
+        }
+        if (s.minStockThresholds !== undefined && !cleanedThresholds) {
+          updateShopPayload.minStockThresholds = deleteField();
+        }
+        await updateDoc(ref, updateShopPayload);
+      } else {
+        await setDoc(ref, {
+          ...mutableShopFields,
+          id: shopId,
+          ownerId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, path);
     }
@@ -325,24 +335,56 @@ export async function syncQueueItemToFirestore(
     return;
   }
 
-  const cleanPayload = stripUndefined({
-    ...item.payload,
-    shopId,
-    ownerId: user.uid,
-    memberUids: [user.uid],
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-
-  if ('createdByUid' in cleanPayload) {
-    cleanPayload.createdByUid = user.uid;
-  }
-  if ('actorUid' in cleanPayload) {
-    cleanPayload.actorUid = user.uid;
-  }
+  const rawOwnerId = item.payload.ownerId;
+  const resolvedOwnerId =
+    typeof rawOwnerId === 'string' && rawOwnerId && rawOwnerId !== 'local_patron'
+      ? rawOwnerId
+      : user.uid;
+  const resolvedMembers = resolveMemberUids(item.payload.memberUids, resolvedOwnerId, user.uid);
 
   try {
-    await setDoc(docRef, cleanPayload, { merge: true });
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      if (subCol === 'auditLogs') {
+        // Les logs d'audit sont immuables une fois créés
+        return;
+      }
+      const updatePayload = stripUndefined({ ...item.payload });
+      delete updatePayload.id;
+      delete updatePayload.shopId;
+      delete updatePayload.ownerId;
+      delete updatePayload.createdAt;
+      delete updatePayload.createdByUid;
+      delete updatePayload.createdByName;
+      delete updatePayload.receiptNumber;
+      delete updatePayload.actorUid;
+      if (subCol === 'clients' && user.uid === resolvedOwnerId) {
+        updatePayload.memberUids = resolvedMembers;
+      } else {
+        delete updatePayload.memberUids;
+      }
+      await updateDoc(docRef, {
+        ...updatePayload,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const createPayload = stripUndefined({
+        ...item.payload,
+        id: item.docId,
+        shopId,
+        ownerId: resolvedOwnerId,
+        memberUids: resolvedMembers,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      if ('createdByUid' in createPayload) {
+        createPayload.createdByUid = user.uid;
+      }
+      if ('actorUid' in createPayload) {
+        createPayload.actorUid = user.uid;
+      }
+      await setDoc(docRef, createPayload);
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -353,22 +395,45 @@ export async function pullShopDataFromFirestore(
   uid: string
 ): Promise<Partial<LocalDatabaseSnapshot> | null> {
   try {
-    const shopsQ = query(collection(db, 'shops'), where('ownerId', '==', uid));
+    const shopsQ = query(collection(db, 'shops'), where('memberUids', 'array-contains', uid));
     const shopsSnap = await getDocs(shopsQ);
     if (shopsSnap.empty) return null;
 
-    const shopDoc = shopsSnap.docs[0];
+    const shopDoc =
+      shopsSnap.docs.find((d) => d.id === shopId) || shopsSnap.docs[0];
     const shopData = shopDoc.data() as Record<string, unknown>;
     const resolvedShopId = shopDoc.id;
 
-    const [txSnap, clientsSnap, stockSnap, expSnap, ratesSnap, auditSnap] = await Promise.all([
-      getDocs(query(collection(db, 'shops', resolvedShopId, 'transactions'), where('ownerId', '==', uid))),
-      getDocs(query(collection(db, 'shops', resolvedShopId, 'clients'), where('ownerId', '==', uid))),
-      getDocs(query(collection(db, 'shops', resolvedShopId, 'stockMovements'), where('ownerId', '==', uid))),
-      getDocs(query(collection(db, 'shops', resolvedShopId, 'expenses'), where('ownerId', '==', uid))),
-      getDocs(query(collection(db, 'shops', resolvedShopId, 'rateHistory'), where('ownerId', '==', uid))),
-      getDocs(query(collection(db, 'shops', resolvedShopId, 'auditLogs'), where('ownerId', '==', uid))),
-    ]);
+    const [txSnap, clientsSnap, stockSnap, expSnap, cashAdjSnap, ratesSnap, auditSnap] =
+      await Promise.all([
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'transactions'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'clients'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'stockMovements'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'expenses'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'cashAdjustments'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'rateHistory'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'auditLogs'), where('memberUids', 'array-contains', uid))),
+      ]);
+
+    const stripServerTimestamps = <T>(raw: Record<string, unknown>): T => {
+      const copy = { ...raw };
+      delete copy.createdAt;
+      delete copy.updatedAt;
+      return copy as unknown as T;
+    };
+
+    const rawMinThresholds =
+      shopData.minStockThresholds && typeof shopData.minStockThresholds === 'object'
+        ? (shopData.minStockThresholds as Record<string, unknown>)
+        : undefined;
+    const minStockThresholds = rawMinThresholds
+      ? {
+          ...(typeof rawMinThresholds.nuggets === 'number' ? { nuggets: rawMinThresholds.nuggets } : {}),
+          ...(typeof rawMinThresholds.powder === 'number' ? { powder: rawMinThresholds.powder } : {}),
+          ...(typeof rawMinThresholds.ingot === 'number' ? { ingot: rawMinThresholds.ingot } : {}),
+          ...(typeof rawMinThresholds.jewelry === 'number' ? { jewelry: rawMinThresholds.jewelry } : {}),
+        }
+      : undefined;
 
     return {
       shop: {
@@ -385,25 +450,40 @@ export async function pullShopDataFromFirestore(
         teamMembers: [],
         defaultCurrency: (shopData.defaultCurrency as ShopConfig['defaultCurrency']) || 'XOF',
         defaultUnit: (shopData.defaultUnit as ShopConfig['defaultUnit']) || 'g',
-        lossPercent: Number(shopData.lossPercent ?? 1.5),
-        buyPrice24kXof: Number(shopData.buyPrice24kXof ?? 49500),
-        sellPrice24kXof: Number(shopData.sellPrice24kXof ?? 51500),
-        worldGoldUsdOz: Number(shopData.worldGoldUsdOz ?? 2650),
+        printFormat: (shopData.printFormat as ShopConfig['printFormat']) || 'a4',
+        lossPercent: Number(shopData.lossPercent ?? 0),
+        buyPrice24kXof: Number(shopData.buyPrice24kXof ?? 0),
+        sellPrice24kXof: Number(shopData.sellPrice24kXof ?? 0),
+        worldGoldUsdOz: Number(shopData.worldGoldUsdOz ?? 0),
         usdToXof: Number(shopData.usdToXof ?? 608),
         eurToXof: Number(shopData.eurToXof ?? 655.957),
         marginPercent: Number(shopData.marginPercent ?? 3.5),
-        alertThresholdXof: Number(shopData.alertThresholdXof ?? 53000),
+        alertThresholdXof: Number(shopData.alertThresholdXof ?? 0),
+        minStockThresholds,
         nextReceiptSeq: Number(shopData.nextReceiptSeq ?? 1),
       },
-      transactions: txSnap.docs.map((d) => d.data() as GoldTransaction),
-      clients: clientsSnap.docs.map((d) => d.data() as ClientContact),
-      stockMovements: stockSnap.docs.map((d) => d.data() as StockMovement),
-      expenses: expSnap.docs.map((d) => d.data() as CashExpense),
-      rateHistory: ratesSnap.docs.map((d) => d.data() as RateHistoryEntry),
-      auditLogs: auditSnap.docs.map((d) => ({
-        ...(d.data() as Omit<AuditLog, 'timestamp'>),
-        timestamp: new Date().toISOString(),
-      })),
+      transactions: txSnap.docs.map((d) => stripServerTimestamps<GoldTransaction>(d.data())),
+      clients: clientsSnap.docs.map((d) => stripServerTimestamps<ClientContact>(d.data())),
+      stockMovements: stockSnap.docs.map((d) => stripServerTimestamps<StockMovement>(d.data())),
+      expenses: expSnap.docs.map((d) => stripServerTimestamps<CashExpense>(d.data())),
+      cashAdjustments: cashAdjSnap.docs.map((d) => stripServerTimestamps<CashAdjustment>(d.data())),
+      rateHistory: ratesSnap.docs.map((d) => stripServerTimestamps<RateHistoryEntry>(d.data())),
+      auditLogs: auditSnap.docs.map((d) => {
+        const raw = d.data() as Record<string, unknown> & {
+          createdAt?: { toDate?: () => Date };
+        };
+        const ts =
+          typeof raw.timestamp === 'string' && raw.timestamp
+            ? raw.timestamp
+            : raw.createdAt && typeof raw.createdAt.toDate === 'function'
+            ? raw.createdAt.toDate().toISOString()
+            : new Date().toISOString();
+        const cleaned = stripServerTimestamps<Omit<AuditLog, 'timestamp'>>(raw);
+        return {
+          ...cleaned,
+          timestamp: ts,
+        };
+      }),
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `shops/${shopId}`);

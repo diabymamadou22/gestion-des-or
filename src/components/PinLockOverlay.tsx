@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Delete, Lock, ShieldCheck } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { t } from '../utils/i18n';
@@ -11,28 +11,48 @@ export function PinLockOverlay() {
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
 
-  if (!isLocked) return null;
-
-  const handleDigit = (d: string) => {
-    if (pin.length >= 4) return;
-    const next = pin + d;
-    setPin(next);
+  const handleDigit = useCallback((d: string) => {
     setError(false);
-    if (next.length === 4) {
-      const ok = unlockWithPin(next);
-      if (!ok) {
-        setError(true);
-        setTimeout(() => setPin(''), 350);
-      } else {
-        setPin('');
-      }
-    }
-  };
+    setPin((prev) => (prev.length >= 4 ? prev : prev + d));
+  }, []);
 
-  const handleBackspace = () => {
+  const handleBackspace = useCallback(() => {
     setPin((p) => p.slice(0, -1));
     setError(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!isLocked || pin.length < 4) return;
+    const ok = unlockWithPin(pin);
+    if (!ok) {
+      setError(true);
+      const timer = setTimeout(() => setPin(''), 350);
+      return () => clearTimeout(timer);
+    }
+    setPin('');
+  }, [isLocked, pin, unlockWithPin]);
+
+  useEffect(() => {
+    if (!isLocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handleDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleBackspace();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setPin('');
+        setError(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isLocked, handleDigit, handleBackspace]);
+
+  if (!isLocked) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-2.5 pb-safe pt-safe">

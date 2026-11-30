@@ -113,7 +113,7 @@ export function StockView() {
         <div className="col-span-2 sm:col-span-1 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-800 flex sm:block items-center justify-between">
           <p className="text-[11px] text-slate-400 leading-tight">Valeur estimée</p>
           <p className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-400 sm:mt-0.5 leading-tight">
-            {formatXof(totalValueXof)}
+            {shop.buyPrice24kXof > 0 ? formatXof(totalValueXof) : 'Tarif 24K non défini'}
           </p>
         </div>
       </div>
@@ -131,18 +131,20 @@ export function StockView() {
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={handleOpenThresholds}
-          className="min-h-[28px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Seuils d&apos;alerte</span>
-        </button>
+        {role === 'admin' && (
+          <button
+            type="button"
+            onClick={handleOpenThresholds}
+            className="min-h-[28px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Seuils d&apos;alerte</span>
+          </button>
+        )}
       </div>
 
       {/* Collapsible Minimum Thresholds Settings */}
-      {showThresholds && (
+      {role === 'admin' && showThresholds && (
         <form
           onSubmit={handleSaveThresholds}
           className="p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5"

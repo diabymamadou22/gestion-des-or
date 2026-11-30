@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, FileDown, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, Eye, FileDown, Plus, Trash2, X } from 'lucide-react';
+import { PrintBilanSheet } from '../../components/PrintBilanSheet';
 import { useAppStore } from '../../store/useAppStore';
 import type { CashAdjustmentType, ExpenseCategory, PaymentMethod } from '../../types/domain';
+import { computeBilanMetrics, getLocalDateKey } from '../../utils/financeMath';
 import { formatXof } from '../../utils/goldMath';
 import { t } from '../../utils/i18n';
 import { exportTransactionsCsv, generateFinancialReportPdf } from '../../utils/pdfExport';
@@ -21,8 +23,11 @@ export function FinanceView() {
   const transactions = useAppStore((s) => s.transactions);
   const expenses = useAppStore((s) => s.expenses);
   const cashAdjustments = useAppStore((s) => s.cashAdjustments);
+  const clients = useAppStore((s) => s.clients);
+  const stockMovements = useAppStore((s) => s.stockMovements);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
+  const operatorName = useAppStore((s) => s.profile.displayName);
   const lang = useAppStore((s) => s.profile.preferredLang);
   const addExpense = useAppStore((s) => s.addExpense);
   const deleteExpense = useAppStore((s) => s.deleteExpense);
@@ -30,6 +35,7 @@ export function FinanceView() {
   const deleteCashAdjustment = useAppStore((s) => s.deleteCashAdjustment);
 
   const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'year'>('month');
+  const [showBilanPreview, setShowBilanPreview] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [category, setCategory] = useState<ExpenseCategory>('transport');
   const [amount, setAmount] = useState('');
@@ -45,78 +51,34 @@ export function FinanceView() {
   const [cashDesc, setCashDesc] = useState('');
   const [cashError, setCashError] = useState<string | null>(null);
   const [confirmDeleteCashId, setConfirmDeleteCashId] = useState<string | null>(null);
+  const [pdfDownloaded, setPdfDownloaded] = useState(false);
 
-  const now = Date.now();
-  const periodMs =
-    period === 'day'
-      ? 86400000
-      : period === 'week'
-      ? 86400000 * 7
-      : period === 'month'
-      ? 86400000 * 30
-      : 86400000 * 365;
-
-  const activeTx = transactions.filter((t) => t.status === 'active');
-  const periodTx = activeTx.filter((t) => now - new Date(t.txDate).getTime() <= periodMs);
-  const periodExp = expenses.filter((e) => now - new Date(e.expenseDate).getTime() <= periodMs);
-
-  const channels: PaymentMethod[] = ['cash', 'orange_money', 'moov_money', 'bank'];
-  const balances = channels.map((method) => {
-    const inflows = activeTx
-      .filter((t) => t.type === 'sell' && t.paymentMethod === method)
-      .reduce((s, t) => s + t.paidXof, 0);
-    const outflowsBuy = activeTx
-      .filter((t) => t.type === 'buy' && t.paymentMethod === method)
-      .reduce((s, t) => s + t.paidXof, 0);
-    const outflowsExp = expenses
-      .filter((e) => e.paymentMethod === method)
-      .reduce((s, e) => s + e.amountXof, 0);
-    const cashDeposits = cashAdjustments
-      .filter((c) => c.type === 'deposit' && c.paymentMethod === method)
-      .reduce((s, c) => s + c.amountXof, 0);
-    const cashWithdrawals = cashAdjustments
-      .filter((c) => c.type === 'withdrawal' && c.paymentMethod === method)
-      .reduce((s, c) => s + c.amountXof, 0);
-
-    return {
-      method,
-      balance: inflows + cashDeposits - outflowsBuy - outflowsExp - cashWithdrawals,
-    };
+  const bilanMetrics = computeBilanMetrics({
+    transactions,
+    expenses,
+    cashAdjustments,
+    clients,
+    stockMovements,
+    buyPrice24kXof: shop.buyPrice24kXof,
+    period,
   });
 
-  const totalBuyPeriod = periodTx
-    .filter((t) => t.type === 'buy')
-    .reduce((s, t) => s + t.totalXof, 0);
-  const totalSellPeriod = periodTx
-    .filter((t) => t.type === 'sell')
-    .reduce((s, t) => s + t.totalXof, 0);
-  const totalExpPeriod = periodExp.reduce((s, e) => s + e.amountXof, 0);
+  const {
+    periodTx,
+    periodExp,
+    totalBuyPeriod,
+    totalSellPeriod,
+    totalExpPeriod,
+    estimatedNetProfit,
+    todayBuyCount,
+    todaySellCount,
+    todayBuyTotal,
+    todaySellTotal,
+    todayNetProfit,
+    channelBalances: balances,
+  } = bilanMetrics.summary;
 
-  // Calcul coût d'achat moyen pondéré de l'or fin (24K net) pour la vraie marge sur ventes
-  const allBuys = activeTx.filter((t) => t.type === 'buy' && t.netPureWeightGrams > 0);
-  const totalBuyPureGrams = allBuys.reduce((s, t) => s + t.netPureWeightGrams, 0);
-  const totalBuyAmountAll = allBuys.reduce((s, t) => s + t.totalXof, 0);
-  const avgBuyCostPerPureGramXof =
-    totalBuyPureGrams > 0 ? totalBuyAmountAll / totalBuyPureGrams : shop.buyPrice24kXof;
-
-  const periodSoldPureGrams = periodTx
-    .filter((t) => t.type === 'sell')
-    .reduce((s, t) => s + t.netPureWeightGrams, 0);
-  const cogsPeriodXof = Math.round(periodSoldPureGrams * avgBuyCostPerPureGramXof);
-  const estimatedNetProfit = totalSellPeriod - cogsPeriodXof - totalExpPeriod;
-
-  // Daily activity dashboard (current day)
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const todayTx = activeTx.filter((t) => t.txDate.slice(0, 10) === todayKey);
-  const todayExp = expenses.filter((e) => e.expenseDate === todayKey);
-  const todayBuys = todayTx.filter((t) => t.type === 'buy');
-  const todaySells = todayTx.filter((t) => t.type === 'sell');
-  const todayBuyTotal = todayBuys.reduce((s, t) => s + t.totalXof, 0);
-  const todaySellTotal = todaySells.reduce((s, t) => s + t.totalXof, 0);
-  const todayExpTotal = todayExp.reduce((s, e) => s + e.amountXof, 0);
-  const todaySoldPureGrams = todaySells.reduce((s, t) => s + t.netPureWeightGrams, 0);
-  const todayNetProfit =
-    todaySellTotal - Math.round(todaySoldPureGrams * avgBuyCostPerPureGramXof) - todayExpTotal;
+  const channels: PaymentMethod[] = ['cash', 'orange_money', 'moov_money', 'bank'];
 
   const shortChannelLabel = (method: PaymentMethod) => {
     if (method === 'cash') return 'Espèces';
@@ -133,7 +95,7 @@ export function FinanceView() {
       amountXof: Number.parseFloat(amount) || 0,
       paymentMethod,
       description,
-      expenseDate: new Date().toISOString().slice(0, 10),
+      expenseDate: getLocalDateKey(),
     });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message || 'Vérifiez votre saisie.');
@@ -153,7 +115,7 @@ export function FinanceView() {
       amountXof: Number.parseFloat(cashAmount) || 0,
       paymentMethod: cashMethod,
       description: cashDesc,
-      entryDate: new Date().toISOString().slice(0, 10),
+      entryDate: getLocalDateKey(),
     });
     if (!parsed.success) {
       setCashError(parsed.error.issues[0]?.message || 'Vérifiez votre saisie.');
@@ -187,7 +149,7 @@ export function FinanceView() {
         <div className="grid grid-cols-3 gap-1.5 pt-1.5">
           <div className="min-w-0">
             <p className="text-[11px] text-slate-400 truncate">
-              Achats ({todayBuys.length})
+              Achats ({todayBuyCount})
             </p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-amber-400 truncate">
               {formatXof(todayBuyTotal)}
@@ -195,7 +157,7 @@ export function FinanceView() {
           </div>
           <div className="min-w-0">
             <p className="text-[11px] text-slate-400 truncate">
-              Ventes ({todaySells.length})
+              Ventes ({todaySellCount})
             </p>
             <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-emerald-400 truncate">
               {formatXof(todaySellTotal)}
@@ -261,24 +223,46 @@ export function FinanceView() {
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => exportTransactionsCsv(periodTx, periodExp, shop.name)}
-              className="min-h-[28px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+              title="Exporter les opérations de la période en CSV"
+              className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 whitespace-nowrap hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <FileDown className="w-3.5 h-3.5" />
               CSV
             </button>
             <button
               type="button"
-              onClick={() =>
-                generateFinancialReportPdf(shop, periodTx, periodExp, periodLabel)
-              }
-              className="min-h-[28px] px-2 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+              onClick={() => setShowBilanPreview(true)}
+              title="Aperçu A4 et impression directe du bilan financier"
+              className="min-h-[32px] px-2.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 text-xs font-bold flex items-center gap-1 whitespace-nowrap hover:bg-amber-100 dark:hover:bg-amber-950/60"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              Bilan PDF
+              <Eye className="w-3.5 h-3.5" />
+              Aperçu A4
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                generateFinancialReportPdf(shop, periodTx, periodExp, periodLabel, {
+                  period,
+                  operatorName,
+                  bilan: bilanMetrics,
+                });
+                setPdfDownloaded(true);
+                window.setTimeout(() => setPdfDownloaded(false), 2200);
+              }}
+              title="Générer et télécharger le bilan financier actuel au format PDF A4"
+              aria-label="Télécharger le bilan financier PDF (A4)"
+              className="min-h-[32px] px-3 rounded-lg bg-slate-950 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              {pdfDownloaded ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-slate-950 shrink-0" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{pdfDownloaded ? 'Bilan PDF prêt' : 'Télécharger Bilan PDF'}</span>
             </button>
           </div>
         </div>
@@ -550,28 +534,29 @@ export function FinanceView() {
                     <span className="font-mono font-bold tabular-nums text-xs text-red-700 dark:text-red-400">
                       -{formatXof(e.amountXof)}
                     </span>
-                    {confirmDeleteId === e.id ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          deleteExpense(e.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="min-h-[26px] px-1.5 rounded-md bg-red-700 text-white text-[11px] font-bold"
-                      >
-                        {t(lang, 'confirm')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(e.id)}
-                        aria-label={t(lang, 'deleteLabel')}
-                        title={t(lang, 'deleteLabel')}
-                        className="min-h-[26px] min-w-[26px] flex items-center justify-center rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    {role === 'admin' &&
+                      (confirmDeleteId === e.id ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteExpense(e.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="min-h-[26px] px-1.5 rounded-md bg-red-700 text-white text-[11px] font-bold"
+                        >
+                          {t(lang, 'confirm')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(e.id)}
+                          aria-label={t(lang, 'deleteLabel')}
+                          title={t(lang, 'deleteLabel')}
+                          className="min-h-[26px] min-w-[26px] flex items-center justify-center rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ))}
                   </div>
                 </div>
               ))}
@@ -579,6 +564,16 @@ export function FinanceView() {
           )}
         </div>
       </div>
+
+      <PrintBilanSheet
+        open={showBilanPreview}
+        onClose={() => setShowBilanPreview(false)}
+        shop={shop}
+        period={period}
+        periodLabel={periodLabel}
+        operatorName={operatorName}
+        bilan={bilanMetrics}
+      />
     </div>
   );
 }

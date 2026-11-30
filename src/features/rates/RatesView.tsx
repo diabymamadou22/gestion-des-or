@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, Globe, Lock, RefreshCw } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -15,36 +15,68 @@ export function RatesView() {
   const updateDailyRates = useAppStore((s) => s.updateDailyRates);
   const refreshLiveRates = useAppStore((s) => s.refreshLiveRates);
 
-  const [buyPrice, setBuyPrice] = useState(String(shop.buyPrice24kXof));
-  const [sellPrice, setSellPrice] = useState(String(shop.sellPrice24kXof));
-  const [worldGold, setWorldGold] = useState(String(shop.worldGoldUsdOz));
+  const [buyPrice, setBuyPrice] = useState(
+    shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : ''
+  );
+  const [sellPrice, setSellPrice] = useState(
+    shop.sellPrice24kXof > 0 ? String(shop.sellPrice24kXof) : ''
+  );
+  const [worldGold, setWorldGold] = useState(
+    shop.worldGoldUsdOz > 0 ? String(shop.worldGoldUsdOz) : ''
+  );
   const [usdToXof, setUsdToXof] = useState(String(shop.usdToXof));
   const [eurToXof, setEurToXof] = useState(String(shop.eurToXof));
   const [marginPct, setMarginPct] = useState(String(shop.marginPercent));
-  const [alertThreshold, setAlertThreshold] = useState(String(shop.alertThresholdXof));
+  const [alertThreshold, setAlertThreshold] = useState(
+    shop.alertThresholdXof > 0 ? String(shop.alertThresholdXof) : ''
+  );
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBuyPrice(shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : '');
+    setSellPrice(shop.sellPrice24kXof > 0 ? String(shop.sellPrice24kXof) : '');
+    setWorldGold(shop.worldGoldUsdOz > 0 ? String(shop.worldGoldUsdOz) : '');
+    setUsdToXof(String(shop.usdToXof));
+    setEurToXof(String(shop.eurToXof));
+    setMarginPct(String(shop.marginPercent));
+    setAlertThreshold(shop.alertThresholdXof > 0 ? String(shop.alertThresholdXof) : '');
+  }, [
+    shop.buyPrice24kXof,
+    shop.sellPrice24kXof,
+    shop.worldGoldUsdOz,
+    shop.usdToXof,
+    shop.eurToXof,
+    shop.marginPercent,
+    shop.alertThresholdXof,
+  ]);
 
   const isAdmin = role === 'admin';
 
   const handleFetchWorld = async () => {
+    if (!isAdmin) return;
     setFetching(true);
+    setErrorMsg(null);
     await refreshLiveRates();
     const latest = useAppStore.getState().shop;
-    setWorldGold(String(latest.worldGoldUsdOz));
+    setWorldGold(latest.worldGoldUsdOz > 0 ? String(latest.worldGoldUsdOz) : '');
     setUsdToXof(String(latest.usdToXof));
     setEurToXof(String(latest.eurToXof));
 
-    const m = Number.parseFloat(marginPct) || 3.5;
-    setBuyPrice(String(computeWorldGramPriceXof(latest.worldGoldUsdOz, latest.usdToXof, m, 'buy')));
-    setSellPrice(String(computeWorldGramPriceXof(latest.worldGoldUsdOz, latest.usdToXof, m, 'sell')));
+    if (latest.worldGoldUsdOz > 0 && latest.usdToXof > 0) {
+      const m = Number.parseFloat(marginPct) || 0;
+      setBuyPrice(String(computeWorldGramPriceXof(latest.worldGoldUsdOz, latest.usdToXof, m, 'buy')));
+      setSellPrice(String(computeWorldGramPriceXof(latest.worldGoldUsdOz, latest.usdToXof, m, 'sell')));
+    }
     setFetching(false);
   };
 
   const handleApplyWorldMargin = () => {
     const w = Number.parseFloat(worldGold) || shop.worldGoldUsdOz;
     const u = Number.parseFloat(usdToXof) || shop.usdToXof;
+    if (w <= 0 || u <= 0) return;
     const m = Number.parseFloat(marginPct) || 0;
     setBuyPrice(String(computeWorldGramPriceXof(w, u, m, 'buy')));
     setSellPrice(String(computeWorldGramPriceXof(w, u, m, 'sell')));
@@ -53,23 +85,34 @@ export function RatesView() {
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin) return;
+    setErrorMsg(null);
+
+    const parsedBuy = Number.parseFloat(buyPrice.replace(',', '.')) || 0;
+    const parsedSell = Number.parseFloat(sellPrice.replace(',', '.')) || 0;
+    if (parsedBuy <= 0 || parsedSell <= 0) {
+      setErrorMsg("Veuillez saisir vos prix d'achat et de vente 24K (supérieurs à 0).");
+      return;
+    }
+
     updateDailyRates({
-      buyPrice24kXof: Number.parseFloat(buyPrice) || shop.buyPrice24kXof,
-      sellPrice24kXof: Number.parseFloat(sellPrice) || shop.sellPrice24kXof,
-      worldGoldUsdOz: Number.parseFloat(worldGold) || shop.worldGoldUsdOz,
-      usdToXof: Number.parseFloat(usdToXof) || shop.usdToXof,
-      eurToXof: Number.parseFloat(eurToXof) || shop.eurToXof,
-      marginPercent: Number.parseFloat(marginPct) || 0,
-      alertThresholdXof: Number.parseFloat(alertThreshold) || 0,
+      buyPrice24kXof: parsedBuy,
+      sellPrice24kXof: parsedSell,
+      worldGoldUsdOz: Number.parseFloat(worldGold.replace(',', '.')) || 0,
+      usdToXof: Number.parseFloat(usdToXof.replace(',', '.')) || shop.usdToXof,
+      eurToXof: Number.parseFloat(eurToXof.replace(',', '.')) || shop.eurToXof,
+      marginPercent: Number.parseFloat(marginPct.replace(',', '.')) || 0,
+      alertThresholdXof: Number.parseFloat(alertThreshold.replace(',', '.')) || 0,
     });
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
 
-  const chartPoints = rateHistory.slice(-12);
+  const chartPoints = rateHistory
+    .filter((r) => r.buyPrice24kXof > 0 && r.sellPrice24kXof > 0)
+    .slice(-12);
   const allPrices = chartPoints.flatMap((r) => [r.buyPrice24kXof, r.sellPrice24kXof]);
-  const minP = Math.min(...allPrices, 45000);
-  const maxP = Math.max(...allPrices, 75000);
+  const minP = allPrices.length ? Math.max(0, Math.min(...allPrices) - 1000) : 0;
+  const maxP = allPrices.length ? Math.max(...allPrices) + 1000 : 0;
   const span = Math.max(1000, maxP - minP);
 
   const toCoords = (vals: number[]) =>
@@ -129,6 +172,12 @@ export function RatesView() {
           )}
         </div>
 
+        {errorMsg && (
+          <div className="px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-semibold text-red-800 dark:text-red-200">
+            {errorMsg}
+          </div>
+        )}
+
         {savedNotice && (
           <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
             Prix du jour enregistrés.
@@ -143,9 +192,11 @@ export function RatesView() {
             <input
               type="number"
               inputMode="decimal"
+              min="1"
               disabled={!isAdmin}
               value={buyPrice}
               onChange={(e) => setBuyPrice(e.target.value)}
+              placeholder="Votre prix achat"
               className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60"
             />
           </div>
@@ -156,9 +207,11 @@ export function RatesView() {
             <input
               type="number"
               inputMode="decimal"
+              min="1"
               disabled={!isAdmin}
               value={sellPrice}
               onChange={(e) => setSellPrice(e.target.value)}
+              placeholder="Votre prix vente"
               className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60"
             />
           </div>
@@ -166,7 +219,11 @@ export function RatesView() {
 
         <p className="text-xs font-mono text-slate-600 dark:text-slate-400">
           Écart achat / vente :{' '}
-          <strong className="text-slate-950 dark:text-white">{formatXof(spreadXof)} / g</strong>
+          <strong className="text-slate-950 dark:text-white">
+            {(Number.parseFloat(buyPrice) || 0) > 0 && (Number.parseFloat(sellPrice) || 0) > 0
+              ? `${formatXof(spreadXof)} / g`
+              : '—'}
+          </strong>
         </p>
 
         {/* Collapsible World Spot + FX + Alert */}
@@ -189,7 +246,7 @@ export function RatesView() {
                 </div>
                 <button
                   type="button"
-                  disabled={!isOnline || fetching}
+                  disabled={!isAdmin || !isOnline || fetching}
                   onClick={handleFetchWorld}
                   className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-800 dark:text-slate-200 disabled:opacity-50"
                 >
@@ -209,6 +266,7 @@ export function RatesView() {
                     disabled={!isAdmin}
                     value={worldGold}
                     onChange={(e) => setWorldGold(e.target.value)}
+                    placeholder="Optionnel"
                     className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold"
                   />
                 </div>
@@ -270,10 +328,12 @@ export function RatesView() {
                 </label>
                 <input
                   type="number"
-                  step="500"
+                  step="any"
+                  min="0"
                   disabled={!isAdmin}
                   value={alertThreshold}
                   onChange={(e) => setAlertThreshold(e.target.value)}
+                  placeholder="Seuil optionnel"
                   className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-xs sm:text-sm"
                 />
               </div>
@@ -297,6 +357,11 @@ export function RatesView() {
           <h3 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white mb-1">
             Grille par carat &amp; densité (Norme int.)
           </h3>
+          {shop.buyPrice24kXof <= 0 && shop.sellPrice24kXof <= 0 && (
+            <p className="text-[11px] text-amber-800 dark:text-amber-400 mb-1">
+              Enregistrez vos prix 24K pour afficher votre grille personnalisée.
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-xs sm:text-sm">
               <thead>
@@ -319,10 +384,14 @@ export function RatesView() {
                       {row.density.toFixed(2)}
                     </td>
                     <td className="py-1 px-1.5 text-right font-semibold text-amber-800 dark:text-amber-400 whitespace-nowrap">
-                      {formatXof(Math.round((shop.buyPrice24kXof * row.carat) / 24))}
+                      {shop.buyPrice24kXof > 0
+                        ? formatXof(Math.round((shop.buyPrice24kXof * row.carat) / 24))
+                        : '—'}
                     </td>
                     <td className="py-1 pl-1.5 text-right font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                      {formatXof(Math.round((shop.sellPrice24kXof * row.carat) / 24))}
+                      {shop.sellPrice24kXof > 0
+                        ? formatXof(Math.round((shop.sellPrice24kXof * row.carat) / 24))
+                        : '—'}
                     </td>
                   </tr>
                 ))}
@@ -339,46 +408,54 @@ export function RatesView() {
             <span className="text-[11px] text-slate-500">Vente (vert) · Achat (ambre)</span>
           </div>
 
-          <svg viewBox="0 0 600 165" className="w-full h-32 overflow-visible">
-            <line x1="20" y1="30" x2="580" y2="30" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
-            <line x1="20" y1="85" x2="580" y2="85" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
-            <line x1="20" y1="140" x2="580" y2="140" stroke="currentColor" className="text-slate-200 dark:text-slate-800" />
-            {chartPoints.length > 1 && (
-              <>
-                <polyline
-                  fill="none"
-                  stroke="#059669"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  points={toCoords(chartPoints.map((c) => c.sellPrice24kXof))}
-                />
-                <polyline
-                  fill="none"
-                  stroke="#b45309"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  points={toCoords(chartPoints.map((c) => c.buyPrice24kXof))}
-                />
-              </>
-            )}
-            {chartPoints.map((c, idx) => {
-              const x = chartPoints.length > 1 ? (idx / (chartPoints.length - 1)) * 560 + 20 : 300;
-              const ySell = 140 - ((c.sellPrice24kXof - minP) / span) * 110;
-              const yBuy = 140 - ((c.buyPrice24kXof - minP) / span) * 110;
-              return (
-                <g key={c.id}>
-                  <circle cx={x} cy={ySell} r="4" fill="#059669" />
-                  <circle cx={x} cy={yBuy} r="4" fill="#b45309" />
-                </g>
-              );
-            })}
-          </svg>
-          <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-0.5">
-            <span>Min: {formatXof(minP)}</span>
-            <span>Max: {formatXof(maxP)}</span>
-          </div>
+          {chartPoints.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              Aucun tarif enregistré. Vos prix enregistrés traceront l&apos;évolution ici.
+            </p>
+          ) : (
+            <>
+              <svg viewBox="0 0 600 165" className="w-full h-32 overflow-visible">
+                <line x1="20" y1="30" x2="580" y2="30" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
+                <line x1="20" y1="85" x2="580" y2="85" stroke="currentColor" className="text-slate-200 dark:text-slate-800" strokeDasharray="4 4" />
+                <line x1="20" y1="140" x2="580" y2="140" stroke="currentColor" className="text-slate-200 dark:text-slate-800" />
+                {chartPoints.length > 1 && (
+                  <>
+                    <polyline
+                      fill="none"
+                      stroke="#059669"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={toCoords(chartPoints.map((c) => c.sellPrice24kXof))}
+                    />
+                    <polyline
+                      fill="none"
+                      stroke="#b45309"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={toCoords(chartPoints.map((c) => c.buyPrice24kXof))}
+                    />
+                  </>
+                )}
+                {chartPoints.map((c, idx) => {
+                  const x = chartPoints.length > 1 ? (idx / (chartPoints.length - 1)) * 560 + 20 : 300;
+                  const ySell = 140 - ((c.sellPrice24kXof - minP) / span) * 110;
+                  const yBuy = 140 - ((c.buyPrice24kXof - minP) / span) * 110;
+                  return (
+                    <g key={c.id}>
+                      <circle cx={x} cy={ySell} r="4" fill="#059669" />
+                      <circle cx={x} cy={yBuy} r="4" fill="#b45309" />
+                    </g>
+                  );
+                })}
+              </svg>
+              <div className="flex justify-between text-[11px] font-mono text-slate-500 mt-0.5">
+                <span>Min: {formatXof(minP)}</span>
+                <span>Max: {formatXof(maxP)}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

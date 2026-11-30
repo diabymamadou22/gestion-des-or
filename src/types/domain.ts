@@ -34,6 +34,8 @@ export interface WeighingLotRow {
   unitPriceForCaratXof: number;
   totalXof: number;
   goldForm: GoldForm;
+  lossPercent?: number;
+  pureGrams?: number;
 }
 
 export interface UserProfile {
@@ -222,6 +224,8 @@ export interface ConverterSnapshot {
   totalXof: number;
   totalUsd: number;
   totalEur: number;
+  exactTotalXof?: number;
+  notesHint?: string;
 }
 
 export type SyncEntityCollection =
@@ -230,6 +234,7 @@ export type SyncEntityCollection =
   | 'clients'
   | 'stockMovements'
   | 'expenses'
+  | 'cashAdjustments'
   | 'rateHistory'
   | 'auditLogs';
 

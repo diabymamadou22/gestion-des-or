@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction, TransactionType } from '../../types/domain';
+import { getLocalDateKey } from '../../utils/financeMath';
 import { formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod, t } from '../../utils/i18n';
 import {
@@ -28,7 +29,7 @@ export function TransactionsView({
   embedded?: boolean;
 }) {
   const transactions = useAppStore((s) => s.transactions);
-  const expenses = useAppStore((s) => s.expenses);
+  const clients = useAppStore((s) => s.clients);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
   const lang = useAppStore((s) => s.profile.preferredLang);
@@ -39,6 +40,13 @@ export function TransactionsView({
   const recordTransactionPayment = useAppStore((s) => s.recordTransactionPayment);
   const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
 
+  const findClientForTx = (tx: GoldTransaction) =>
+    clients.find(
+      (c) =>
+        (tx.clientId && c.id === tx.clientId) ||
+        c.name.trim().toLowerCase() === tx.clientName.trim().toLowerCase()
+    ) ?? null;
+
   const [statusFilter, setStatusFilter] = useState<'all' | 'settled' | 'unpaid' | 'cancelled'>('all');
   const [search, setSearch] = useState('');
   const [selectedTx, setSelectedTx] = useState<GoldTransaction | null>(null);
@@ -47,12 +55,12 @@ export function TransactionsView({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const isBuy = mode === 'buy';
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = getLocalDateKey();
   const modeTransactions = transactions.filter((tx) => tx.type === mode);
   const activeModeTx = modeTransactions.filter((tx) => tx.status === 'active');
 
   const todayTotalXof = activeModeTx
-    .filter((tx) => tx.txDate.slice(0, 10) === todayKey)
+    .filter((tx) => getLocalDateKey(tx.txDate) === todayKey)
     .reduce((sum, tx) => sum + tx.totalXof, 0);
   const totalModeXof = activeModeTx.reduce((sum, tx) => sum + tx.totalXof, 0);
   const totalModePureGrams = activeModeTx.reduce((sum, tx) => sum + tx.netPureWeightGrams, 0);
@@ -166,7 +174,7 @@ export function TransactionsView({
           </div>
           <button
             type="button"
-            onClick={() => exportTransactionsCsv(modeTransactions, expenses, shop.name)}
+            onClick={() => exportTransactionsCsv(filtered, [], shop.name)}
             className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
           >
             CSV
@@ -268,7 +276,7 @@ export function TransactionsView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => generateReceiptPdf(tx, shop, lang)}
+                        onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                         aria-label="Reçu PDF"
                         className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                       >
@@ -283,7 +291,7 @@ export function TransactionsView({
                       >
                         <Share2 className="w-3.5 h-3.5" />
                       </a>
-                      {tx.status === 'active' && (
+                      {role === 'admin' && tx.status === 'active' && (
                         <button
                           type="button"
                           onClick={() => setEditingTransaction(tx)}
@@ -304,28 +312,29 @@ export function TransactionsView({
                       >
                         Détails
                       </button>
-                      {confirmDeleteId === tx.id ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteTransaction(tx.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
-                        >
-                          Confirmer
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(tx.id)}
-                          aria-label="Supprimer opération"
-                          title="Supprimer"
-                          className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      {role === 'admin' &&
+                        (confirmDeleteId === tx.id ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteTransaction(tx.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
+                          >
+                            Confirmer
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(tx.id)}
+                            aria-label="Supprimer opération"
+                            title="Supprimer"
+                            className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        ))}
                     </div>
                   </div>
                 </div>
@@ -423,7 +432,7 @@ export function TransactionsView({
                             </button>
                             <button
                               type="button"
-                              onClick={() => generateReceiptPdf(tx, shop, lang)}
+                              onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                               title="Télécharger PDF"
                               className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
                             >
@@ -438,7 +447,7 @@ export function TransactionsView({
                             >
                               <Share2 className="w-3.5 h-3.5" />
                             </a>
-                            {tx.status === 'active' && (
+                            {role === 'admin' && tx.status === 'active' && (
                               <button
                                 type="button"
                                 onClick={() => setEditingTransaction(tx)}
@@ -458,27 +467,28 @@ export function TransactionsView({
                             >
                               Détails
                             </button>
-                            {confirmDeleteId === tx.id ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  deleteTransaction(tx.id);
-                                  setConfirmDeleteId(null);
-                                }}
-                                className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
-                              >
-                                Confirmer
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(tx.id)}
-                                title="Supprimer l'opération"
-                                className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 text-red-700 dark:text-red-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            {role === 'admin' &&
+                              (confirmDeleteId === tx.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    deleteTransaction(tx.id);
+                                    setConfirmDeleteId(null);
+                                  }}
+                                  className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
+                                >
+                                  Confirmer
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(tx.id)}
+                                  title="Supprimer l'opération"
+                                  className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 text-red-700 dark:text-red-400"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              ))}
                           </div>
                         </td>
                       </tr>
@@ -559,7 +569,7 @@ export function TransactionsView({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               <button
                 type="button"
-                onClick={() => generateReceiptPdf(selectedTx, shop, lang)}
+                onClick={() => generateReceiptPdf(selectedTx, shop, lang, 'a4', findClientForTx(selectedTx))}
                 className="min-h-[34px] rounded-lg bg-slate-950 dark:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1"
               >
                 <FileDown className="w-3.5 h-3.5" />
@@ -581,7 +591,7 @@ export function TransactionsView({
                 <Printer className="w-3.5 h-3.5" />
                 {t(lang, 'printThermal')}
               </button>
-              {selectedTx.status === 'active' && (
+              {role === 'admin' && selectedTx.status === 'active' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -658,43 +668,45 @@ export function TransactionsView({
               </div>
             )}
 
-            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">
-                Supprime l&apos;opération et ajuste le stock.
-              </span>
-              {confirmDeleteId === selectedTx.id ? (
-                <div className="flex items-center gap-1.5 shrink-0">
+            {role === 'admin' && (
+              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Supprime l&apos;opération et ajuste le stock.
+                </span>
+                {confirmDeleteId === selectedTx.id ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                    >
+                      Garder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteTransaction(selectedTx.id);
+                        setConfirmDeleteId(null);
+                        setSelectedTx(null);
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Confirmer
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
-                  >
-                    Garder
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      deleteTransaction(selectedTx.id);
-                      setConfirmDeleteId(null);
-                      setSelectedTx(null);
-                    }}
-                    className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1"
+                    onClick={() => setConfirmDeleteId(selectedTx.id)}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1 shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Confirmer
+                    Supprimer
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(selectedTx.id)}
-                  className="min-h-[32px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1 shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Supprimer
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -458,3 +458,208 @@ export function calculateMaliExcelRow(params: {
   };
 }
 
+export interface AggregatedWeighingLots {
+  totalWeightGrams: number;
+  totalWaterGrams: number;
+  density?: number;
+  weightedCarat: number;
+  weightedLossPercent: number;
+  totalNetPureGrams: number;
+  effectiveBase24kXof: number;
+  totalAmountXof: number;
+  notesHint: string;
+}
+
+export function aggregateWeighingLots(
+  rows: Array<{
+    label: string;
+    base24kXof: number;
+    weightGrams: number;
+    waterGrams: number;
+    carat: number;
+    totalXof: number;
+    lossPercent?: number;
+    pureGrams?: number;
+  }>,
+  fallbackBase24k = 0
+): AggregatedWeighingLots {
+  const totalWeightGrams = rows.reduce((s, r) => s + Math.max(0, r.weightGrams), 0);
+  const totalAmountXof = rows.reduce((s, r) => s + Math.max(0, r.totalXof), 0);
+  const totalWaterGrams = rows.reduce((s, r) => s + Math.max(0, r.waterGrams), 0);
+
+  if (totalWeightGrams <= 0 || rows.length === 0) {
+    return {
+      totalWeightGrams: 0,
+      totalWaterGrams: 0,
+      weightedCarat: 22,
+      weightedLossPercent: 0,
+      totalNetPureGrams: 0,
+      effectiveBase24kXof: fallbackBase24k,
+      totalAmountXof: 0,
+      notesHint: '',
+    };
+  }
+
+  const totalGrossPure = rows.reduce(
+    (s, r) => s + Math.max(0, r.weightGrams) * (r.carat / 24),
+    0
+  );
+  const totalNetPureGrams = rows.reduce((s, r) => {
+    if (typeof r.pureGrams === 'number' && Number.isFinite(r.pureGrams)) {
+      return s + Math.max(0, r.pureGrams);
+    }
+    const lossFactor = 1 - Math.min(50, Math.max(0, r.lossPercent ?? 0)) / 100;
+    return s + Math.max(0, r.weightGrams) * (r.carat / 24) * lossFactor;
+  }, 0);
+
+  const weightedCarat = (totalGrossPure / totalWeightGrams) * 24;
+  const weightedLossPercent =
+    totalGrossPure > 0
+      ? Math.max(0, Math.min(50, (1 - totalNetPureGrams / totalGrossPure) * 100))
+      : 0;
+  const effectiveBase24kXof =
+    totalNetPureGrams > 0
+      ? Math.round(totalAmountXof / totalNetPureGrams)
+      : rows[0]?.base24kXof || fallbackBase24k;
+
+  const notesHint = rows
+    .map(
+      (r) =>
+        `${r.label}: ${r.weightGrams.toFixed(2)}g (${r.carat.toFixed(1)}K${
+          r.lossPercent ? `, perte ${r.lossPercent}%` : ''
+        })`
+    )
+    .join(' · ')
+    .slice(0, 480);
+
+  return {
+    totalWeightGrams,
+    totalWaterGrams,
+    density: totalWaterGrams > 0 ? Number((totalWeightGrams / totalWaterGrams).toFixed(4)) : undefined,
+    weightedCarat: Number(weightedCarat.toFixed(2)),
+    weightedLossPercent: Number(weightedLossPercent.toFixed(2)),
+    totalNetPureGrams,
+    effectiveBase24kXof,
+    totalAmountXof,
+    notesHint,
+  };
+}
+
+const FR_UNITS = [
+  'zéro',
+  'un',
+  'deux',
+  'trois',
+  'quatre',
+  'cinq',
+  'six',
+  'sept',
+  'huit',
+  'neuf',
+  'dix',
+  'onze',
+  'douze',
+  'treize',
+  'quatorze',
+  'quinze',
+  'seize',
+  'dix-sept',
+  'dix-huit',
+  'dix-neuf',
+];
+
+const FR_TENS = [
+  '',
+  'dix',
+  'vingt',
+  'trente',
+  'quarante',
+  'cinquante',
+  'soixante',
+  'soixante',
+  'quatre-vingt',
+  'quatre-vingt',
+];
+
+function underHundredToFrench(n: number, allowPluralQuatreVingt: boolean): string {
+  if (n < 20) return FR_UNITS[n];
+  const ten = Math.floor(n / 10);
+  const unit = n % 10;
+
+  if (ten === 7 || ten === 9) {
+    const baseTen = FR_TENS[ten];
+    const remainder = 10 + unit;
+    if (ten === 7 && unit === 1) return `${baseTen} et onze`;
+    return `${baseTen}-${FR_UNITS[remainder]}`;
+  }
+
+  if (ten === 8) {
+    if (unit === 0) return allowPluralQuatreVingt ? 'quatre-vingts' : 'quatre-vingt';
+    return `quatre-vingt-${FR_UNITS[unit]}`;
+  }
+
+  if (unit === 0) return FR_TENS[ten];
+  if (unit === 1) return `${FR_TENS[ten]} et un`;
+  return `${FR_TENS[ten]}-${FR_UNITS[unit]}`;
+}
+
+function underThousandToFrench(n: number, isFinalGroup: boolean): string {
+  if (n === 0) return '';
+  const hundreds = Math.floor(n / 100);
+  const rest = n % 100;
+  const parts: string[] = [];
+
+  if (hundreds === 1) {
+    parts.push('cent');
+  } else if (hundreds > 1) {
+    parts.push(rest === 0 && isFinalGroup ? `${FR_UNITS[hundreds]} cents` : `${FR_UNITS[hundreds]} cent`);
+  }
+
+  if (rest > 0) {
+    parts.push(underHundredToFrench(rest, isFinalGroup));
+  }
+
+  return parts.join(' ');
+}
+
+/**
+ * Convertit un montant entier (en FCFA) en toutes lettres selon l'orthographe française standard.
+ */
+export function amountToFrenchWords(amount: number): string {
+  if (!Number.isFinite(amount)) return 'Zéro';
+  const rounded = Math.round(Math.abs(amount));
+  if (rounded === 0) return 'Zéro';
+
+  const parts: string[] = [];
+  let rem = rounded;
+
+  const scales: Array<{ value: number; singular: string; plural: string }> = [
+    { value: 1_000_000_000, singular: 'milliard', plural: 'milliards' },
+    { value: 1_000_000, singular: 'million', plural: 'millions' },
+    { value: 1_000, singular: 'mille', plural: 'mille' },
+  ];
+
+  for (const scale of scales) {
+    const count = Math.floor(rem / scale.value);
+    if (count > 0) {
+      rem %= scale.value;
+      if (scale.value === 1_000 && count === 1) {
+        parts.push('mille');
+      } else {
+        const chunk = underThousandToFrench(count, false);
+        const label = count > 1 ? scale.plural : scale.singular;
+        parts.push(`${chunk} ${label}`);
+      }
+    }
+  }
+
+  if (rem > 0) {
+    parts.push(underThousandToFrench(rem, true));
+  }
+
+  const text = parts.join(' ').trim();
+  const capitalized = text.charAt(0).toUpperCase() + text.slice(1);
+  return amount < 0 ? `Moins ${capitalized.toLowerCase()}` : capitalized;
+}
+
+

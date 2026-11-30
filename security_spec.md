@@ -21,4 +21,4 @@
 9. **Terminal State Bypass**: Employee updates cancelled transaction back to `status: "active"` -> Blocked by terminal state lock.
 10. **Audit Log Tampering**: User deletes or updates `/shops/shopA/auditLogs/log1` -> Blocked by append-only audit rule.
 11. **Unbounded Array Injection**: Shop created with `memberUids` of 25 strings or non-string element -> Blocked by `size() <= 20` and element type guard.
-12. **Unverified Email Spoof**: Token with `email: "diabymamadou3344@gmail.com"` and `email_verified: false` -> Blocked by `request.auth.token.email_verified == true`.
+12. **Unverified Email Spoof**: Token with `email: "diaby607622@gmail.com"` and `email_verified: false` -> Blocked by `request.auth.token.email_verified == true`.

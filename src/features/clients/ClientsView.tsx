@@ -17,8 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import type { ClientContact, ClientKind } from '../../types/domain';
+import type { ClientContact, ClientKind, PaymentMethod } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
+import { labelPaymentMethod } from '../../utils/i18n';
 import { ClientInputSchema, compressImageFile } from '../../utils/validation';
 
 const MALI_LOCALITIES = ['Bamako', 'Kangaba', 'Kéniéba', 'Yanfolila', 'Kayes', 'Sikasso'];
@@ -29,10 +30,27 @@ const CLIENT_KINDS: { value: ClientKind; label: string; short: string }[] = [
   { value: 'both', label: 'Vendeur & Acheteur', short: 'Mixte' },
 ];
 
+function normalizePhoneForWhatsapp(raw?: string): string {
+  let digits = (raw || '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.length === 8) digits = `223${digits}`;
+  return digits;
+}
+
+function isClientTxMatch(
+  client: ClientContact,
+  tx: { clientId?: string; clientName: string }
+): boolean {
+  if (tx.clientId) return tx.clientId === client.id;
+  return tx.clientName.trim().toLowerCase() === client.name.trim().toLowerCase();
+}
+
 export function ClientsView() {
   const clients = useAppStore((s) => s.clients);
   const transactions = useAppStore((s) => s.transactions);
   const shop = useAppStore((s) => s.shop);
+  const role = useAppStore((s) => s.profile.role);
+  const lang = useAppStore((s) => s.profile.preferredLang);
   const upsertClient = useAppStore((s) => s.upsertClient);
   const deleteClient = useAppStore((s) => s.deleteClient);
   const recordClientSettlement = useAppStore((s) => s.recordClientSettlement);
@@ -55,6 +73,7 @@ export function ClientsView() {
   const [formError, setFormError] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [settleAmount, setSettleAmount] = useState('');
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
 
   const totalReceivable = clients
     .filter((c) => c.balanceXof > 0)
@@ -173,14 +192,12 @@ export function ClientsView() {
       c.balanceXof > 0
         ? `Bonjour ${c.name}, rappel aimable de ${shop.name} concernant le solde restant de ${formatXof(c.balanceXof)}. Merci.`
         : `Bonjour ${c.name}, message de ${shop.name} concernant votre crédit en cours de ${formatXof(Math.abs(c.balanceXof))}.`;
-    const cleanPhone = (c.phone || '').replace(/[^0-9]/g, '');
+    const cleanPhone = normalizePhoneForWhatsapp(c.phone);
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
   };
 
   const selectedClientTxs = selectedClient
-    ? transactions.filter(
-        (tx) => tx.clientId === selectedClient.id || tx.clientName === selectedClient.name
-      )
+    ? transactions.filter((tx) => isClientTxMatch(selectedClient, tx))
     : [];
 
   return (
@@ -559,9 +576,7 @@ export function ClientsView() {
           </div>
         ) : (
           filtered.map((c) => {
-            const clientTxCount = transactions.filter(
-              (tx) => tx.clientId === c.id || tx.clientName === c.name
-            ).length;
+            const clientTxCount = transactions.filter((tx) => isClientTxMatch(c, tx)).length;
             return (
               <div
                 key={c.id}
@@ -635,28 +650,29 @@ export function ClientsView() {
                     >
                       Fiche
                     </button>
-                    {confirmDeleteId === c.id ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          deleteClient(c.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
-                      >
-                        OK
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(c.id)}
-                        aria-label="Supprimer client"
-                        title="Supprimer fiche client"
-                        className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    {role === 'admin' &&
+                      (confirmDeleteId === c.id ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteClient(c.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="min-h-[30px] px-2 rounded-lg bg-red-700 text-white text-xs font-bold"
+                        >
+                          OK
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(c.id)}
+                          aria-label="Supprimer client"
+                          title="Supprimer fiche client"
+                          className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      ))}
                   </div>
                 </div>
               </div>
@@ -720,8 +736,25 @@ export function ClientsView() {
             <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Solde actuel :{' '}
-                  <span className="font-mono font-bold">{formatXof(selectedClient.balanceXof)}</span>
+                  {selectedClient.balanceXof > 0 ? (
+                    <>
+                      Client nous doit :{' '}
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                        {formatXof(selectedClient.balanceXof)}
+                      </span>
+                    </>
+                  ) : selectedClient.balanceXof < 0 ? (
+                    <>
+                      Nous devons :{' '}
+                      <span className="font-mono font-bold text-red-700 dark:text-red-400">
+                        {formatXof(Math.abs(selectedClient.balanceXof))}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Compte soldé : <span className="font-mono font-bold">0 FCFA</span>
+                    </>
+                  )}
                 </p>
                 {selectedClient.balanceXof !== 0 && (
                   <button
@@ -730,7 +763,8 @@ export function ClientsView() {
                       recordClientSettlement(
                         selectedClient.id,
                         -selectedClient.balanceXof,
-                        'Solde complet'
+                        'Solde complet',
+                        settleMethod
                       );
                       setSelectedClient(null);
                     }}
@@ -740,20 +774,37 @@ export function ClientsView() {
                   </button>
                 )}
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
+                <select
+                  aria-label="Canal de règlement"
+                  value={settleMethod}
+                  onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
+                  className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+                >
+                  {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
+                    <option key={m} value={m}>
+                      {labelPaymentMethod(m, lang)}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="number"
                   value={settleAmount}
                   onChange={(e) => setSettleAmount(e.target.value)}
                   placeholder="Ajustement (+/- FCFA)"
-                  className="flex-1 min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm"
+                  className="flex-1 min-w-[120px] min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs sm:text-sm"
                 />
                 <button
                   type="button"
                   onClick={() => {
                     const amt = Number.parseFloat(settleAmount);
                     if (!Number.isFinite(amt) || amt === 0) return;
-                    recordClientSettlement(selectedClient.id, amt, 'Règlement manuel');
+                    recordClientSettlement(
+                      selectedClient.id,
+                      amt,
+                      'Règlement manuel',
+                      settleMethod
+                    );
                     setSettleAmount('');
                     setSelectedClient(null);
                   }}
@@ -786,40 +837,42 @@ export function ClientsView() {
               </div>
             )}
 
-            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-1.5">
-              {confirmDeleteId === selectedClient.id ? (
-                <div className="flex items-center gap-1.5">
+            {role === 'admin' && (
+              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-1.5">
+                {confirmDeleteId === selectedClient.id ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                    >
+                      Garder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteClient(selectedClient.id);
+                        setConfirmDeleteId(null);
+                        setSelectedClient(null);
+                      }}
+                      className="min-h-[30px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Confirmer
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
-                  >
-                    Garder
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      deleteClient(selectedClient.id);
-                      setConfirmDeleteId(null);
-                      setSelectedClient(null);
-                    }}
-                    className="min-h-[30px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1"
+                    onClick={() => setConfirmDeleteId(selectedClient.id)}
+                    className="min-h-[30px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Confirmer
+                    Supprimer fiche
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(selectedClient.id)}
-                  className="min-h-[30px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Supprimer fiche
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

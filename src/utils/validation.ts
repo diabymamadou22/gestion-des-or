@@ -2,21 +2,27 @@ import { z } from 'zod';
 
 export const safeIdRegex = /^[a-zA-Z0-9_-]+$/;
 
-export const TransactionInputSchema = z.object({
-  type: z.enum(['buy', 'sell']),
-  clientId: z.string().max(128).optional(),
-  clientName: z.string().trim().min(1, 'Nom du client requis').max(120),
-  goldForm: z.enum(['nuggets', 'powder', 'ingot', 'jewelry']),
-  grossWeightGrams: z.number().positive('Le poids doit être positif').max(1000000),
-  purityThousandths: z.number().positive('Pureté requise').max(1000),
-  lossPercent: z.number().min(0).max(50),
-  unitPriceXof: z.number().min(0).max(100000000),
-  paidXof: z.number().min(0),
-  paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
-  txDate: z.string().min(1).max(40),
-  notes: z.string().max(500).optional(),
-  photoDataUrl: z.string().max(350000).optional(),
-});
+export const TransactionInputSchema = z
+  .object({
+    type: z.enum(['buy', 'sell']),
+    clientId: z.string().max(128).optional(),
+    clientName: z.string().trim().min(1, 'Nom du client requis').max(120),
+    goldForm: z.enum(['nuggets', 'powder', 'ingot', 'jewelry']),
+    grossWeightGrams: z.number().positive('Le poids doit être positif').max(1000000),
+    purityThousandths: z.number().positive('Pureté requise').max(1000),
+    lossPercent: z.number().min(0).max(50),
+    unitPriceXof: z.number().positive('Veuillez saisir votre prix (24K FCFA/g)').max(100000000),
+    totalXof: z.number().min(0).optional(),
+    paidXof: z.number().min(0),
+    paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+    txDate: z.string().min(1).max(40),
+    notes: z.string().max(500).optional(),
+    photoDataUrl: z.string().max(350000).optional(),
+  })
+  .refine((data) => data.totalXof === undefined || data.paidXof <= data.totalXof, {
+    message: 'Le montant payé ne peut pas dépasser le montant total',
+    path: ['paidXof'],
+  });
 
 export const ClientInputSchema = z.object({
   name: z.string().trim().min(1, 'Nom requis').max(120),

@@ -55,6 +55,7 @@
         "memberUids": { "type": "array", "description": "Bounded list of member UIDs (max 20)" },
         "defaultCurrency": { "type": "string", "enum": ["XOF", "USD", "EUR"] },
         "defaultUnit": { "type": "string", "enum": ["g", "kg", "oz", "tola", "mithqal"] },
+        "printFormat": { "type": "string", "enum": ["a4", "thermal"] },
         "lossPercent": { "type": "number" },
         "buyPrice24kXof": { "type": "number" },
         "sellPrice24kXof": { "type": "number" },
@@ -63,6 +64,7 @@
         "eurToXof": { "type": "number" },
         "marginPercent": { "type": "number" },
         "alertThresholdXof": { "type": "number" },
+        "minStockThresholds": { "type": "object", "description": "Optional per-form minimum stock alert thresholds in pure grams" },
         "nextReceiptSeq": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -174,6 +176,27 @@
       },
       "required": ["id", "shopId", "ownerId", "memberUids", "category", "amountXof", "paymentMethod", "description", "expenseDate", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
     },
+    "CashAdjustment": {
+      "title": "CashAdjustment",
+      "description": "Owner cash deposit or withdrawal movement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal"] },
+        "amountXof": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "orange_money", "moov_money", "bank"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "entryDate": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "type", "amountXof", "paymentMethod", "description", "entryDate", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
     "RateHistoryEntry": {
       "title": "RateHistoryEntry",
       "description": "Daily gold price & FX snapshot.",
@@ -211,6 +234,7 @@
         "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
         "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "details": { "type": "string", "maxLength": 400 },
+        "timestamp": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -249,6 +273,10 @@
     "/shops/{shopId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/CashExpense" },
       "description": "Cash register expenses."
+    },
+    "/shops/{shopId}/cashAdjustments/{entryId}": {
+      "schema": { "$ref": "#/entities/CashAdjustment" },
+      "description": "Cash register deposits and withdrawals."
     },
     "/shops/{shopId}/rateHistory/{rateId}": {
       "schema": { "$ref": "#/entities/RateHistoryEntry" },

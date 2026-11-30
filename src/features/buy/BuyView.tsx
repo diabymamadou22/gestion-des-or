@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
-import { Check, Receipt } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Check, ChevronDown, ChevronUp, Receipt, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldForm, PaymentMethod } from '../../types/domain';
 import { calculateMaliExcelRow, formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod } from '../../utils/i18n';
-import { TransactionInputSchema } from '../../utils/validation';
+import { compressImageFile, TransactionInputSchema } from '../../utils/validation';
 import { TransactionsView } from '../transactions/TransactionsView';
 
 export function BuyView() {
@@ -16,31 +16,64 @@ export function BuyView() {
 
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
   const [buyPriceInput, setBuyPriceInput] = useState<string>(
-    String(shop.buyPrice24kXof || 70000)
+    shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : ''
   );
   const [weightInput, setWeightInput] = useState<string>('');
+  const [waterInput, setWaterInput] = useState<string>('');
   const [caratInput, setCaratInput] = useState<string>('22');
+  const [lossInput, setLossInput] = useState<string>(String(shop.lossPercent || 0));
   const [clientName, setClientName] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [payFull, setPayFull] = useState<boolean>(true);
   const [paidInput, setPaidInput] = useState<string>('');
+  const [notes, setNotes] = useState<string>('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [showExtras, setShowExtras] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedReceipt, setSavedReceipt] = useState<string | null>(null);
 
+  const priceEditedRef = useRef(false);
+  const lossEditedRef = useRef(false);
+
+  useEffect(() => {
+    if (!priceEditedRef.current) {
+      setBuyPriceInput(shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : '');
+    }
+    if (!lossEditedRef.current) {
+      setLossInput(String(shop.lossPercent || 0));
+    }
+  }, [shop.buyPrice24kXof, shop.lossPercent]);
+
   const baseVal = Number.parseFloat(buyPriceInput.replace(',', '.')) || 0;
   const weightVal = Number.parseFloat(weightInput.replace(',', '.')) || 0;
+  const waterVal = Number.parseFloat(waterInput.replace(',', '.')) || 0;
   const caratVal = Number.parseFloat(caratInput.replace(',', '.')) || 22;
+  const lossVal = Number.parseFloat(lossInput.replace(',', '.')) || 0;
 
   const calc = calculateMaliExcelRow({
     base24kXof: baseVal,
     weightGrams: weightVal,
-    waterGrams: 0,
-    manualCarat: caratVal,
-    lossPercent: 0,
+    waterGrams: waterVal,
+    manualCarat: waterVal > 0 ? null : caratVal,
+    lossPercent: lossVal,
   });
 
-  const paidNum = payFull ? calc.totalXof : Math.max(0, Number.parseFloat(paidInput) || 0);
+  const paidNum = payFull
+    ? calc.totalXof
+    : Math.max(0, Number.parseFloat(paidInput.replace(',', '.')) || 0);
   const remaining = Math.max(0, calc.totalXof - paidNum);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 520);
+      setPhotoDataUrl(compressed);
+    } catch {
+      setErrorMsg('Photo invalide.');
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,11 +92,13 @@ export function BuyView() {
       goldForm,
       grossWeightGrams: calc.weightGrams,
       purityThousandths: Math.round(calc.purityThousandths),
-      lossPercent: 0,
+      lossPercent: lossVal,
       unitPriceXof: baseVal,
+      totalXof: calc.totalXof,
       paidXof: paidNum,
       paymentMethod,
       txDate: new Date().toISOString(),
+      notes: notes.trim() || undefined,
     });
 
     if (!parsed.success) {
@@ -77,10 +112,12 @@ export function BuyView() {
       clientName: trimmedName,
       goldForm,
       grossWeightGrams: calc.weightGrams,
-      carat: Number(calc.carat.toFixed(1)),
+      waterWeightGrams: waterVal > 0 ? waterVal : undefined,
+      density: calc.density > 0 ? Number(calc.density.toFixed(4)) : undefined,
+      carat: Number(calc.carat.toFixed(2)),
       purityThousandths: Math.round(calc.purityThousandths),
-      pureWeightGrams: calc.pureGrams,
-      lossPercent: 0,
+      pureWeightGrams: calc.weightGrams * (calc.carat / 24),
+      lossPercent: lossVal,
       netPureWeightGrams: calc.pureGrams,
       unitPriceXof: baseVal,
       totalXof: calc.totalXof,
@@ -88,14 +125,19 @@ export function BuyView() {
       remainingXof: remaining,
       paymentMethod,
       txDate: new Date().toISOString(),
+      notes: notes.trim() || undefined,
+      photoDataUrl,
     });
 
     if (tx) {
       setSavedReceipt(tx.receiptNumber);
       setWeightInput('');
+      setWaterInput('');
       setClientName('');
       setPayFull(true);
       setPaidInput('');
+      setNotes('');
+      setPhotoDataUrl(undefined);
       triggerDirectPrint(tx);
     }
   };
@@ -170,11 +212,15 @@ export function BuyView() {
               <input
                 type="number"
                 inputMode="decimal"
-                step="500"
+                step="any"
                 min="1"
                 required
                 value={buyPriceInput}
-                onChange={(e) => setBuyPriceInput(e.target.value)}
+                onChange={(e) => {
+                  priceEditedRef.current = true;
+                  setBuyPriceInput(e.target.value);
+                }}
+                placeholder="Votre prix 24K"
                 className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold text-slate-950 dark:text-white"
               />
             </div>
@@ -196,17 +242,20 @@ export function BuyView() {
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-0.5">
-                Carat (K)
+                Carat {waterVal > 0 ? '(Auto)' : '(K)'}
               </label>
               <input
                 type="number"
                 inputMode="decimal"
-                step="0.1"
+                step="any"
                 min="1"
                 max="24"
-                required
-                value={caratInput}
-                onChange={(e) => setCaratInput(e.target.value)}
+                required={waterVal <= 0}
+                value={waterVal > 0 ? calc.carat.toFixed(1) : caratInput}
+                onChange={(e) => {
+                  setWaterInput('');
+                  setCaratInput(e.target.value);
+                }}
                 className="w-full min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold text-slate-950 dark:text-white"
               />
             </div>
@@ -295,6 +344,94 @@ export function BuyView() {
           </div>
         </div>
 
+        {/* Collapsible Extras: Eaux, Perte %, Notes, Photo */}
+        <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setShowExtras(!showExtras)}
+            className="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
+          >
+            {showExtras ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            <span>
+              Eaux, Perte ({lossVal}%), Notes &amp; Photo
+            </span>
+          </button>
+
+          {showExtras && (
+            <div className="mt-1.5 grid grid-cols-2 lg:grid-cols-12 gap-1.5 items-center">
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                  Eaux (g)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={waterInput}
+                  onChange={(e) => setWaterInput(e.target.value)}
+                  placeholder="0,00"
+                  className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
+                />
+              </div>
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                  Perte / Fonte (%)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  max="50"
+                  value={lossInput}
+                  onChange={(e) => {
+                    lossEditedRef.current = true;
+                    setLossInput(e.target.value);
+                  }}
+                  className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
+                />
+              </div>
+              <div className="col-span-2 lg:col-span-5">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                  Notes / Observation
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Origine, remarque..."
+                  className="w-full min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+              </div>
+              <div className="col-span-2 lg:col-span-3">
+                <label className="block text-[11px] font-semibold text-slate-500 mb-0.5">
+                  Photo du lot
+                </label>
+                {photoDataUrl ? (
+                  <div className="min-h-[32px] px-2 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between gap-1 text-xs">
+                    <span className="truncate font-semibold text-emerald-800 dark:text-emerald-300">
+                      Photo jointe
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPhotoDataUrl(undefined)}
+                      className="text-red-600 p-0.5"
+                      aria-label="Retirer photo"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="min-h-[32px] px-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Joindre photo</span>
+                    <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                  </label>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Summary Bar & Submit */}
         <div className="p-2 rounded-xl bg-slate-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
           <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono tabular-nums">
@@ -307,6 +444,11 @@ export function BuyView() {
             <span className="text-slate-400">
               Or fin {formatGrams(calc.pureGrams, 2)}
             </span>
+            {calc.density > 0 && (
+              <span className="text-slate-400">
+                d={calc.density.toFixed(3).replace('.', ',')}
+              </span>
+            )}
           </div>
 
           <button

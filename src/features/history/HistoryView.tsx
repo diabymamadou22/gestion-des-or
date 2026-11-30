@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
+import { getLocalDateKey } from '../../utils/financeMath';
 import { formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod, t } from '../../utils/i18n';
 import {
@@ -27,7 +28,7 @@ type StatusFilter = 'all' | 'settled' | 'unpaid' | 'cancelled';
 
 export function HistoryView() {
   const transactions = useAppStore((s) => s.transactions);
-  const expenses = useAppStore((s) => s.expenses);
+  const clients = useAppStore((s) => s.clients);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
   const lang = useAppStore((s) => s.profile.preferredLang);
@@ -36,6 +37,13 @@ export function HistoryView() {
   const cancelTransaction = useAppStore((s) => s.cancelTransaction);
   const deleteTransaction = useAppStore((s) => s.deleteTransaction);
   const recordTransactionPayment = useAppStore((s) => s.recordTransactionPayment);
+
+  const findClientForTx = (tx: GoldTransaction) =>
+    clients.find(
+      (c) =>
+        (tx.clientId && c.id === tx.clientId) ||
+        c.name.trim().toLowerCase() === tx.clientName.trim().toLowerCase()
+    ) ?? null;
 
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -70,7 +78,7 @@ export function HistoryView() {
       }
       if (statusFilter === 'cancelled' && tx.status !== 'cancelled') return false;
 
-      const txDay = tx.txDate.slice(0, 10);
+      const txDay = getLocalDateKey(tx.txDate);
       if (dateFrom && txDay < dateFrom) return false;
       if (dateTo && txDay > dateTo) return false;
 
@@ -271,7 +279,7 @@ export function HistoryView() {
             )}
             <button
               type="button"
-              onClick={() => exportTransactionsCsv(filtered, expenses, shop.name)}
+              onClick={() => exportTransactionsCsv(filtered, [], shop.name)}
               className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               CSV
@@ -431,7 +439,7 @@ export function HistoryView() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => generateReceiptPdf(tx, shop, lang)}
+                          onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                           aria-label="Reçu PDF"
                           title="Télécharger PDF"
                           className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
@@ -564,7 +572,7 @@ export function HistoryView() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => generateReceiptPdf(tx, shop, lang)}
+                              onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                               title="Télécharger PDF"
                               className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
                             >
@@ -750,7 +758,7 @@ export function HistoryView() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               <button
                 type="button"
-                onClick={() => generateReceiptPdf(selectedTx, shop, lang)}
+                onClick={() => generateReceiptPdf(selectedTx, shop, lang, 'a4', findClientForTx(selectedTx))}
                 className="min-h-[34px] rounded-lg bg-slate-950 dark:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1 whitespace-nowrap"
               >
                 <FileDown className="w-3.5 h-3.5" />
@@ -772,7 +780,7 @@ export function HistoryView() {
                 <Printer className="w-3.5 h-3.5" />
                 {t(lang, 'printThermal')}
               </button>
-              {selectedTx.status === 'active' && (
+              {role === 'admin' && selectedTx.status === 'active' && (
                 <button
                   type="button"
                   onClick={() => {
@@ -849,43 +857,45 @@ export function HistoryView() {
               </div>
             )}
 
-            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">
-                Supprime l&apos;opération et ajuste le stock.
-              </span>
-              {confirmDeleteId === selectedTx.id ? (
-                <div className="flex items-center gap-1.5 shrink-0">
+            {role === 'admin' && (
+              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Supprime l&apos;opération et ajuste le stock.
+                </span>
+                {confirmDeleteId === selectedTx.id ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold whitespace-nowrap"
+                    >
+                      Garder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteTransaction(selectedTx.id);
+                        setConfirmDeleteId(null);
+                        setSelectedTx(null);
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Confirmer
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold whitespace-nowrap"
-                  >
-                    Garder
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      deleteTransaction(selectedTx.id);
-                      setConfirmDeleteId(null);
-                      setSelectedTx(null);
-                    }}
-                    className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                    onClick={() => setConfirmDeleteId(selectedTx.id)}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Confirmer
+                    Supprimer
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(selectedTx.id)}
-                  className="min-h-[32px] px-2.5 rounded-lg border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1 shrink-0 whitespace-nowrap"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Supprimer
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

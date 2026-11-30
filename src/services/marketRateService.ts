@@ -19,7 +19,7 @@ export function getCachedMarketRates(): FetchedMarketRates | null {
 }
 
 export async function fetchLiveMarketRates(
-  fallbackWorldGoldUsdOz = 2650
+  fallbackWorldGoldUsdOz = 0
 ): Promise<FetchedMarketRates> {
   let usdToXof = 608;
   const eurToXof = 655.957; // Official BCEAO fixed peg EUR -> XOF

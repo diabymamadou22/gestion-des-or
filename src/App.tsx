@@ -1,7 +1,7 @@
 import {
   Calculator,
   Coins,
-  HardDrive,
+  FileDown,
   History,
   Lock,
   Plus,
@@ -27,7 +27,9 @@ import { StockView } from './features/stock/StockView';
 import { useNetworkSync } from './hooks/useNetworkSync';
 import { useAppStore } from './store/useAppStore';
 import type { NavTab } from './types/domain';
+import { computeBilanMetrics } from './utils/financeMath';
 import { t } from './utils/i18n';
+import { generateFinancialReportPdf } from './utils/pdfExport';
 
 const NAV_ITEMS: { id: NavTab; labelKey: string; shortKey?: string; icon: typeof Calculator }[] = [
   { id: 'calculator', labelKey: 'navCalculator', icon: Calculator },
@@ -48,12 +50,35 @@ export default function App() {
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const lang = useAppStore((s) => s.profile.preferredLang);
-  const role = useAppStore((s) => s.profile.role);
   const pinEnabled = useAppStore((s) => s.profile.pinEnabled);
   const lockApp = useAppStore((s) => s.lockApp);
   const shopName = useAppStore((s) => s.shop.name);
   const logoDataUrl = useAppStore((s) => s.shop.logoDataUrl);
   const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
+
+  const handleQuickDownloadBilan = () => {
+    const state = useAppStore.getState();
+    const bilan = computeBilanMetrics({
+      transactions: state.transactions,
+      expenses: state.expenses,
+      cashAdjustments: state.cashAdjustments,
+      clients: state.clients,
+      stockMovements: state.stockMovements,
+      buyPrice24kXof: state.shop.buyPrice24kXof,
+      period: 'month',
+    });
+    generateFinancialReportPdf(
+      state.shop,
+      bilan.summary.periodTx,
+      bilan.summary.periodExp,
+      'Mois',
+      {
+        period: 'month',
+        operatorName: state.profile.displayName,
+        bilan,
+      }
+    );
+  };
 
   return (
     <>
@@ -95,16 +120,6 @@ export default function App() {
               );
             })}
           </nav>
-
-          <div className="px-2.5 py-1.5 border-t border-slate-200 dark:border-slate-800 space-y-0.5 text-[11px]">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
-              <HardDrive className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-              <span>{t(lang, 'localStorageBadge')}</span>
-            </div>
-            <p className="text-slate-500 truncate">
-              {shopName} · {role === 'admin' ? t(lang, 'roleAdmin') : t(lang, 'roleEmployee')}
-            </p>
-          </div>
         </aside>
 
         {/* Main Column */}
@@ -153,6 +168,17 @@ export default function App() {
                     <Lock className="w-3.5 h-3.5" />
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handleQuickDownloadBilan}
+                  title="Télécharger le bilan financier actuel (PDF A4)"
+                  aria-label="Télécharger le bilan financier actuel (PDF A4)"
+                  className="hidden sm:flex min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-bold items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                  <span>Bilan PDF</span>
+                </button>
 
                 <button
                   type="button"

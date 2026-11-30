@@ -2,19 +2,46 @@ import { jsPDF } from 'jspdf';
 import { getDefaultLogoPngDataUrl } from '../components/CompanyLogo';
 import type {
   CashExpense,
+  ClientContact,
+  ExpenseCategory,
   GoldTransaction,
   Language,
+  PaymentMethod,
   PrintFormat,
   ShopConfig,
 } from '../types/domain';
-import { formatGrams, formatXof } from './goldMath';
+import {
+  computeBilanMetrics,
+  type BilanReportMetrics,
+  type ReportPeriod,
+} from './financeMath';
+import { amountToFrenchWords, formatGrams, formatXof } from './goldMath';
 import { labelGoldForm, labelPaymentMethod } from './i18n';
+
+const pdfSafe = (text: string): string => String(text ?? '').replace(/[\u202f\u00a0]/g, ' ');
+
+const EXPENSE_CATEGORY_FR: Record<ExpenseCategory, string> = {
+  transport: 'Transport / Convoi',
+  salary: 'Salaires',
+  rent: 'Loyer comptoir',
+  security: 'Sécurité',
+  equipment: 'Matériel / Acide / Balance',
+  other: 'Autre dépense',
+};
+
+const CHANNEL_LABEL_FR: Record<PaymentMethod, string> = {
+  cash: 'Espèces (FCFA)',
+  orange_money: 'Orange Money',
+  moov_money: 'Moov Money',
+  bank: 'Banque',
+};
 
 export function generateReceiptPdf(
   tx: GoldTransaction,
   shop: ShopConfig,
   lang: Language = 'fr',
-  format: PrintFormat = 'a4'
+  format: PrintFormat = 'a4',
+  client?: ClientContact | null
 ): void {
   const isBuy = tx.type === 'buy';
   const caratDisplay = tx.carat ?? (tx.purityThousandths / 1000) * 24;
@@ -50,6 +77,12 @@ export function generateReceiptPdf(
     y += 4;
     doc.text(tx.receiptNumber, center, y, { align: 'center' });
     y += 3.8;
+    if (tx.status === 'cancelled') {
+      doc.setTextColor(185, 28, 28);
+      doc.text('*** DOCUMENT ANNULE ***', center, y, { align: 'center' });
+      doc.setTextColor(0, 0, 0);
+      y += 3.8;
+    }
     doc.setFont('courier', 'normal');
     doc.setFontSize(7.5);
     doc.text(new Date(tx.txDate).toLocaleString('fr-FR'), center, y, { align: 'center' });
@@ -63,8 +96,8 @@ export function generateReceiptPdf(
     const lineRow = (label: string, value: string, bold = false) => {
       doc.setFont('courier', bold ? 'bold' : 'normal');
       doc.setFontSize(8.5);
-      doc.text(label, left, y);
-      doc.text(value, right, y, { align: 'right' });
+      doc.text(pdfSafe(label), left, y);
+      doc.text(pdfSafe(value), right, y, { align: 'right' });
       y += 4.5;
     };
 
@@ -90,6 +123,17 @@ export function generateReceiptPdf(
     lineRow(`Paye (${labelPaymentMethod(tx.paymentMethod, lang).slice(0, 12)}):`, formatXof(tx.paidXof));
     lineRow('Reste:', formatXof(tx.remainingXof), true);
 
+    if (tx.notes) {
+      y += 1;
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(7.5);
+      const wrapped = doc.splitTextToSize(`Note: ${tx.notes.slice(0, 100)}`, right - left) as string[];
+      for (const line of wrapped.slice(0, 3)) {
+        doc.text(line, left, y);
+        y += 3.5;
+      }
+    }
+
     y += 2;
     doc.setLineDashPattern([1, 1], 0);
     doc.line(left, y - 1, right, y - 1);
@@ -107,286 +151,449 @@ export function generateReceiptPdf(
     return;
   }
 
+  // A4 Portrait (210mm x 297mm) with strict 14mm outer margins
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = 210;
-  const margin = 16;
-  const contentW = pageW - margin * 2;
-  const rightX = pageW - margin - 6;
-  const leftX = margin + 6;
+  const pageH = 297;
+  const margin = 14;
+  const contentW = pageW - margin * 2; // 182mm
+  const pad = 7;
+  const leftX = margin + pad; // 21mm
+  const rightX = pageW - margin - pad; // 189mm
+  const innerW = rightX - leftX; // 168mm
 
-  // Outer luxury border frame
+  // Outer executive frame
+  doc.setFillColor(255, 255, 255);
   doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.4);
-  doc.roundedRect(margin, 14, contentW, 266, 3, 3, 'S');
+  doc.setLineWidth(0.45);
+  doc.roundedRect(margin, 12, contentW, pageH - 24, 3, 3, 'FD');
 
-  // Top gold accent bar
+  // Top metallic accent strip (dark slate + gold line)
+  doc.setFillColor(15, 23, 42);
+  doc.rect(margin, 12, contentW, 3.2, 'F');
   doc.setFillColor(180, 83, 9);
-  doc.rect(margin, 14, contentW, 2.5, 'F');
+  doc.rect(margin, 15.2, contentW, 1.3, 'F');
 
-  // Company logo (custom uploaded logo or golden hexagonal monogram)
+  // Company logo
   const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
   if (logoSrc) {
     try {
       const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-      doc.addImage(logoSrc, fmt, leftX, 23, 20, 20);
+      doc.addImage(logoSrc, fmt, leftX, 22, 18, 18);
     } catch {
       // Skip malformed image silently
     }
   }
 
-  // Shop header text
-  const headerTextX = logoSrc ? leftX + 25 : leftX;
+  // Left shop identity (strictly bounded to 86mm width so it never hits right badge)
+  const headerTextX = logoSrc ? leftX + 22 : leftX;
+  const shopTextMaxW = 86;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(180, 83, 9);
-  doc.text("COMPTOIR D'OR & NEGOCE", headerTextX, 27);
+  doc.text("COMPTOIR D'OR & NÉGOCE DE MÉTAUX PRÉCIEUX", headerTextX, 24.5);
 
-  doc.setFontSize(16);
+  doc.setFontSize(14);
   doc.setTextColor(15, 23, 42);
-  doc.text(shop.name.toUpperCase(), headerTextX, 34);
+  const shopNameLines = (doc.splitTextToSize(shop.name.toUpperCase(), shopTextMaxW) as string[]).slice(0, 2);
+  doc.text(shopNameLines, headerTextX, 30);
 
+  let infoY = 30 + shopNameLines.length * 5.2;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  let subY = 39;
   if (shop.address) {
-    doc.text(shop.address, headerTextX, subY);
-    subY += 4.5;
+    const addrLines = (doc.splitTextToSize(shop.address, shopTextMaxW) as string[]).slice(0, 2);
+    doc.text(addrLines, headerTextX, infoY);
+    infoY += addrLines.length * 3.9;
   }
   if (shop.phone) {
-    doc.text(`Tél : ${shop.phone}`, headerTextX, subY);
+    doc.text(`Tél : ${shop.phone}`, headerTextX, infoY);
+    infoY += 4;
   }
 
-  // Right-side document badge & receipt info
-  const badgeText = isBuy ? "BORDEREAU D'ACHAT" : 'FACTURE DE VENTE';
+  // Right-side document identity card
+  const docBadgeW = 54;
+  const docBadgeX = rightX - docBadgeW;
   if (isBuy) {
     doc.setFillColor(254, 243, 199);
+    doc.setDrawColor(217, 119, 6);
     doc.setTextColor(146, 64, 14);
   } else {
     doc.setFillColor(15, 23, 42);
+    doc.setDrawColor(15, 23, 42);
     doc.setTextColor(252, 211, 77);
   }
-  doc.roundedRect(rightX - 46, 22, 46, 7.5, 1.5, 1.5, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.text(badgeText, rightX - 23, 27, { align: 'center' });
-
-  doc.setTextColor(15, 23, 42);
-  doc.setFontSize(13);
-  doc.text(tx.receiptNumber, rightX, 36.5, { align: 'right' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(new Date(tx.txDate).toLocaleString('fr-FR'), rightX, 42, { align: 'right' });
-
-  if (tx.status === 'cancelled') {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(185, 28, 28);
-    doc.text('DOCUMENT ANNULÉ', rightX, 47.5, { align: 'right' });
-  }
-
-  // Gold horizontal divider
-  doc.setDrawColor(180, 83, 9);
-  doc.setLineWidth(0.6);
-  doc.line(leftX, 51, rightX, 51);
-
-  // Client & payment metadata box
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.3);
-  doc.roundedRect(leftX, 57, rightX - leftX, 22, 2, 2, 'FD');
-
+  doc.roundedRect(docBadgeX, 21, docBadgeW, 8, 1.5, 1.5, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text(isBuy ? 'ORPAILLEUR / FOURNISSEUR' : 'CLIENT / ACHETEUR', leftX + 4, 63);
-  doc.text('MODE DE RÈGLEMENT', leftX + 68, 63);
-  doc.text('OPÉRATEUR & STATUT', rightX - 4, 63, { align: 'right' });
+  doc.setFontSize(8.5);
+  doc.text(isBuy ? "BORDEREAU D'ACHAT" : 'FACTURE DE VENTE', rightX - docBadgeW / 2, 26.3, {
+    align: 'center',
+  });
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(tx.clientName.slice(0, 28), leftX + 4, 71);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text(tx.receiptNumber, rightX, 35.5, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.text(labelPaymentMethod(tx.paymentMethod, lang), leftX + 68, 71);
+  doc.setFontSize(8.2);
+  doc.setTextColor(71, 85, 105);
+  const dateStr = new Date(tx.txDate).toLocaleString('fr-FR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  doc.text(`Émis le ${dateStr}`, rightX, 40.5, { align: 'right' });
 
-  const statusLabel =
+  const statusText =
     tx.status === 'cancelled'
-      ? 'Annulé'
+      ? 'ANNULÉ'
       : tx.remainingXof > 0
-      ? 'Crédit partiel'
-      : 'Soldé';
+      ? 'CRÉDIT PARTIEL'
+      : 'SOLDÉ';
   doc.setFont('helvetica', 'bold');
-  if (tx.remainingXof > 0 || tx.status === 'cancelled') {
+  doc.setFontSize(8);
+  if (tx.status === 'cancelled' || tx.remainingXof > 0) {
     doc.setTextColor(185, 28, 28);
   } else {
     doc.setTextColor(4, 120, 87);
   }
-  doc.text(`${tx.createdByName} - ${statusLabel}`, rightX - 4, 71, { align: 'right' });
+  doc.text(`Statut : ${statusText}`, rightX, 45.2, { align: 'right' });
 
-  // Assay & pricing table header
-  let y = 89;
-  const tableW = rightX - leftX;
-  doc.setFillColor(15, 23, 42);
-  doc.roundedRect(leftX, y, tableW, 10, 1.5, 1.5, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(255, 255, 255);
-  doc.text('DÉSIGNATION', leftX + 3, y + 6.5);
-  doc.text('POIDS (g)', leftX + 54, y + 6.5, { align: 'right' });
-  doc.text('EAUX / DENSITÉ', leftX + 86, y + 6.5, { align: 'right' });
-  doc.text('CARAT', leftX + 109, y + 6.5, { align: 'right' });
-  doc.text('BASE 24K', leftX + 132, y + 6.5, { align: 'right' });
-  doc.text('U/BASE', leftX + 153, y + 6.5, { align: 'right' });
-  doc.text('MONTANT', rightX - 3, y + 6.5, { align: 'right' });
-
-  // Assay row
-  y += 10;
-
-  doc.setFillColor(255, 255, 255);
+  // Double gold hairline divider
+  const headerBottomY = Math.max(infoY + 2, 49);
+  doc.setDrawColor(180, 83, 9);
+  doc.setLineWidth(0.6);
+  doc.line(leftX, headerBottomY, rightX, headerBottomY);
   doc.setDrawColor(226, 232, 240);
-  doc.rect(leftX, y, tableW, 18, 'FD');
+  doc.setLineWidth(0.25);
+  doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
+
+  // Two-column structured metadata cards (Party Details & Operation Details)
+  const cardsY = headerBottomY + 5;
+  const colGap = 5;
+  const cardW = (innerW - colGap) / 2; // 81.5mm each
+  const clientLines: string[] = [];
+  if (client?.phone) clientLines.push(`Tél : ${client.phone}`);
+  if (client?.address) clientLines.push(`Adresse : ${client.address}`);
+  if (client?.idNumber) clientLines.push(`Pièce N° : ${client.idNumber}`);
+
+  const leftCardLines = doc.splitTextToSize(
+    tx.clientName,
+    cardW - 8
+  ) as string[];
+  const cardH = Math.max(24, 14 + leftCardLines.length * 4.5 + clientLines.length * 4.2);
+
+  // Left card: Tiers (Client / Orpailleur)
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(leftX, cardsY, cardW, cardH, 2, 2, 'FD');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(7.2);
+  doc.setTextColor(180, 83, 9);
+  doc.text(isBuy ? 'FOURNISSEUR / ORPAILLEUR' : 'CLIENT / ACHETEUR', leftX + 4, cardsY + 5.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Or - ${labelGoldForm(tx.goldForm, lang)}`, leftX + 3, y + 7.5);
-  if (tx.lossPercent > 0) {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(`Fonte/perte : ${tx.lossPercent.toFixed(1)}%`, leftX + 3, y + 13);
-  } else {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text(`Titre : ${tx.purityThousandths} / 1000`, leftX + 3, y + 13);
+  doc.text(leftCardLines.slice(0, 2), leftX + 4, cardsY + 11);
+
+  let cy = cardsY + 11 + Math.min(2, leftCardLines.length) * 4.5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  for (const extra of clientLines.slice(0, 3)) {
+    const wrapped = (doc.splitTextToSize(extra, cardW - 8) as string[])[0] ?? extra;
+    doc.text(wrapped, leftX + 4, cy);
+    cy += 4.2;
   }
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text(formatGrams(tx.grossWeightGrams, 2), leftX + 54, y + 10, { align: 'right' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  const waterDensityText =
-    tx.waterWeightGrams && tx.waterWeightGrams > 0
-      ? `${tx.waterWeightGrams.toFixed(2)}g / ${tx.density ? tx.density.toFixed(3) : '-'}`
-      : '-';
-  doc.text(waterDensityText, leftX + 86, y + 10, { align: 'right' });
+  // Right card: Operation References
+  const rightCardX = leftX + cardW + colGap;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(rightCardX, cardsY, cardW, cardH, 2, 2, 'FD');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(7.2);
   doc.setTextColor(180, 83, 9);
-  doc.text(`${caratDisplay.toFixed(1)}K`, leftX + 109, y + 10, { align: 'right' });
+  doc.text("RÉFÉRENCES DE L'OPÉRATION", rightCardX + 4, cardsY + 5.5);
+
+  const metaPairs: [string, string][] = [
+    ['Nature', `Or (${labelGoldForm(tx.goldForm, lang)})`],
+    ['Règlement', labelPaymentMethod(tx.paymentMethod, lang)],
+    ['Opérateur', tx.createdByName.slice(0, 24)],
+  ];
+  let my = cardsY + 11;
+  for (const [label, val] of metaPairs) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(100, 116, 139);
+    doc.text(label, rightCardX + 4, my);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(15, 23, 42);
+    doc.text(val, rightCardX + cardW - 4, my, { align: 'right' });
+    my += 4.5;
+  }
+
+  // Spacious 5-column Valuation Table (168mm width, wide gaps prevent any overlap)
+  let y = cardsY + cardH + 6;
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(leftX, y, innerW, 9.5, 1.5, 1.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.6);
+  doc.setTextColor(255, 255, 255);
+  doc.text('DÉSIGNATION & TITRE', leftX + 3.5, y + 6.2);
+  doc.text('POIDS BRUT', leftX + 76, y + 6.2, { align: 'right' });
+  doc.text('BASE 24K (/g)', leftX + 103, y + 6.2, { align: 'right' });
+  doc.text('PRIX UNIT. (/g)', leftX + 130, y + 6.2, { align: 'right' });
+  doc.text('MONTANT TOTAL', rightX - 3.5, y + 6.2, { align: 'right' });
+
+  y += 9.5;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(leftX, y, innerW, 18, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfSafe(`Or — ${labelGoldForm(tx.goldForm, lang)}`), leftX + 3.5, y + 7.2);
 
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(180, 83, 9);
+  doc.text(
+    pdfSafe(`Titre : ${caratDisplay.toFixed(1).replace('.', ',')} K (${tx.purityThousandths}‰)`),
+    leftX + 3.5,
+    y + 12.8
+  );
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.2);
   doc.setTextColor(15, 23, 42);
-  doc.text(Math.round(tx.unitPriceXof).toLocaleString('fr-FR'), leftX + 132, y + 10, {
+  doc.text(pdfSafe(formatGrams(tx.grossWeightGrams, 2)), leftX + 76, y + 10, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  doc.text(pdfSafe(`${Math.round(tx.unitPriceXof).toLocaleString('fr-FR')} F`), leftX + 103, y + 10, {
     align: 'right',
   });
-  doc.text(unitCaratPrice.toLocaleString('fr-FR'), leftX + 153, y + 10, {
+  doc.text(pdfSafe(`${unitCaratPrice.toLocaleString('fr-FR')} F`), leftX + 130, y + 10, {
     align: 'right',
   });
 
   doc.setFont('helvetica', 'bold');
-  doc.text(formatXof(tx.totalXof), rightX - 3, y + 10, { align: 'right' });
-
-  // Details & Totals section
-  y += 28;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  doc.text('Équivalent or fin (24K net) :', leftX, y + 5);
-  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(formatGrams(tx.netPureWeightGrams, 2), leftX + 47, y + 5);
+  doc.text(pdfSafe(formatXof(tx.totalXof)), rightX - 3.5, y + 10, { align: 'right' });
+
+  // Technical Assay Strip (4 equal tiles inside innerW)
+  y += 22;
+  const assayGap = 3;
+  const tileW = (innerW - assayGap * 3) / 4; // 39.75mm
+  const assayItems: Array<{ label: string; value: string; accent?: boolean }> = [
+    {
+      label: 'PESÉE EAUX',
+      value: tx.waterWeightGrams && tx.waterWeightGrams > 0 ? `${tx.waterWeightGrams.toFixed(2)} g` : 'Non mesurée',
+    },
+    {
+      label: 'DENSITÉ MESURÉE',
+      value: tx.density && tx.density > 0 ? `${tx.density.toFixed(3)} g/cm³` : '—',
+    },
+    {
+      label: 'PERTE / FONTE',
+      value: `${tx.lossPercent.toFixed(1)} %`,
+    },
+    {
+      label: 'OR FIN NET (24K)',
+      value: formatGrams(tx.netPureWeightGrams, 2),
+      accent: true,
+    },
+  ];
+
+  assayItems.forEach((item, idx) => {
+    const txX = leftX + idx * (tileW + assayGap);
+    if (item.accent) {
+      doc.setFillColor(255, 251, 235);
+      doc.setDrawColor(245, 158, 11);
+    } else {
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+    }
+    doc.roundedRect(txX, y, tileW, 15, 1.5, 1.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(item.label, txX + 3, y + 5.2);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.2);
+    doc.setTextColor(item.accent ? 146 : 15, item.accent ? 64 : 23, item.accent ? 14 : 42);
+    doc.text(pdfSafe(item.value), txX + 3, y + 11.2);
+  });
+
+  // Totals & Amount in Words Section
+  y += 21;
+  const wordsBoxW = 89;
+  const totalsW = innerW - wordsBoxW - 6; // 73mm
+  const totalsX = rightX - totalsW;
+
+  // Left: Arrêté en toutes lettres + indicative FX + Notes
+  const amountWordsText = `${amountToFrenchWords(tx.totalXof)} francs CFA`;
+  const wordsLines = (doc.splitTextToSize(amountWordsText, wordsBoxW - 7) as string[]).slice(0, 3);
+  const wordsBoxH = 10 + wordsLines.length * 4.5;
+
+  doc.setFillColor(255, 251, 235);
+  doc.setDrawColor(253, 230, 138);
+  doc.roundedRect(leftX, y, wordsBoxW, wordsBoxH, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(146, 64, 14);
+  doc.text(
+    isBuy
+      ? 'Arrêté le présent bordereau à la somme de :'
+      : 'Arrêté la présente facture à la somme de :',
+    leftX + 3.5,
+    y + 5.2
+  );
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.setTextColor(15, 23, 42);
+  doc.text(wordsLines, leftX + 3.5, y + 10.2);
+
+  let leftSectionY = y + wordsBoxH + 3.5;
+
+  if (shop.usdToXof > 0 && shop.eurToXof > 0 && tx.totalXof > 0) {
+    const usdEq = pdfSafe(
+      (tx.totalXof / shop.usdToXof).toLocaleString('fr-FR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    );
+    const eurEq = pdfSafe(
+      (tx.totalXof / shop.eurToXof).toLocaleString('fr-FR', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    const fxLines = (
+      doc.splitTextToSize(`Contre-valeur : ${usdEq} USD · ${eurEq} EUR`, wordsBoxW) as string[]
+    ).slice(0, 2);
+    doc.text(fxLines, leftX, leftSectionY + 2);
+    leftSectionY += 3.5 + fxLines.length * 3.5;
+  }
 
   if (tx.notes) {
+    const noteLines = (doc.splitTextToSize(pdfSafe(tx.notes), wordsBoxW - 7) as string[]).slice(0, 4);
+    const noteBoxH = 9 + noteLines.length * 4;
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(leftX, y + 10, 82, 22, 2, 2, 'FD');
+    doc.roundedRect(leftX, leftSectionY, wordsBoxW, noteBoxH, 2, 2, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
+    doc.setFontSize(7.5);
     doc.setTextColor(71, 85, 105);
-    doc.text('Observation :', leftX + 3, y + 15.5);
+    doc.text('Observation :', leftX + 3.5, leftSectionY + 5);
     doc.setFont('helvetica', 'normal');
-    doc.text(doc.splitTextToSize(tx.notes.slice(0, 140), 76), leftX + 3, y + 20.5);
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text(noteLines, leftX + 3.5, leftSectionY + 9.5);
   }
 
-  // Right-side summary box
-  const boxX = rightX - 74;
-  const boxW = 74;
+  // Right: Financial Summary Box
+  const totalStr = pdfSafe(formatXof(tx.totalXof));
+  const paidStr = pdfSafe(formatXof(tx.paidXof));
+  const remainStr = pdfSafe(formatXof(tx.remainingXof));
+
   doc.setFillColor(15, 23, 42);
-  doc.roundedRect(boxX, y, boxW, 12, 2, 2, 'F');
+  doc.roundedRect(totalsX, y, totalsW, 13, 2, 2, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(7.8);
   doc.setTextColor(251, 191, 36);
-  doc.text('MONTANT TOTAL', boxX + 4, y + 7.5);
-  doc.setFontSize(12);
+  doc.text(isBuy ? 'NET À PAYER' : 'TOTAL FACTURE', totalsX + 3.5, y + 8);
+  doc.setFontSize(totalStr.length > 14 ? 9.5 : 11);
   doc.setTextColor(255, 255, 255);
-  doc.text(formatXof(tx.totalXof), rightX - 4, y + 7.8, { align: 'right' });
+  doc.text(totalStr, rightX - 3.5, y + 8.3, { align: 'right' });
 
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(203, 213, 225);
-  doc.rect(boxX, y + 12, boxW, 10, 'FD');
+  doc.rect(totalsX, y + 13, totalsW, 10, 'FD');
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  doc.text('Montant payé', boxX + 4, y + 18.5);
+  doc.text(isBuy ? 'Montant versé' : 'Montant encaissé', totalsX + 3.5, y + 19.3);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(15, 23, 42);
-  doc.text(formatXof(tx.paidXof), rightX - 4, y + 18.5, { align: 'right' });
+  doc.text(paidStr, rightX - 3.5, y + 19.3, { align: 'right' });
 
   doc.setFillColor(248, 250, 252);
-  doc.rect(boxX, y + 22, boxW, 10, 'FD');
+  doc.rect(totalsX, y + 23, totalsW, 10.5, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.setTextColor(51, 65, 85);
-  doc.text('Reste à payer', boxX + 4, y + 28.5);
+  doc.text(isBuy ? 'Reste à payer' : 'Reste à encaisser', totalsX + 3.5, y + 29.6);
   if (tx.remainingXof > 0) {
     doc.setTextColor(185, 28, 28);
   } else {
     doc.setTextColor(4, 120, 87);
   }
-  doc.text(formatXof(tx.remainingXof), rightX - 4, y + 28.5, { align: 'right' });
+  doc.text(remainStr, rightX - 3.5, y + 29.6, { align: 'right' });
 
-  // Dual signature section
-  const sigY = 220;
+  // Signature Boxes anchored cleanly near bottom of A4
+  const sigY = 225;
+  const sigBoxW = (innerW - 10) / 2;
   doc.setDrawColor(226, 232, 240);
-  doc.line(leftX, sigY, rightX, sigY);
+  doc.setFillColor(252, 252, 253);
+  doc.roundedRect(leftX, sigY, sigBoxW, 38, 2, 2, 'FD');
+  doc.roundedRect(rightX - sigBoxW, sigY, sigBoxW, 38, 2, 2, 'FD');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8);
   doc.setTextColor(51, 65, 85);
-  doc.text('CACHET & SIGNATURE DU COMPTOIR', leftX, sigY + 8);
-  doc.text('SIGNATURE DU CLIENT / ORPAILLEUR', rightX, sigY + 8, { align: 'right' });
+  doc.text('CACHET & SIGNATURE DU COMPTOIR', leftX + 4, sigY + 6.5);
+  doc.text(
+    isBuy ? 'SIGNATURE DU FOURNISSEUR / ORPAILLEUR' : 'SIGNATURE DU CLIENT (LU ET APPROUVÉ)',
+    rightX - 4,
+    sigY + 6.5,
+    { align: 'right' }
+  );
 
   doc.setDrawColor(148, 163, 184);
-  doc.setLineDashPattern([1.5, 1.5], 0);
-  doc.line(leftX, sigY + 32, leftX + 68, sigY + 32);
-  doc.line(rightX - 68, sigY + 32, rightX, sigY + 32);
+  doc.setLineDashPattern([1.2, 1.2], 0);
+  doc.line(leftX + 4, sigY + 29, leftX + sigBoxW - 4, sigY + 29);
+  doc.line(rightX - sigBoxW + 4, sigY + 29, rightX - 4, sigY + 29);
   doc.setLineDashPattern([], 0);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  doc.setFontSize(7.8);
   doc.setTextColor(100, 116, 139);
-  doc.text(shop.name, leftX, sigY + 37);
-  doc.text(tx.clientName, rightX, sigY + 37, { align: 'right' });
+  doc.text(pdfSafe(`${shop.name.slice(0, 32)} · ${tx.createdByName.slice(0, 20)}`), leftX + 4, sigY + 34.5);
+  doc.text(pdfSafe(tx.clientName.slice(0, 34)), rightX - 4, sigY + 34.5, { align: 'right' });
 
-  // Footer
+  // Official Footer inside outer frame
   doc.setDrawColor(226, 232, 240);
-  doc.line(leftX, 266, rightX, 266);
-  doc.setFontSize(8);
+  doc.setLineWidth(0.3);
+  doc.line(leftX, 270, rightX, 270);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.4);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Merci pour votre confiance - ${shop.name}`, leftX, 272);
-  doc.text('Document officiel à conserver', rightX, 272, { align: 'right' });
+  const footerLeftRaw = pdfSafe(
+    `Merci pour votre confiance · ${shop.name}${shop.phone ? ` · ${shop.phone}` : ''}`
+  );
+  const footerLeft = (doc.splitTextToSize(footerLeftRaw, 96) as string[])[0] ?? footerLeftRaw;
+  doc.text(footerLeft, leftX, 276.5);
+  doc.text(`Réf. ${tx.receiptNumber} · Document officiel à conserver`, rightX, 276.5, {
+    align: 'right',
+  });
 
   doc.save(`${tx.receiptNumber}.pdf`);
 }
@@ -404,6 +611,13 @@ export function buildWhatsappShareUrl(tx: GoldTransaction, shop: ShopConfig): st
     `Date : ${new Date(tx.txDate).toLocaleDateString('fr-FR')}`,
   ];
   return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+export function sanitizeCsvCell(val: string): string {
+  const str = String(val ?? '');
+  const trimmedStart = str.replace(/^[\s\uFEFF\xA0]+/, '');
+  const safe = /^[=+\-@\t\r]/.test(trimmedStart) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function exportTransactionsCsv(
@@ -431,11 +645,11 @@ export function exportTransactionsCsv(
   ];
 
   const rows = transactions.map((tx) => [
-    tx.receiptNumber,
-    tx.txDate,
+    sanitizeCsvCell(tx.receiptNumber),
+    sanitizeCsvCell(tx.txDate),
     tx.type === 'buy' ? 'ACHAT' : 'VENTE',
     tx.status.toUpperCase(),
-    `"${tx.clientName.replace(/"/g, '""')}"`,
+    sanitizeCsvCell(tx.clientName),
     tx.goldForm,
     tx.grossWeightGrams.toFixed(3),
     tx.purityThousandths.toFixed(1),
@@ -446,7 +660,7 @@ export function exportTransactionsCsv(
     Math.round(tx.paidXof),
     Math.round(tx.remainingXof),
     tx.paymentMethod,
-    `"${tx.createdByName.replace(/"/g, '""')}"`,
+    sanitizeCsvCell(tx.createdByName),
   ]);
 
   const expenseSection =
@@ -456,11 +670,11 @@ export function exportTransactionsCsv(
           ['DEPENSES', 'Date', 'Categorie', 'Mode_Paiement', 'Montant_XOF', 'Description'],
           ...expenses.map((e) => [
             'DEPENSE',
-            e.expenseDate,
+            sanitizeCsvCell(e.expenseDate),
             e.category,
             e.paymentMethod,
             Math.round(e.amountXof),
-            `"${e.description.replace(/"/g, '""')}"`,
+            sanitizeCsvCell(e.description),
           ]),
         ]
       : [];
@@ -480,64 +694,768 @@ export function exportTransactionsCsv(
   URL.revokeObjectURL(url);
 }
 
+export interface FinancialReportPdfOptions {
+  period?: ReportPeriod;
+  operatorName?: string;
+  bilan?: BilanReportMetrics;
+}
+
+function formatIsoDateFr(isoDateKey: string): string {
+  const parts = isoDateKey.split('-');
+  if (parts.length !== 3) return isoDateKey;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
 export function generateFinancialReportPdf(
   shop: ShopConfig,
   transactions: GoldTransaction[],
   expenses: CashExpense[],
-  periodLabel: string
+  periodLabel: string,
+  options?: FinancialReportPdfOptions
 ): void {
+  const bilan =
+    options?.bilan ??
+    computeBilanMetrics({
+      transactions,
+      expenses,
+      cashAdjustments: [],
+      clients: [],
+      stockMovements: [],
+      buyPrice24kXof: shop.buyPrice24kXof,
+      period: options?.period ?? 'month',
+    });
+
+  const { summary } = bilan;
+  const periodTx = [...summary.periodTx].sort(
+    (a, b) => new Date(b.txDate).getTime() - new Date(a.txDate).getTime()
+  );
+  const periodExp = [...summary.periodExp].sort((a, b) =>
+    b.expenseDate.localeCompare(a.expenseDate)
+  );
+  const periodCashAdjustments = [...bilan.periodCashAdjustments].sort((a, b) =>
+    b.entryDate.localeCompare(a.entryDate)
+  );
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = 18;
+  const pageW = 210;
+  const pageH = 297;
+  const margin = 14;
+  const contentW = pageW - margin * 2; // 182mm
+  const pad = 7;
+  const leftX = margin + pad; // 21mm
+  const rightX = pageW - margin - pad; // 189mm
+  const innerW = rightX - leftX; // 168mm
+  const maxBodyY = 264;
+
+  const drawPageShell = (isFirstPage: boolean): number => {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.45);
+    doc.roundedRect(margin, 12, contentW, pageH - 24, 3, 3, 'FD');
+
+    doc.setFillColor(15, 23, 42);
+    doc.rect(margin, 12, contentW, 3.2, 'F');
+    doc.setFillColor(180, 83, 9);
+    doc.rect(margin, 15.2, contentW, 1.3, 'F');
+
+    if (isFirstPage) {
+      return 22;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(pdfSafe(`${shop.name.toUpperCase()} — BILAN FINANCIER (${periodLabel.toUpperCase()})`), leftX, 23);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      pdfSafe(`Du ${formatIsoDateFr(bilan.periodStartKey)} au ${formatIsoDateFr(bilan.periodEndKey)}`),
+      rightX,
+      23,
+      { align: 'right' }
+    );
+    doc.setDrawColor(180, 83, 9);
+    doc.setLineWidth(0.4);
+    doc.line(leftX, 25.5, rightX, 25.5);
+    return 31;
+  };
+
+  const ensureSpace = (currentY: number, neededHeight: number): number => {
+    if (currentY + neededHeight <= maxBodyY) return currentY;
+    doc.addPage();
+    return drawPageShell(false);
+  };
+
+  let y = drawPageShell(true);
+
+  // Page 1 Header: Logo + Shop Info + Document Identity Card
+  const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
+  if (logoSrc) {
+    try {
+      const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(logoSrc, fmt, leftX, y, 18, 18);
+    } catch {
+      // Skip malformed image silently
+    }
+  }
+
+  const headerTextX = logoSrc ? leftX + 22 : leftX;
+  const shopTextMaxW = 84;
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text(`${shop.name} — Rapport Financier (${periodLabel})`, 14, y);
-  y += 7;
+  doc.setFontSize(7.4);
+  doc.setTextColor(180, 83, 9);
+  doc.text("COMPTOIR D'OR & NÉGOCE DE MÉTAUX PRÉCIEUX", headerTextX, y + 2.5);
+
+  doc.setFontSize(13.5);
+  doc.setTextColor(15, 23, 42);
+  const shopNameLines = (doc.splitTextToSize(pdfSafe(shop.name.toUpperCase()), shopTextMaxW) as string[]).slice(0, 2);
+  doc.text(shopNameLines, headerTextX, y + 8);
+
+  let infoY = y + 8 + shopNameLines.length * 5;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.text(`Généré le ${new Date().toLocaleString('fr-FR')}`, 14, y);
-  y += 10;
+  doc.setFontSize(8.2);
+  doc.setTextColor(71, 85, 105);
+  if (shop.address) {
+    const addrLines = (doc.splitTextToSize(pdfSafe(shop.address), shopTextMaxW) as string[]).slice(0, 2);
+    doc.text(addrLines, headerTextX, infoY);
+    infoY += addrLines.length * 3.8;
+  }
+  if (shop.phone) {
+    doc.text(pdfSafe(`Tél : ${shop.phone}`), headerTextX, infoY);
+    infoY += 3.8;
+  }
 
-  const activeTx = transactions.filter((t) => t.status === 'active');
-  const buys = activeTx.filter((t) => t.type === 'buy');
-  const sells = activeTx.filter((t) => t.type === 'sell');
-  const totalBuy = buys.reduce((s, t) => s + t.totalXof, 0);
-  const totalSell = sells.reduce((s, t) => s + t.totalXof, 0);
-  const totalExpenses = expenses.reduce((s, e) => s + e.amountXof, 0);
+  // Right Identity Card
+  const badgeW = 56;
+  const badgeX = rightX - badgeW;
+  doc.setFillColor(15, 23, 42);
+  doc.setDrawColor(15, 23, 42);
+  doc.roundedRect(badgeX, y - 1, badgeW, 8, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.6);
+  doc.setTextColor(252, 211, 77);
+  doc.text('BILAN FINANCIER', rightX - badgeW / 2, y + 4.3, { align: 'center' });
 
-  const summary: [string, string][] = [
-    ["Nombre d'achats", `${buys.length} (${formatGrams(buys.reduce((s, t) => s + t.netPureWeightGrams, 0))})`],
-    ['Montant total achats', formatXof(totalBuy)],
-    ['Nombre de ventes', `${sells.length} (${formatGrams(sells.reduce((s, t) => s + t.netPureWeightGrams, 0))})`],
-    ['Montant total ventes', formatXof(totalSell)],
-    ['Dépenses opérationnelles', formatXof(totalExpenses)],
-    ['Flux net (Ventes - Achats - Dépenses)', formatXof(totalSell - totalBuy - totalExpenses)],
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfSafe(`Période : ${periodLabel}`), rightX, y + 12.2, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    pdfSafe(`Du ${formatIsoDateFr(bilan.periodStartKey)} au ${formatIsoDateFr(bilan.periodEndKey)}`),
+    rightX,
+    y + 16.6,
+    { align: 'right' }
+  );
+  doc.text(
+    pdfSafe(
+      `Établi le ${new Date().toLocaleString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })}`
+    ),
+    rightX,
+    y + 20.8,
+    { align: 'right' }
+  );
+  if (options?.operatorName) {
+    doc.text(pdfSafe(`Par : ${options.operatorName.slice(0, 26)}`), rightX, y + 25, {
+      align: 'right',
+    });
+  }
+
+  const headerBottomY = Math.max(infoY + 2, y + 27.5);
+  doc.setDrawColor(180, 83, 9);
+  doc.setLineWidth(0.6);
+  doc.line(leftX, headerBottomY, rightX, headerBottomY);
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
+
+  // Section 1: 4 Executive KPI Cards
+  y = headerBottomY + 5;
+  const kpiGap = 3;
+  const kpiW = (innerW - kpiGap * 3) / 4; // 39.75mm
+  const profitPositive = summary.estimatedNetProfit >= 0;
+  const kpiCards: Array<{
+    title: string;
+    value: string;
+    sub: string;
+    bg: [number, number, number];
+    border: [number, number, number];
+    titleColor: [number, number, number];
+    valColor: [number, number, number];
+  }> = [
+    {
+      title: "ACHATS D'OR",
+      value: pdfSafe(formatXof(summary.totalBuyPeriod)),
+      sub: pdfSafe(`${bilan.buyCount} op. · ${formatGrams(bilan.buyPureGrams, 2)} pur`),
+      bg: [255, 251, 235],
+      border: [245, 158, 11],
+      titleColor: [146, 64, 14],
+      valColor: [120, 53, 15],
+    },
+    {
+      title: "VENTES D'OR",
+      value: pdfSafe(formatXof(summary.totalSellPeriod)),
+      sub: pdfSafe(`${bilan.sellCount} op. · ${formatGrams(bilan.sellPureGrams, 2)} pur`),
+      bg: [236, 253, 245],
+      border: [16, 185, 129],
+      titleColor: [6, 95, 70],
+      valColor: [4, 120, 87],
+    },
+    {
+      title: 'DÉPENSES',
+      value: pdfSafe(formatXof(summary.totalExpPeriod)),
+      sub: pdfSafe(`${bilan.expCount} note(s) de frais`),
+      bg: [248, 250, 252],
+      border: [203, 213, 225],
+      titleColor: [71, 85, 105],
+      valColor: [185, 28, 28],
+    },
+    {
+      title: 'RÉSULTAT NET (COGS)',
+      value: pdfSafe(formatXof(summary.estimatedNetProfit)),
+      sub: pdfSafe(`Marge brute : ${bilan.marginPercent.toFixed(1).replace('.', ',')} %`),
+      bg: profitPositive ? [15, 23, 42] : [127, 29, 29],
+      border: profitPositive ? [15, 23, 42] : [153, 27, 27],
+      titleColor: profitPositive ? [251, 191, 36] : [254, 202, 202],
+      valColor: [255, 255, 255],
+    },
   ];
 
-  for (const [k, v] of summary) {
-    doc.setFont('helvetica', 'normal');
-    doc.text(k, 14, y);
+  kpiCards.forEach((card, idx) => {
+    const cx = leftX + idx * (kpiW + kpiGap);
+    doc.setFillColor(...card.bg);
+    doc.setDrawColor(...card.border);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(cx, y, kpiW, 20, 1.8, 1.8, 'FD');
+
     doc.setFont('helvetica', 'bold');
-    doc.text(v, 195, y, { align: 'right' });
-    y += 7;
+    doc.setFontSize(6.6);
+    doc.setTextColor(...card.titleColor);
+    doc.text(card.title, cx + 2.8, y + 5.2);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(card.value.length > 14 ? 8.2 : 9.4);
+    doc.setTextColor(...card.valColor);
+    doc.text(card.value, cx + 2.8, y + 11.8);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(idx === 3 ? 203 : 100, idx === 3 ? 213 : 116, idx === 3 ? 225 : 139);
+    doc.text(card.sub, cx + 2.8, y + 17);
+  });
+
+  // Section 2: Side-by-Side Income Statement & Treasury/Stock/Clients Cards
+  y += 23.5;
+  const panelGap = 5;
+  const panelW = (innerW - panelGap) / 2; // 81.5mm
+  const leftPanelX = leftX;
+  const rightPanelX = leftX + panelW + panelGap;
+  const panelH = 46.5;
+
+  // Left Panel: Compte de Résultat
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(leftPanelX, y, panelW, panelH, 2, 2, 'FD');
+
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(leftPanelX, y, panelW, 7.5, 1.8, 1.8, 'F');
+  doc.rect(leftPanelX, y + 4, panelW, 3.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  doc.setTextColor(251, 191, 36);
+  doc.text('COMPTE DE RÉSULTAT (PÉRIODE)', leftPanelX + 3.5, y + 5);
+
+  const pnlRows: Array<{ label: string; value: string; color?: [number, number, number]; bold?: boolean }> = [
+    { label: "Chiffre d'affaires (Ventes)", value: formatXof(summary.totalSellPeriod), color: [4, 120, 87], bold: true },
+    {
+      label: 'Coût or vendu (COGS est.)',
+      value: summary.cogsPeriodXof > 0 ? `-${formatXof(summary.cogsPeriodXof)}` : formatXof(0),
+      color: [71, 85, 105],
+    },
+    { label: 'Marge brute sur métal', value: formatXof(bilan.grossMarginXof), color: [15, 23, 42], bold: true },
+    {
+      label: 'Dépenses opérationnelles',
+      value: summary.totalExpPeriod > 0 ? `-${formatXof(summary.totalExpPeriod)}` : formatXof(0),
+      color: [185, 28, 28],
+    },
+    {
+      label: 'Flux net trésorerie période',
+      value: formatXof(summary.cashflowNetPeriod),
+      color: summary.cashflowNetPeriod >= 0 ? [15, 23, 42] : [185, 28, 28],
+    },
+  ];
+
+  let py = y + 11.8;
+  pnlRows.forEach((row, idx) => {
+    if (idx > 0) {
+      doc.setDrawColor(241, 245, 249);
+      doc.line(leftPanelX + 3, py - 3.4, leftPanelX + panelW - 3, py - 3.4);
+    }
+    doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(71, 85, 105);
+    doc.text(pdfSafe(row.label), leftPanelX + 3.5, py);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...(row.color ?? [15, 23, 42]));
+    doc.text(pdfSafe(row.value), leftPanelX + panelW - 3.5, py, { align: 'right' });
+    py += 5.1;
+  });
+
+  // Left Panel Bottom Highlight Row
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.rect(leftPanelX, y + panelH - 9, panelW, 9, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(15, 23, 42);
+  doc.text('RÉSULTAT NET ESTIMÉ', leftPanelX + 3.5, y + panelH - 3.3);
+  doc.setFontSize(8.8);
+  doc.setTextColor(profitPositive ? 4 : 185, profitPositive ? 120 : 28, profitPositive ? 87 : 28);
+  doc.text(pdfSafe(formatXof(summary.estimatedNetProfit)), leftPanelX + panelW - 3.5, y + panelH - 3.2, {
+    align: 'right',
+  });
+
+  // Right Panel: Trésorerie Actuelle & Situation Stock / Tiers
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(rightPanelX, y, panelW, panelH, 2, 2, 'FD');
+
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(rightPanelX, y, panelW, 7.5, 1.8, 1.8, 'F');
+  doc.rect(rightPanelX, y + 4, panelW, 3.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  doc.setTextColor(251, 191, 36);
+  doc.text('TRÉSORERIE, STOCK & TIERS', rightPanelX + 3.5, y + 5);
+
+  let ry = y + 11.8;
+  summary.channelBalances.forEach((ch, idx) => {
+    if (idx > 0) {
+      doc.setDrawColor(241, 245, 249);
+      doc.line(rightPanelX + 3, ry - 3.4, rightPanelX + panelW - 3, ry - 3.4);
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(71, 85, 105);
+    doc.text(pdfSafe(CHANNEL_LABEL_FR[ch.method]), rightPanelX + 3.5, ry);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(ch.balance >= 0 ? 15 : 185, ch.balance >= 0 ? 23 : 28, ch.balance >= 0 ? 42 : 28);
+    doc.text(pdfSafe(formatXof(ch.balance)), rightPanelX + panelW - 3.5, ry, { align: 'right' });
+    ry += 5;
+  });
+
+  // Stock line before total cash row
+  doc.setDrawColor(226, 232, 240);
+  doc.line(rightPanelX + 3, ry - 3.2, rightPanelX + panelW - 3, ry - 3.2);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.4);
+  doc.setTextColor(71, 85, 105);
+  doc.text('Stock or en coffre (24K)', rightPanelX + 3.5, ry);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(146, 64, 14);
+  doc.text(
+    pdfSafe(`${formatGrams(bilan.stockPureGrams, 2)} pur`),
+    rightPanelX + panelW - 3.5,
+    ry,
+    { align: 'right' }
+  );
+
+  // Right Panel Bottom Highlight Row: Total Trésorerie
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.rect(rightPanelX, y + panelH - 9, panelW, 9, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(15, 23, 42);
+  doc.text('TOTAL TRÉSORERIE', rightPanelX + 3.5, y + panelH - 3.3);
+  doc.setFontSize(8.8);
+  const cashPositive = bilan.totalCashAvailableXof >= 0;
+  doc.setTextColor(cashPositive ? 15 : 185, cashPositive ? 23 : 28, cashPositive ? 42 : 28);
+  doc.text(
+    pdfSafe(formatXof(bilan.totalCashAvailableXof)),
+    rightPanelX + panelW - 3.5,
+    y + panelH - 3.2,
+    { align: 'right' }
+  );
+
+  // Sub-strip: Receivables, Payables, Stock Valuation & Cash Adjustments Summary
+  y += panelH + 3.5;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(leftX, y, innerW, 11, 1.5, 1.5, 'FD');
+  const subColW = innerW / 3;
+  const subMetrics = [
+    {
+      label: 'CRÉANCES CLIENTS',
+      val: bilan.receivablesClientsXof > 0 ? `+${formatXof(bilan.receivablesClientsXof)}` : formatXof(0),
+      color: [4, 120, 87] as [number, number, number],
+    },
+    {
+      label: 'DETTES FOURNISSEURS',
+      val: bilan.payablesSuppliersXof > 0 ? `-${formatXof(bilan.payablesSuppliersXof)}` : formatXof(0),
+      color: [185, 28, 28] as [number, number, number],
+    },
+    {
+      label: 'VALEUR STOCK 24K EST.',
+      val:
+        bilan.stockEstimatedValueXof !== null
+          ? formatXof(bilan.stockEstimatedValueXof)
+          : `${formatGrams(bilan.stockPureGrams, 2)} (Cours N/C)`,
+      color: [146, 64, 14] as [number, number, number],
+    },
+  ];
+  subMetrics.forEach((m, i) => {
+    const sx = leftX + i * subColW + 3;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(m.label, sx, y + 4.2);
+    doc.setFontSize(8);
+    doc.setTextColor(...m.color);
+    doc.text(pdfSafe(m.val), sx, y + 8.8);
+  });
+
+  y += 14.5;
+
+  // Section 3: Expenses by Category Strip (if any)
+  if (bilan.expensesByCategory.length > 0) {
+    y = ensureSpace(y, 16);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(15, 23, 42);
+    doc.text('VENTILATION DES DÉPENSES PAR CATÉGORIE', leftX, y);
+    y += 2.2;
+
+    const catRowH = 6.2;
+    const catCols = Math.min(2, bilan.expensesByCategory.length);
+    const catTileW = (innerW - (catCols - 1) * 3) / catCols;
+    bilan.expensesByCategory.slice(0, 6).forEach((item, idx) => {
+      const colIdx = idx % catCols;
+      const rowIdx = Math.floor(idx / catCols);
+      const txX = leftX + colIdx * (catTileW + 3);
+      const txY = y + rowIdx * (catRowH + 1.8);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(txX, txY, catTileW, catRowH, 1.2, 1.2, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.3);
+      doc.setTextColor(71, 85, 105);
+      doc.text(pdfSafe(`${EXPENSE_CATEGORY_FR[item.category]} (${item.count})`), txX + 2.5, txY + 4.2);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(185, 28, 28);
+      doc.text(pdfSafe(formatXof(item.totalXof)), txX + catTileW - 2.5, txY + 4.2, {
+        align: 'right',
+      });
+    });
+
+    const catRowsCount = Math.ceil(Math.min(6, bilan.expensesByCategory.length) / catCols);
+    y += catRowsCount * (catRowH + 1.8) + 3.2;
   }
 
-  y += 6;
+  // Section 4: Paginated Journal des Opérations de la Période
+  const drawTxTableHeader = (startY: number): number => {
+    doc.setFillColor(15, 23, 42);
+    doc.roundedRect(leftX, startY, innerW, 8, 1.2, 1.2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.1);
+    doc.setTextColor(255, 255, 255);
+    doc.text('N° REÇU', leftX + 2.5, startY + 5.3);
+    doc.text('DATE', leftX + 30, startY + 5.3);
+    doc.text('TYPE', leftX + 50, startY + 5.3);
+    doc.text('TIERS', leftX + 64, startY + 5.3);
+    doc.text('POIDS / OR FIN', leftX + 131, startY + 5.3, { align: 'right' });
+    doc.text('MONTANT', rightX - 2.5, startY + 5.3, { align: 'right' });
+    return startY + 8;
+  };
+
+  y = ensureSpace(y, 24);
   doc.setFont('helvetica', 'bold');
-  doc.text('Dernières opérations', 14, y);
-  y += 6;
   doc.setFontSize(8.5);
-  for (const tx of activeTx.slice(0, 22)) {
-    if (y > 275) break;
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfSafe(`JOURNAL DES OPÉRATIONS (${periodTx.length})`), leftX, y);
+  y += 2.5;
+
+  if (periodTx.length === 0) {
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(leftX, y, innerW, 11, 1.5, 1.5, 'FD');
     doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Aucune opération active enregistrée sur cette période.', leftX + innerW / 2, y + 6.8, {
+      align: 'center',
+    });
+    y += 16;
+  } else {
+    y = drawTxTableHeader(y);
+    periodTx.forEach((tx, idx) => {
+      if (y + 7.2 > maxBodyY) {
+        doc.addPage();
+        y = drawPageShell(false);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        doc.setTextColor(15, 23, 42);
+        doc.text("JOURNAL DES OPÉRATIONS (SUITE)", leftX, y);
+        y += 2.5;
+        y = drawTxTableHeader(y);
+      }
+
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(leftX, y, innerW, 7, 'F');
+      }
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.2);
+      doc.line(leftX, y + 7, rightX, y + 7);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4);
+      doc.setTextColor(15, 23, 42);
+      doc.text(pdfSafe(tx.receiptNumber), leftX + 2.5, y + 4.7);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        pdfSafe(new Date(tx.txDate).toLocaleDateString('fr-FR')),
+        leftX + 30,
+        y + 4.7
+      );
+
+      doc.setFont('helvetica', 'bold');
+      if (tx.type === 'buy') {
+        doc.setTextColor(180, 83, 9);
+      } else {
+        doc.setTextColor(4, 120, 87);
+      }
+      doc.text(tx.type === 'buy' ? 'ACHAT' : 'VENTE', leftX + 50, y + 4.7);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(15, 23, 42);
+      const clientLabel = (doc.splitTextToSize(pdfSafe(tx.clientName), 32) as string[])[0] ?? tx.clientName;
+      doc.text(clientLabel, leftX + 64, y + 4.7);
+
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        pdfSafe(`${tx.grossWeightGrams.toFixed(2)}g / ${tx.netPureWeightGrams.toFixed(2)}g`),
+        leftX + 131,
+        y + 4.7,
+        { align: 'right' }
+      );
+
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(tx.remainingXof > 0 ? 185 : 15, tx.remainingXof > 0 ? 28 : 23, tx.remainingXof > 0 ? 28 : 42);
+      doc.text(pdfSafe(formatXof(tx.totalXof)), rightX - 2.5, y + 4.7, { align: 'right' });
+
+      y += 7;
+    });
+    y += 5;
+  }
+
+  // Section 5: Expenses & Cash Movements Detail (if present in period)
+  if (periodExp.length > 0) {
+    y = ensureSpace(y, 20);
+    const drawExpHeader = (startY: number): number => {
+      doc.setFillColor(51, 65, 85);
+      doc.roundedRect(leftX, startY, innerW, 7.5, 1.2, 1.2, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      doc.setTextColor(255, 255, 255);
+      doc.text('DATE', leftX + 2.5, startY + 5);
+      doc.text('CATÉGORIE', leftX + 28, startY + 5);
+      doc.text('CANAL', leftX + 68, startY + 5);
+      doc.text('MOTIF', leftX + 95, startY + 5);
+      doc.text('MONTANT', rightX - 2.5, startY + 5, { align: 'right' });
+      return startY + 7.5;
+    };
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(pdfSafe(`DÉTAIL DES DÉPENSES (${periodExp.length})`), leftX, y);
+    y += 2.5;
+    y = drawExpHeader(y);
+
+    periodExp.forEach((exp, idx) => {
+      if (y + 6.8 > maxBodyY) {
+        doc.addPage();
+        y = drawPageShell(false);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        doc.setTextColor(15, 23, 42);
+        doc.text('DÉTAIL DES DÉPENSES (SUITE)', leftX, y);
+        y += 2.5;
+        y = drawExpHeader(y);
+      }
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(leftX, y, innerW, 6.5, 'F');
+      }
+      doc.setDrawColor(226, 232, 240);
+      doc.line(leftX, y + 6.5, rightX, y + 6.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.3);
+      doc.setTextColor(71, 85, 105);
+      doc.text(pdfSafe(formatIsoDateFr(exp.expenseDate)), leftX + 2.5, y + 4.4);
+      doc.text(pdfSafe(EXPENSE_CATEGORY_FR[exp.category].slice(0, 20)), leftX + 28, y + 4.4);
+      doc.text(pdfSafe(CHANNEL_LABEL_FR[exp.paymentMethod].slice(0, 14)), leftX + 68, y + 4.4);
+      doc.setTextColor(15, 23, 42);
+      const descLine = (doc.splitTextToSize(pdfSafe(exp.description), 44) as string[])[0] ?? exp.description;
+      doc.text(descLine, leftX + 95, y + 4.4);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(185, 28, 28);
+      doc.text(pdfSafe(`-${formatXof(exp.amountXof)}`), rightX - 2.5, y + 4.4, { align: 'right' });
+      y += 6.5;
+    });
+    y += 3.5;
+  }
+
+  if (periodCashAdjustments.length > 0) {
+    y = ensureSpace(y, 16);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(15, 23, 42);
+    const depositsText = bilan.periodCashDepositsXof > 0 ? `+${formatXof(bilan.periodCashDepositsXof)}` : formatXof(0);
+    const withdrawalsText =
+      bilan.periodCashWithdrawalsXof > 0 ? `-${formatXof(bilan.periodCashWithdrawalsXof)}` : formatXof(0);
     doc.text(
-      `${tx.receiptNumber} · ${tx.type === 'buy' ? 'ACHAT' : 'VENTE'} · ${tx.clientName.slice(0, 24)} · ${tx.netPureWeightGrams.toFixed(2)}g pur`,
-      14,
+      pdfSafe(
+        `MOUVEMENTS DE CAISSE (${periodCashAdjustments.length}) · Dépôts : ${depositsText} · Retraits : ${withdrawalsText}`
+      ),
+      leftX,
       y
     );
-    doc.setFont('helvetica', 'bold');
-    doc.text(formatXof(tx.totalXof), 195, y, { align: 'right' });
-    y += 5.5;
+    y += 2.8;
+    for (const adj of periodCashAdjustments) {
+      if (y + 5.5 > maxBodyY) {
+        doc.addPage();
+        y = drawPageShell(false);
+      }
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.4);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        pdfSafe(
+          `${formatIsoDateFr(adj.entryDate)} · ${adj.type === 'deposit' ? 'Dépôt' : 'Retrait'} (${
+            CHANNEL_LABEL_FR[adj.paymentMethod]
+          }) — ${adj.description.slice(0, 46)}`
+        ),
+        leftX + 2,
+        y + 3.6
+      );
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(adj.type === 'deposit' ? 4 : 180, adj.type === 'deposit' ? 120 : 83, adj.type === 'deposit' ? 87 : 9);
+      doc.text(
+        pdfSafe(`${adj.type === 'deposit' ? '+' : '-'}${formatXof(adj.amountXof)}`),
+        rightX - 2,
+        y + 3.6,
+        { align: 'right' }
+      );
+      y += 5;
+    }
+    y += 3;
   }
 
-  doc.save(`Rapport_${shop.name.replace(/[^a-zA-Z0-9]/g, '_')}_${periodLabel}.pdf`);
+  // Section 6: Arrêté du Résultat & Double Signature Cards
+  const sigBoxH = 31;
+  let finalSigY = y + 3;
+  if (finalSigY + sigBoxH > maxBodyY + 1) {
+    doc.addPage();
+    y = drawPageShell(false);
+    // Executive closure box above signatures when spilling to a new page so the page feels complete
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(leftX, y, innerW, 20, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text('SYNTHÈSE DE CLÔTURE & ARRÊTÉ COMPTABLE', leftX + 4, y + 6);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      pdfSafe(
+        `Résultat net estimé : ${formatXof(summary.estimatedNetProfit)} · Total trésorerie : ${formatXof(
+          bilan.totalCashAvailableXof
+        )} · Stock 24K : ${formatGrams(bilan.stockPureGrams, 2)} pur`
+      ),
+      leftX + 4,
+      y + 12
+    );
+    doc.text(
+      pdfSafe(`Créances : +${formatXof(bilan.receivablesClientsXof)} · Dettes : -${formatXof(bilan.payablesSuppliersXof)}`),
+      leftX + 4,
+      y + 16.5
+    );
+    finalSigY = y + 25;
+  } else if (doc.getNumberOfPages() === 1 && y < 224) {
+    finalSigY = Math.max(y + 4, 229);
+  }
+  const sigBoxW = (innerW - 10) / 2;
+
+  doc.setDrawColor(226, 232, 240);
+  doc.setFillColor(252, 252, 253);
+  doc.roundedRect(leftX, finalSigY, sigBoxW, sigBoxH, 2, 2, 'FD');
+  doc.roundedRect(rightX - sigBoxW, finalSigY, sigBoxW, sigBoxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(51, 65, 85);
+  doc.text('VISA COMPTABLE / GÉRANT', leftX + 4, finalSigY + 5.8);
+  doc.text('APPROBATION DIRECTION', rightX - 4, finalSigY + 5.8, { align: 'right' });
+
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineDashPattern([1.2, 1.2], 0);
+  doc.line(leftX + 4, finalSigY + 23, leftX + sigBoxW - 4, finalSigY + 23);
+  doc.line(rightX - sigBoxW + 4, finalSigY + 23, rightX - 4, finalSigY + 23);
+  doc.setLineDashPattern([], 0);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    pdfSafe(`${shop.name.slice(0, 30)}${options?.operatorName ? ` · ${options.operatorName.slice(0, 18)}` : ''}`),
+    leftX + 4,
+    finalSigY + 27.8
+  );
+  doc.text(pdfSafe(`Bilan arrêté le ${formatIsoDateFr(bilan.periodEndKey)}`), rightX - 4, finalSigY + 27.8, {
+    align: 'right',
+  });
+
+  // Footer on every page
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.3);
+    doc.line(leftX, 270, rightX, 270);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.4);
+    doc.setTextColor(100, 116, 139);
+    const fLeft = (
+      doc.splitTextToSize(
+        pdfSafe(`${shop.name}${shop.phone ? ` · ${shop.phone}` : ''} · Bilan Financier (${periodLabel})`),
+        105
+      ) as string[]
+    )[0];
+    doc.text(fLeft ?? '', leftX, 276.5);
+    doc.text(pdfSafe(`Page ${p} / ${totalPages} · Document comptable interne`), rightX, 276.5, {
+      align: 'right',
+    });
+  }
+
+  doc.save(`Bilan_${shop.name.replace(/[^a-zA-Z0-9]/g, '_')}_${periodLabel}.pdf`);
 }

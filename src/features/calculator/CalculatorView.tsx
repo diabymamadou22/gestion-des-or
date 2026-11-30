@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -9,8 +9,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import type { GoldForm, GoldUnit } from '../../types/domain';
+import type { ConverterSnapshot, GoldForm, GoldUnit, TransactionType } from '../../types/domain';
 import {
+  aggregateWeighingLots,
   calculateMaliExcelRow,
   convertWeightToGrams,
   formatCurrency,
@@ -38,12 +39,18 @@ export function CalculatorView() {
   const clearWeighingRows = useAppStore((s) => s.clearWeighingRows);
   const setPrefillTransaction = useAppStore((s) => s.setPrefillTransaction);
   const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
+  const addConverterSnapshot = useAppStore((s) => s.addConverterSnapshot);
 
+  const [mode, setMode] = useState<TransactionType>('buy');
   const [unit, setUnit] = useState<GoldUnit>(shop.defaultUnit || 'g');
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
-  const [baseInput, setBaseInput] = useState<string>(String(shop.buyPrice24kXof || 70000));
-  const [weightInput, setWeightInput] = useState<string>('385.95');
-  const [waterInput, setWaterInput] = useState<string>('21.4');
+  const savedModeRate = mode === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
+  const [baseInput, setBaseInput] = useState<string>(
+    savedModeRate > 0 ? String(savedModeRate) : ''
+  );
+  const baseEditedRef = useRef(false);
+  const [weightInput, setWeightInput] = useState<string>('');
+  const [waterInput, setWaterInput] = useState<string>('');
   const [manualCaratInput, setManualCaratInput] = useState<string>('');
   const [useStandardDesignation, setUseStandardDesignation] = useState<boolean>(false);
   const [lossInput, setLossInput] = useState<string>(String(shop.lossPercent || 0));
@@ -51,6 +58,20 @@ export function CalculatorView() {
   const [showBareme, setShowBareme] = useState<boolean>(false);
   const [baremeRange, setBaremeRange] = useState<'low' | 'high'>('low');
   const [addedFeedback, setAddedFeedback] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!baseEditedRef.current) {
+      const rate = mode === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
+      setBaseInput(rate > 0 ? String(rate) : '');
+    }
+  }, [mode, shop.buyPrice24kXof, shop.sellPrice24kXof]);
+
+  const handleModeSwitch = (nextMode: TransactionType) => {
+    setMode(nextMode);
+    baseEditedRef.current = false;
+    const rate = nextMode === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
+    setBaseInput(rate > 0 ? String(rate) : '');
+  };
 
   const baseVal = Number.parseFloat(baseInput.replace(',', '.')) || 0;
   const rawWeightVal = Number.parseFloat(weightInput.replace(',', '.')) || 0;
@@ -78,11 +99,11 @@ export function CalculatorView() {
     setWeightInput('');
     setWaterInput('');
     setManualCaratInput('');
-    setLossInput('0');
+    setLossInput(String(shop.lossPercent || 0));
   };
 
   const handleAddToTable = () => {
-    if (calc.weightGrams <= 0) return;
+    if (calc.weightGrams <= 0 || baseVal <= 0) return;
     addWeighingRow({
       id: generateSafeId('lot'),
       label: `Lot ${weighingRows.length + 1}`,
@@ -94,6 +115,8 @@ export function CalculatorView() {
       unitPriceForCaratXof: calc.unitPriceForCaratXof,
       totalXof: calc.totalXof,
       goldForm,
+      lossPercent: lossVal,
+      pureGrams: calc.pureGrams,
     });
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 1200);
@@ -101,10 +124,10 @@ export function CalculatorView() {
 
   const handleSaveAsTransaction = () => {
     if (calc.weightGrams <= 0) return;
-    setPrefillTransaction({
+    const snap: ConverterSnapshot = {
       id: generateSafeId('conv'),
       timestamp: new Date().toISOString(),
-      mode: 'sell',
+      mode,
       inputWeight: rawWeightVal,
       unit,
       grossGrams: calc.weightGrams,
@@ -117,43 +140,42 @@ export function CalculatorView() {
       netPureGrams: calc.pureGrams,
       pricePerGram24kXof: calc.base24kXof,
       totalXof: calc.totalXof,
+      exactTotalXof: calc.totalXof,
       totalUsd,
       totalEur,
-    });
-    setNewTransactionModalOpen(true);
+    };
+    addConverterSnapshot(snap);
+    setPrefillTransaction(snap);
+    setNewTransactionModalOpen(true, mode);
   };
 
   const handleSaveAllTableAsTransaction = () => {
     if (weighingRows.length === 0) return;
-    const totalWeight = weighingRows.reduce((s, r) => s + r.weightGrams, 0);
-    const totalAmount = weighingRows.reduce((s, r) => s + r.totalXof, 0);
-    const totalWater = weighingRows.reduce((s, r) => s + r.waterGrams, 0);
-    const avgBase = weighingRows[0]?.base24kXof || baseVal;
-    const weightedCarat =
-      totalWeight > 0
-        ? weighingRows.reduce((s, r) => s + r.carat * r.weightGrams, 0) / totalWeight
-        : 22;
-
-    setPrefillTransaction({
+    const agg = aggregateWeighingLots(weighingRows, baseVal);
+    const snap: ConverterSnapshot = {
       id: generateSafeId('conv'),
       timestamp: new Date().toISOString(),
-      mode: 'sell',
-      inputWeight: totalWeight,
+      mode,
+      inputWeight: agg.totalWeightGrams,
       unit: 'g',
-      grossGrams: totalWeight,
-      waterGrams: totalWater > 0 ? totalWater : undefined,
-      density: totalWater > 0 ? Number((totalWeight / totalWater).toFixed(4)) : undefined,
-      carat: Number(weightedCarat.toFixed(2)),
+      grossGrams: agg.totalWeightGrams,
+      waterGrams: agg.totalWaterGrams > 0 ? agg.totalWaterGrams : undefined,
+      density: agg.density,
+      carat: agg.weightedCarat,
       goldForm: weighingRows[0]?.goldForm || goldForm,
-      purityThousandths: Math.round((weightedCarat / 24) * 1000),
-      lossPercent: 0,
-      netPureGrams: totalWeight * (weightedCarat / 24),
-      pricePerGram24kXof: avgBase,
-      totalXof: totalAmount,
-      totalUsd: totalAmount / (shop.usdToXof || 608),
-      totalEur: totalAmount / (shop.eurToXof || 655.957),
-    });
-    setNewTransactionModalOpen(true);
+      purityThousandths: Math.round((agg.weightedCarat / 24) * 1000),
+      lossPercent: agg.weightedLossPercent,
+      netPureGrams: agg.totalNetPureGrams,
+      pricePerGram24kXof: agg.effectiveBase24kXof,
+      totalXof: agg.totalAmountXof,
+      exactTotalXof: agg.totalAmountXof,
+      totalUsd: agg.totalAmountXof / (shop.usdToXof || 608),
+      totalEur: agg.totalAmountXof / (shop.eurToXof || 655.957),
+      notesHint: agg.notesHint,
+    };
+    addConverterSnapshot(snap);
+    setPrefillTransaction(snap);
+    setNewTransactionModalOpen(true, mode);
   };
 
   const tableTotalWeight = weighingRows.reduce((s, r) => s + r.weightGrams, 0);
@@ -166,36 +188,66 @@ export function CalculatorView() {
         {/* Left: 3 Simple Inputs */}
         <div className="lg:col-span-7 p-2 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-1.5">
           <div className="space-y-1.5">
-            {/* Header + Clear */}
-            <div className="flex items-center justify-between gap-1.5">
+            {/* Header + Mode Switch + Clear */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <h2 className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
                 Pesée &amp; Évaluation
               </h2>
 
-              <button
-                type="button"
-                onClick={handleClear}
-                className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-              >
-                <Eraser className="w-3.5 h-3.5" />
-                <span>{t(lang, 'clear')}</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('buy')}
+                    className={`min-h-[24px] px-2 rounded-md text-[11px] font-bold transition-colors ${
+                      mode === 'buy'
+                        ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Achat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('sell')}
+                    className={`min-h-[24px] px-2 rounded-md text-[11px] font-bold transition-colors ${
+                      mode === 'sell'
+                        ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Vente
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'clear')}</span>
+                </button>
+              </div>
             </div>
 
             {/* Step 1, 2, 3: BASSE / POIDS (+ UNITÉ) / EAUX */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
               <div className="col-span-2 sm:col-span-1">
                 <label className="block text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
-                  {t(lang, 'baseLabel')}
+                  {t(lang, 'baseLabel')} ({mode === 'buy' ? 'Achat' : 'Vente'})
                 </label>
                 <input
                   type="number"
                   inputMode="decimal"
-                  step="500"
+                  step="any"
                   min="0"
                   value={baseInput}
-                  onChange={(e) => setBaseInput(e.target.value)}
-                  placeholder="70000"
+                  onChange={(e) => {
+                    baseEditedRef.current = true;
+                    setBaseInput(e.target.value);
+                  }}
+                  placeholder="Votre prix 24K"
                   className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
                 />
               </div>
@@ -225,7 +277,7 @@ export function CalculatorView() {
                   min="0"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
-                  placeholder="385.95"
+                  placeholder="0,00"
                   className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
                 />
               </div>
@@ -244,7 +296,7 @@ export function CalculatorView() {
                     setWaterInput(e.target.value);
                     if (e.target.value.trim() !== '') setManualCaratInput('');
                   }}
-                  placeholder="21.4"
+                  placeholder="0,00"
                   className="w-full min-h-[36px] px-2 rounded-lg border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
                 />
               </div>
@@ -277,13 +329,13 @@ export function CalculatorView() {
                   <input
                     type="number"
                     inputMode="decimal"
-                    step="0.1"
+                    step="any"
                     min="1"
                     max="24"
                     value={manualCaratInput}
                     onChange={(e) => setManualCaratInput(e.target.value)}
-                    placeholder={`Auto ${calc.carat.toFixed(1)}K`}
-                    className="w-22 min-h-[28px] px-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 font-mono text-xs font-bold text-slate-950 dark:text-white"
+                    placeholder={calc.density > 0 ? `Auto ${calc.carat.toFixed(1)}K` : 'Carat (1–24)'}
+                    className="w-32 min-h-[28px] px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 font-mono text-xs font-bold text-slate-950 dark:text-white"
                   />
                   {manualCaratInput.trim() !== '' && calc.density > 0 && (
                     <button
@@ -409,7 +461,15 @@ export function CalculatorView() {
                 </span>
               </p>
               <p className="text-[11px] font-mono text-slate-400 tabular-nums">
-                ≈ {formatCurrency(totalUsd, 'USD')} · {formatCurrency(totalEur, 'EUR')}
+                {baseVal > 0 ? (
+                  <>
+                    ≈ {formatCurrency(totalUsd, 'USD')} · {formatCurrency(totalEur, 'EUR')}
+                  </>
+                ) : (
+                  <span className="font-sans text-amber-300">
+                    Saisissez votre prix du gramme 24K ci-contre.
+                  </span>
+                )}
               </p>
             </div>
 
@@ -470,7 +530,7 @@ export function CalculatorView() {
             <button
               type="button"
               onClick={handleAddToTable}
-              disabled={calc.weightGrams <= 0}
+              disabled={calc.weightGrams <= 0 || baseVal <= 0}
               title={t(lang, 'addToTable')}
               className="min-h-[34px] rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs px-2.5 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors"
             >

@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 interface CompanyLogoProps {
   name: string;
   logoDataUrl?: string;
@@ -38,6 +40,7 @@ export function CompanyLogo({ name, logoDataUrl, size = 'md' }: CompanyLogoProps
   }
 
   const initials = getInitials(name);
+  const gradId = `sanuGoldSeal-${useId().replace(/:/g, '')}`;
 
   return (
     <div
@@ -50,7 +53,7 @@ export function CompanyLogo({ name, logoDataUrl, size = 'md' }: CompanyLogoProps
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
-          <linearGradient id="sanuGoldSeal" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#FDE68A" />
             <stop offset="50%" stopColor="#D97706" />
             <stop offset="100%" stopColor="#92400E" />
@@ -60,7 +63,7 @@ export function CompanyLogo({ name, logoDataUrl, size = 'md' }: CompanyLogoProps
         <polygon
           points="32,7 52,18 52,46 32,57 12,46 12,18"
           fill="none"
-          stroke="url(#sanuGoldSeal)"
+          stroke={`url(#${gradId})`}
           strokeWidth="2.2"
         />
         <polygon
@@ -74,7 +77,7 @@ export function CompanyLogo({ name, logoDataUrl, size = 'md' }: CompanyLogoProps
           x="32"
           y="38"
           textAnchor="middle"
-          fill="url(#sanuGoldSeal)"
+          fill={`url(#${gradId})`}
           fontFamily="Outfit, Georgia, serif"
           fontWeight="700"
           fontSize="19"
