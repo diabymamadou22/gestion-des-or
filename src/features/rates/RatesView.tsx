@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, Globe, Lock, RefreshCw } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../utils/goldMath';
 import { t } from '../../utils/i18n';
 import { hasPermission } from '../../utils/roles';
+import { parseLocaleNumber } from '../../utils/validation';
 
 export function RatesView() {
   const shop = useAppStore((s) => s.shop);
@@ -36,6 +37,13 @@ export function RatesView() {
   const [fetching, setFetching] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setBuyPrice(shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : '');
@@ -59,16 +67,31 @@ export function RatesView() {
 
   const handleFetchWorld = async () => {
     if (!canEditRates) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMsg(
+        "Hors ligne : impossible d'actualiser le cours mondial. Saisissez vos prix manuellement."
+      );
+      return;
+    }
     setFetching(true);
     setErrorMsg(null);
-    await refreshLiveRates();
+    const fetched = await refreshLiveRates();
     const latest = useAppStore.getState().shop;
+    if (!fetched || fetched.isOfflineFallback) {
+      setErrorMsg(
+        "Hors ligne : impossible d'actualiser le cours mondial. Saisissez vos prix manuellement."
+      );
+      setFetching(false);
+      return;
+    }
+
     setWorldGold(latest.worldGoldUsdOz > 0 ? String(latest.worldGoldUsdOz) : '');
     setUsdToXof(String(latest.usdToXof));
     setEurToXof(String(latest.eurToXof));
 
     if (latest.worldGoldUsdOz > 0 && latest.usdToXof > 0) {
-      const m = Number.parseFloat(marginPct) || 0;
+      const rawM = parseLocaleNumber(marginPct);
+      const m = Number.isFinite(rawM) ? rawM : 0;
       setBuyPrice(String(computeWorldGramPriceXof(latest.worldGoldUsdOz, latest.usdToXof, m, 'buy')));
       setSellPrice(String(computeWorldGramPriceXof(latest.worldGoldUsdOz, latest.usdToXof, m, 'sell')));
     }
@@ -76,10 +99,13 @@ export function RatesView() {
   };
 
   const handleApplyWorldMargin = () => {
-    const w = Number.parseFloat(worldGold) || shop.worldGoldUsdOz;
-    const u = Number.parseFloat(usdToXof) || shop.usdToXof;
+    const rawW = parseLocaleNumber(worldGold);
+    const rawU = parseLocaleNumber(usdToXof);
+    const w = Number.isFinite(rawW) && rawW > 0 ? rawW : shop.worldGoldUsdOz;
+    const u = Number.isFinite(rawU) && rawU > 0 ? rawU : shop.usdToXof;
     if (w <= 0 || u <= 0) return;
-    const m = Number.parseFloat(marginPct) || 0;
+    const rawM = parseLocaleNumber(marginPct);
+    const m = Number.isFinite(rawM) ? rawM : 0;
     setBuyPrice(String(computeWorldGramPriceXof(w, u, m, 'buy')));
     setSellPrice(String(computeWorldGramPriceXof(w, u, m, 'sell')));
   };
@@ -89,24 +115,33 @@ export function RatesView() {
     if (!canEditRates) return;
     setErrorMsg(null);
 
-    const parsedBuy = Number.parseFloat(buyPrice.replace(',', '.')) || 0;
-    const parsedSell = Number.parseFloat(sellPrice.replace(',', '.')) || 0;
+    const parsedBuyVal = parseLocaleNumber(buyPrice);
+    const parsedSellVal = parseLocaleNumber(sellPrice);
+    const parsedBuy = Number.isFinite(parsedBuyVal) ? parsedBuyVal : 0;
+    const parsedSell = Number.isFinite(parsedSellVal) ? parsedSellVal : 0;
     if (parsedBuy <= 0 || parsedSell <= 0) {
       setErrorMsg("Veuillez saisir vos prix d'achat et de vente 24K (supérieurs à 0).");
       return;
     }
 
+    const parsedWorld = parseLocaleNumber(worldGold);
+    const parsedUsd = parseLocaleNumber(usdToXof);
+    const parsedEur = parseLocaleNumber(eurToXof);
+    const parsedMargin = parseLocaleNumber(marginPct);
+    const parsedThresh = parseLocaleNumber(alertThreshold);
+
     updateDailyRates({
       buyPrice24kXof: parsedBuy,
       sellPrice24kXof: parsedSell,
-      worldGoldUsdOz: Number.parseFloat(worldGold.replace(',', '.')) || 0,
-      usdToXof: Number.parseFloat(usdToXof.replace(',', '.')) || shop.usdToXof,
-      eurToXof: Number.parseFloat(eurToXof.replace(',', '.')) || shop.eurToXof,
-      marginPercent: Number.parseFloat(marginPct.replace(',', '.')) || 0,
-      alertThresholdXof: Number.parseFloat(alertThreshold.replace(',', '.')) || 0,
+      worldGoldUsdOz: Number.isFinite(parsedWorld) && parsedWorld >= 0 ? parsedWorld : 0,
+      usdToXof: Number.isFinite(parsedUsd) && parsedUsd > 0 ? parsedUsd : shop.usdToXof,
+      eurToXof: Number.isFinite(parsedEur) && parsedEur > 0 ? parsedEur : shop.eurToXof,
+      marginPercent: Number.isFinite(parsedMargin) ? parsedMargin : 0,
+      alertThresholdXof: Number.isFinite(parsedThresh) && parsedThresh >= 0 ? parsedThresh : 0,
     });
     setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSavedNotice(false), 2500);
   };
 
   const chartPoints = rateHistory
@@ -127,7 +162,11 @@ export function RatesView() {
       .join(' ');
 
   const lang = useAppStore((s) => s.profile.preferredLang);
-  const spreadXof = (Number.parseFloat(sellPrice) || 0) - (Number.parseFloat(buyPrice) || 0);
+  const buyNum = parseLocaleNumber(buyPrice);
+  const sellNum = parseLocaleNumber(sellPrice);
+  const validBuyNum = Number.isFinite(buyNum) ? buyNum : 0;
+  const validSellNum = Number.isFinite(sellNum) ? sellNum : 0;
+  const spreadXof = validSellNum - validBuyNum;
   const thresholdExceeded =
     shop.alertThresholdXof > 0 &&
     (shop.sellPrice24kXof >= shop.alertThresholdXof ||
@@ -218,9 +257,7 @@ export function RatesView() {
           <p className="text-xs sm:text-sm font-mono text-slate-600 dark:text-slate-400">
             Marge achat / vente :{' '}
             <strong className="text-slate-950 dark:text-white">
-              {(Number.parseFloat(buyPrice) || 0) > 0 && (Number.parseFloat(sellPrice) || 0) > 0
-                ? `${formatXof(spreadXof)} / g`
-                : '—'}
+              {validBuyNum > 0 && validSellNum > 0 ? `${formatXof(spreadXof)} / g` : '—'}
             </strong>
           </p>
 

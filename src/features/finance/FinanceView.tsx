@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Check, Eye, FileDown, Plus, Trash2, X } from 'lucide-react';
 import { PrintBilanSheet } from '../../components/PrintBilanSheet';
 import { useAppStore } from '../../store/useAppStore';
@@ -8,7 +8,7 @@ import { formatXof } from '../../utils/goldMath';
 import { t } from '../../utils/i18n';
 import { exportTransactionsCsv, generateFinancialReportPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
-import { CashAdjustmentSchema, ExpenseInputSchema } from '../../utils/validation';
+import { CashAdjustmentSchema, ExpenseInputSchema, parseLocaleNumber } from '../../utils/validation';
 import { SalesPerformanceChart } from './SalesPerformanceChart';
 
 const EXPENSE_LABELS: Record<ExpenseCategory, string> = {
@@ -56,6 +56,13 @@ export function FinanceView() {
   const [cashError, setCashError] = useState<string | null>(null);
   const [confirmDeleteCashId, setConfirmDeleteCashId] = useState<string | null>(null);
   const [pdfDownloaded, setPdfDownloaded] = useState(false);
+  const pdfTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pdfTimerRef.current) clearTimeout(pdfTimerRef.current);
+    };
+  }, []);
 
   const bilanMetrics = computeBilanMetrics({
     transactions,
@@ -95,9 +102,10 @@ export function FinanceView() {
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    const parsedAmt = parseLocaleNumber(amount);
     const parsed = ExpenseInputSchema.safeParse({
       category,
-      amountXof: Number.parseFloat(amount) || 0,
+      amountXof: Number.isFinite(parsedAmt) ? parsedAmt : 0,
       paymentMethod,
       description,
       expenseDate: getLocalDateKey(),
@@ -115,9 +123,10 @@ export function FinanceView() {
   const handleAddCashAdjustment = (e: React.FormEvent) => {
     e.preventDefault();
     setCashError(null);
+    const parsedCash = parseLocaleNumber(cashAmount);
     const parsed = CashAdjustmentSchema.safeParse({
       type: cashType,
-      amountXof: Number.parseFloat(cashAmount) || 0,
+      amountXof: Number.isFinite(parsedCash) ? parsedCash : 0,
       paymentMethod: cashMethod,
       description: cashDesc,
       entryDate: getLocalDateKey(),
@@ -262,7 +271,8 @@ export function FinanceView() {
                   bilan: bilanMetrics,
                 });
                 setPdfDownloaded(true);
-                window.setTimeout(() => setPdfDownloaded(false), 2200);
+                if (pdfTimerRef.current) clearTimeout(pdfTimerRef.current);
+                pdfTimerRef.current = setTimeout(() => setPdfDownloaded(false), 2200);
               }}
               title="Générer et télécharger le bilan financier actuel au format PDF A4"
               aria-label="Télécharger le bilan financier PDF (A4)"

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ImagePlus,
@@ -26,7 +26,7 @@ import {
   requiresAdminPinToSwitch,
   ROLE_DEFINITIONS,
 } from '../../utils/roles';
-import { compressImageFile } from '../../utils/validation';
+import { compressImageFile, parseLocaleNumber } from '../../utils/validation';
 import { SyncSecurityView } from '../sync/SyncSecurityView';
 
 export function SettingsView() {
@@ -98,6 +98,13 @@ export function SettingsView() {
   const [shopError, setShopError] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [settingsTab, setSettingsTab] = useState<'shop' | 'team' | 'sync'>('shop');
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   const handleSaveShop = (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +114,7 @@ export function SettingsView() {
       return;
     }
     setShopError(null);
+    const parsedLoss = parseLocaleNumber(lossPercent);
     updateShopSettings({
       name: name.trim(),
       address: address.trim(),
@@ -114,10 +122,11 @@ export function SettingsView() {
       defaultCurrency,
       defaultUnit,
       printFormat,
-      lossPercent: Math.min(50, Math.max(0, Number.parseFloat(lossPercent) || 0)),
+      lossPercent: Math.min(50, Math.max(0, Number.isFinite(parsedLoss) ? parsedLoss : 0)),
     });
     setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
   };
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,7 +147,8 @@ export function SettingsView() {
         updateShopSettings({ logoDataUrl: compressed });
       }
       setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
     } catch {
       setLogoError('Impossible de charger ce logo.');
     }

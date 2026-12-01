@@ -4,6 +4,7 @@ export interface FetchedMarketRates {
   worldGoldUsdOz: number;
   fetchedAt: string;
   source: string;
+  isOfflineFallback?: boolean;
 }
 
 const RATE_CACHE_KEY = 'sanugold_cached_market_rates_v1';
@@ -18,18 +19,43 @@ export function getCachedMarketRates(): FetchedMarketRates | null {
   }
 }
 
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchLiveMarketRates(
   fallbackWorldGoldUsdOz = 0
 ): Promise<FetchedMarketRates> {
-  let usdToXof = 608;
+  const cached = getCachedMarketRates();
+  let usdToXof = cached?.usdToXof && cached.usdToXof > 0 ? cached.usdToXof : 608;
   const eurToXof = 655.957; // Official BCEAO fixed peg EUR -> XOF
-  let worldGoldUsdOz = fallbackWorldGoldUsdOz;
+  let worldGoldUsdOz =
+    fallbackWorldGoldUsdOz > 0
+      ? fallbackWorldGoldUsdOz
+      : cached?.worldGoldUsdOz && cached.worldGoldUsdOz > 0
+      ? cached.worldGoldUsdOz
+      : 0;
   const sources: string[] = [];
 
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      usdToXof,
+      eurToXof,
+      worldGoldUsdOz,
+      fetchedAt: cached?.fetchedAt || new Date().toISOString(),
+      source: 'Cache local hors ligne',
+      isOfflineFallback: true,
+    };
+  }
+
   try {
-    const fxRes = await fetch('https://open.er-api.com/v6/latest/EUR', {
-      signal: AbortSignal.timeout(6000),
-    });
+    const fxRes = await fetchWithTimeout('https://open.er-api.com/v6/latest/EUR', 6000);
     if (fxRes.ok) {
       const data = (await fxRes.json()) as { rates?: Record<string, number> };
       const usdPerEur = data?.rates?.USD;
@@ -43,9 +69,7 @@ export async function fetchLiveMarketRates(
   }
 
   try {
-    const goldRes = await fetch('https://api.gold-api.com/price/XAU', {
-      signal: AbortSignal.timeout(5000),
-    });
+    const goldRes = await fetchWithTimeout('https://api.gold-api.com/price/XAU', 5000);
     if (goldRes.ok) {
       const goldData = (await goldRes.json()) as { price?: number };
       if (typeof goldData?.price === 'number' && goldData.price > 500) {
@@ -55,24 +79,26 @@ export async function fetchLiveMarketRates(
     }
   } catch {
     // Fallback to last cached spot price if unavailable
-    const cached = getCachedMarketRates();
-    if (cached?.worldGoldUsdOz) {
-      worldGoldUsdOz = cached.worldGoldUsdOz;
-    }
   }
 
+  const isOfflineFallback = sources.length === 0;
   const result: FetchedMarketRates = {
     usdToXof,
     eurToXof,
     worldGoldUsdOz,
-    fetchedAt: new Date().toISOString(),
-    source: sources.length > 0 ? sources.join(' + ') : 'Cache local hors ligne',
+    fetchedAt: isOfflineFallback
+      ? cached?.fetchedAt || new Date().toISOString()
+      : new Date().toISOString(),
+    source: isOfflineFallback ? 'Cache local hors ligne' : sources.join(' + '),
+    isOfflineFallback,
   };
 
-  try {
-    localStorage.setItem(RATE_CACHE_KEY, JSON.stringify(result));
-  } catch {
-    // Ignore storage quota issues
+  if (!isOfflineFallback) {
+    try {
+      localStorage.setItem(RATE_CACHE_KEY, JSON.stringify(result));
+    } catch {
+      // Ignore storage quota issues
+    }
   }
 
   return result;

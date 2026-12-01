@@ -13,6 +13,7 @@ import {
   UserCheck,
   Users,
   Wallet,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { CompanyLogo } from './components/CompanyLogo';
@@ -72,6 +73,7 @@ export default function App() {
   const stockMovements = useAppStore((s) => s.stockMovements);
   const minStockThresholds = useAppStore((s) => s.shop.minStockThresholds);
   const supplyItems = useAppStore((s) => s.supplyItems);
+  const isOnline = useAppStore((s) => s.isOnline);
   const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
   const setRoleModalOpen = useAppStore((s) => s.setRoleModalOpen);
 
@@ -245,6 +247,14 @@ export default function App() {
 
           {/* Workspace Viewport */}
           <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-2.5 sm:py-3">
+            {!isOnline && (
+              <div className="mb-2.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs font-medium flex items-center gap-2 no-print">
+                <WifiOff className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                <span>
+                  Mode hors ligne actif — Toutes vos pesées, achats, ventes et reçus restent enregistrés sur cet appareil.
+                </span>
+              </div>
+            )}
             {activeTab === 'calculator' && <CalculatorView />}
             {activeTab === 'purchases' && <BuyView />}
             {activeTab === 'history' && <HistoryView />}

@@ -40,7 +40,9 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email == 'diaby607622@gmail.com' && request.auth.token.email_verified == true) ||
+        ((request.auth.token.email == 'diaby607622@gmail.com' ||
+          request.auth.token.email == 'diabymamadou3344@gmail.com') &&
+          request.auth.token.email_verified == true) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -255,6 +257,30 @@ service cloud.firestore {
         data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240 &&
         (!('referenceTxId' in data) || (data.referenceTxId is string && data.referenceTxId.size() <= 128)) &&
         isValidId(data.createdByUid) &&
+        data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupplyItem(data) {
+      return data.keys().hasAll([
+          'id', 'shopId', 'ownerId', 'memberUids', 'name', 'category',
+          'quantity', 'unit', 'minThreshold', 'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'shopId', 'ownerId', 'memberUids', 'name', 'category',
+          'quantity', 'unit', 'minThreshold', 'notes', 'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category in ['acid', 'scale', 'crucible', 'consumable', 'other'] &&
+        data.quantity is number && data.quantity >= 0 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+        data.minThreshold is number && data.minThreshold >= 0 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
         data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -588,6 +614,40 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time;
         allow delete: if isValidId(shopId) && isValidId(moveId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /supplyItems/{itemId} {
+        allow get: if isValidId(shopId) && isValidId(itemId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(itemId) &&
+          isVerifiedUser() &&
+          isValidSupplyItem(incoming()) &&
+          incoming().id == itemId &&
+          incoming().shopId == shopId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update: if isValidId(shopId) && isValidId(itemId) &&
+          isVerifiedUser() &&
+          isValidSupplyItem(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'quantity', 'unit', 'minThreshold', 'notes', 'localUpdatedAt', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(shopId) && isValidId(itemId) && (isAdmin() || isShopOwner(shopId));
       }
 
       match /expenses/{expenseId} {

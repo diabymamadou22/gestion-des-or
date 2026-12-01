@@ -22,7 +22,7 @@ import {
   GOLD_BAREME_COLUMNS,
 } from '../../utils/goldMath';
 import { labelGoldForm, t } from '../../utils/i18n';
-import { generateSafeId } from '../../utils/validation';
+import { generateSafeId, parseLocaleNumber } from '../../utils/validation';
 
 const UNIT_OPTIONS: { id: GoldUnit; label: string }[] = [
   { id: 'g', label: 'g' },
@@ -59,6 +59,13 @@ export function CalculatorView() {
   const [showBareme, setShowBareme] = useState<boolean>(false);
   const [baremeRange, setBaremeRange] = useState<'low' | 'high'>('low');
   const [addedFeedback, setAddedFeedback] = useState<boolean>(false);
+  const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!baseEditedRef.current) {
@@ -72,21 +79,31 @@ export function CalculatorView() {
     setBaseInput('');
   };
 
-  const baseVal = Number.parseFloat(baseInput.replace(',', '.')) || 0;
-  const rawWeightVal = Number.parseFloat(weightInput.replace(',', '.')) || 0;
+  const parsedBase = parseLocaleNumber(baseInput);
+  const baseVal = Number.isFinite(parsedBase) ? parsedBase : 0;
+  const parsedRawWeight = parseLocaleNumber(weightInput);
+  const rawWeightVal = Number.isFinite(parsedRawWeight) ? parsedRawWeight : 0;
   const weightValGrams = convertWeightToGrams(rawWeightVal, unit);
-  const waterVal = purityMode === 'water' ? Number.parseFloat(waterInput.replace(',', '.')) || 0 : 0;
+  const parsedWater = purityMode === 'water' ? parseLocaleNumber(waterInput) : 0;
+  const waterVal = Number.isFinite(parsedWater) ? parsedWater : 0;
   const manualCaratVal =
     purityMode === 'carat' && manualCaratInput.trim() !== ''
-      ? Number.parseFloat(manualCaratInput.replace(',', '.'))
+      ? parseLocaleNumber(manualCaratInput)
       : null;
-  const lossVal = Number.parseFloat(lossInput.replace(',', '.')) || 0;
+  const isCaratOutOfRange =
+    purityMode === 'carat' &&
+    manualCaratInput.trim() !== '' &&
+    (!Number.isFinite(manualCaratVal) ||
+      (manualCaratVal as number) <= 0 ||
+      (manualCaratVal as number) > 24);
+  const parsedLoss = parseLocaleNumber(lossInput);
+  const lossVal = Number.isFinite(parsedLoss) ? parsedLoss : 0;
 
   const calc = calculateMaliExcelRow({
     base24kXof: baseVal,
     weightGrams: weightValGrams,
     waterGrams: waterVal,
-    manualCarat: manualCaratVal !== null && Number.isFinite(manualCaratVal) ? manualCaratVal : null,
+    manualCarat: manualCaratVal === null ? null : isCaratOutOfRange ? 0 : manualCaratVal,
     useStandardDesignation,
     lossPercent: lossVal,
   });
@@ -104,7 +121,7 @@ export function CalculatorView() {
   };
 
   const handleAddToTable = () => {
-    if (calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0) return;
+    if (calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0 || isCaratOutOfRange) return;
     addWeighingRow({
       id: generateSafeId('lot'),
       label: `Lot ${weighingRows.length + 1}`,
@@ -120,7 +137,8 @@ export function CalculatorView() {
       pureGrams: calc.pureGrams,
     });
     setAddedFeedback(true);
-    setTimeout(() => setAddedFeedback(false), 1200);
+    if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = setTimeout(() => setAddedFeedback(false), 1200);
   };
 
   const handleSaveAsTransaction = () => {
@@ -187,6 +205,8 @@ export function CalculatorView() {
       ? 'Étape 1 : Entrez votre prix du 24K.'
       : rawWeightVal <= 0
       ? 'Étape 2 : Entrez le poids pesé.'
+      : isCaratOutOfRange
+      ? 'Étape 3 : Le carat doit être compris entre 1 et 24.'
       : calc.carat <= 0
       ? purityMode === 'water'
         ? "Étape 3 : Entrez le poids dans l'eau pour trouver le carat."
@@ -376,6 +396,11 @@ export function CalculatorView() {
                       placeholder="Ex : 22 ou 21,5"
                       className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                     />
+                    {isCaratOutOfRange && (
+                      <p className="text-xs font-semibold text-red-700 dark:text-red-400 mt-1">
+                        Le carat doit être compris entre 1 et 24.
+                      </p>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -569,7 +594,7 @@ export function CalculatorView() {
             <button
               type="button"
               onClick={handleSaveAsTransaction}
-              disabled={calc.weightGrams <= 0 || calc.carat <= 0}
+              disabled={calc.weightGrams <= 0 || calc.carat <= 0 || isCaratOutOfRange}
               className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.99] transition-all"
             >
               <Receipt className="w-4 h-4 shrink-0" />
@@ -583,7 +608,7 @@ export function CalculatorView() {
             <button
               type="button"
               onClick={handleAddToTable}
-              disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0}
+              disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0 || isCaratOutOfRange}
               className="w-full min-h-[40px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm px-4 flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 transition-colors"
             >
               {addedFeedback ? (

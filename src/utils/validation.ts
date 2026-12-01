@@ -79,6 +79,19 @@ export function generateSafeId(prefix: string): string {
   return sanitizeId(`${prefix}_${Date.now()}_${rand}`);
 }
 
+/**
+ * Analyse un nombre saisi par l'utilisateur avec virgule ou point décimal
+ * et espaces éventuels (ex: "12,50", "1 500,25"). Retourne NaN si vide ou invalide.
+ */
+export function parseLocaleNumber(raw: string): number {
+  const normalized = raw.replace(/[\s\u00A0\u202F]+/g, '').replace(',', '.');
+  if (!normalized || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(normalized)) {
+    return Number.NaN;
+  }
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : Number.NaN;
+}
+
 export async function compressImageFile(
   file: File,
   maxDim = 640,

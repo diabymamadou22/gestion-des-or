@@ -36,9 +36,9 @@ import {
   type LocalDatabaseSnapshot,
 } from '../database/repository';
 import { auth, testConnection } from '../services/firebaseClient';
-import { fetchLiveMarketRates } from '../services/marketRateService';
+import { fetchLiveMarketRates, type FetchedMarketRates } from '../services/marketRateService';
 import { hashPinSalted, verifyPinHash } from '../utils/cryptoPin';
-import { computeClientSettlementPlan, getLocalDateKey } from '../utils/financeMath';
+import { computeClientSettlementPlan } from '../utils/financeMath';
 import {
   canAccessTab,
   getRoleLabel,
@@ -110,7 +110,7 @@ interface AppState extends LocalDatabaseSnapshot {
     marginPercent: number;
     alertThresholdXof: number;
   }) => void;
-  refreshLiveRates: () => Promise<void>;
+  refreshLiveRates: () => Promise<FetchedMarketRates | null>;
   createTransaction: (
     tx: Omit<
       GoldTransaction,
@@ -251,7 +251,10 @@ function applyThemeToDom(theme: ThemeMode) {
 
 applyThemeToDom(initialLocal.profile.theme);
 
+let hasLocalActivitySinceBoot = false;
+
 function persistState(state: AppState): boolean {
+  hasLocalActivitySinceBoot = true;
   const result = localRepo.save({
     profile: state.profile,
     shop: state.shop,
@@ -432,6 +435,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       const stockMovements = state.stockMovements.map((m) =>
         wasLocalOnly ? { ...migrateMeta(m), createdByUid: uid } : m
       );
+      const supplyItems = state.supplyItems.map((s) =>
+        wasLocalOnly || !s.shopId || !s.ownerId
+          ? {
+              ...s,
+              shopId: resolvedShopId,
+              ownerId: resolvedOwnerId,
+              memberUids: resolvedMemberUids,
+            }
+          : s
+      );
       const expenses = state.expenses.map((e) =>
         wasLocalOnly ? { ...migrateMeta(e), createdByUid: uid } : e
       );
@@ -456,6 +469,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         for (const m of stockMovements) {
           queue = enqueueSync(queue, 'stockMovements', m.id, m as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
+        }
+        for (const s of supplyItems) {
+          queue = enqueueSync(queue, 'supplyItems', s.id, s as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
         }
         for (const e of expenses) {
           queue = enqueueSync(queue, 'expenses', e.id, e as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
@@ -500,6 +516,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions,
         clients,
         stockMovements,
+        supplyItems,
         expenses,
         cashAdjustments,
         rateHistory,
@@ -572,6 +589,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   unlockWithPin: (pin) => {
     const state = get();
     if (!state.pinHash || verifyPinHash(pin, state.pinHash)) {
+      hasLocalActivitySinceBoot = true;
       set({ isLocked: false });
       return true;
     }
@@ -581,6 +599,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   lockApp: () => {
     const state = get();
     if (state.profile.pinEnabled && state.pinHash) {
+      hasLocalActivitySinceBoot = true;
       set({ isLocked: true });
     }
   },
@@ -759,8 +778,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshLiveRates: async () => {
     const state = get();
-    if (!hasPermission(state.profile.role, 'canEditRates')) return;
+    if (!hasPermission(state.profile.role, 'canEditRates')) return null;
     const fetched = await fetchLiveMarketRates(state.shop.worldGoldUsdOz);
+    if (fetched.isOfflineFallback) {
+      set({ isOnline: typeof navigator !== 'undefined' ? navigator.onLine : false });
+      return fetched;
+    }
     set((curr) => {
       if (!hasPermission(curr.profile.role, 'canEditRates')) return curr;
       const updatedShop: ShopConfig = {
@@ -782,6 +805,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       persistState(next);
       return next;
     });
+    return fetched;
   },
 
   createTransaction: (input) => {
@@ -958,7 +982,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     const nowMs = Date.now();
     const clampedPaidXof = Math.min(patch.totalXof, Math.max(0, patch.paidXof));
     const remainingXof = Math.max(0, patch.totalXof - clampedPaidXof);
-    const overpaymentRefundXof = Math.max(0, Math.round(oldTx.paidXof - patch.totalXof));
 
     const trimmedClientName = patch.clientName.trim();
     const matchedClient = state.clients.find(
@@ -1014,25 +1037,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { ...c, balanceXof: c.balanceXof + delta, localUpdatedAt: nowMs };
     });
 
-    const refundCashAdj: CashAdjustment | null =
-      overpaymentRefundXof > 0 && patch.paidXof >= oldTx.paidXof - 0.01
-        ? {
-            id: generateSafeId('cash'),
-            shopId: state.shop.id,
-            ownerId: state.shop.ownerId,
-            memberUids: state.shop.memberUids,
-            type: updatedTx.type === 'sell' ? 'withdrawal' : 'deposit',
-            amountXof: overpaymentRefundXof,
-            paymentMethod: updatedTx.paymentMethod,
-            description: `Remboursement trop-perçu ${updatedTx.receiptNumber} (${updatedTx.clientName})`.slice(
-              0,
-              240
-            ),
-            entryDate: getLocalDateKey(nowMs),
-            createdByUid: state.profile.uid,
-            localUpdatedAt: nowMs,
-          }
-        : null;
+    const overpaymentRefundXof =
+      patch.paidXof >= oldTx.paidXof - 0.01
+        ? Math.max(0, Math.round(oldTx.paidXof - clampedPaidXof))
+        : 0;
 
     const sign = updatedTx.type === 'buy' ? 1 : -1;
     let foundMove: StockMovement | null = null;
@@ -1076,7 +1084,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       'transaction',
       updatedTx.id,
       `Modification ${updatedTx.receiptNumber} · ${updatedTx.clientName} · ${updatedTx.totalXof} FCFA${
-        refundCashAdj ? ` · Remboursement ${refundCashAdj.amountXof} FCFA` : ''
+        overpaymentRefundXof > 0 ? ` · Trop-perçu remboursé : ${overpaymentRefundXof} FCFA` : ''
       }`
     );
 
@@ -1094,16 +1102,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         'stockMovements',
         foundMove.id,
         foundMove as unknown as Record<string, unknown>,
-        'upsert',
-        state.shop.ownerId
-      );
-    }
-    if (refundCashAdj) {
-      queue = enqueueSync(
-        queue,
-        'cashAdjustments',
-        refundCashAdj.id,
-        refundCashAdj as unknown as Record<string, unknown>,
         'upsert',
         state.shop.ownerId
       );
@@ -1141,9 +1139,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions: curr.transactions.map((t) => (t.id === txId ? updatedTx : t)),
         stockMovements: updatedMoves,
         clients: updatedClients,
-        cashAdjustments: refundCashAdj
-          ? [refundCashAdj, ...curr.cashAdjustments]
-          : curr.cashAdjustments,
         auditLogs: [audit, ...curr.auditLogs].slice(0, 200),
         syncQueue: queue,
         editingTransaction: null,
@@ -1694,6 +1689,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     const id = input.id || generateSafeId('sup');
     const item: SupplyStockItem = {
       id,
+      shopId: state.shop.id,
+      ownerId: state.shop.ownerId,
+      memberUids: state.shop.memberUids,
       name: input.name.trim(),
       category: input.category,
       quantity: Math.max(0, input.quantity),
@@ -1713,8 +1711,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       item.id,
       `${item.name} · ${item.quantity} ${item.unit} (seuil min: ${item.minThreshold})`
     );
-    const queue = enqueueSync(
+    let queue = enqueueSync(
       state.syncQueue,
+      'supplyItems',
+      item.id,
+      item as unknown as Record<string, unknown>,
+      'upsert',
+      state.shop.ownerId
+    );
+    queue = enqueueSync(
+      queue,
       'auditLogs',
       audit.id,
       {
@@ -1755,6 +1761,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const nextQty = Math.max(0, Math.round((target.quantity + delta) * 100) / 100);
       const updatedItem: SupplyStockItem = {
         ...target,
+        shopId: target.shopId || state.shop.id,
+        ownerId: target.ownerId || state.shop.ownerId,
+        memberUids: target.memberUids || state.shop.memberUids,
         quantity: nextQty,
         localUpdatedAt: nowMs,
       };
@@ -1765,8 +1774,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         id,
         `${target.name} : ${target.quantity} -> ${nextQty} ${target.unit}`
       );
-      const queue = enqueueSync(
+      let queue = enqueueSync(
         state.syncQueue,
+        'supplyItems',
+        updatedItem.id,
+        updatedItem as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
         'auditLogs',
         audit.id,
         {
@@ -1808,8 +1825,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         id,
         `Suppression matériel : ${target.name}`
       );
-      const queue = enqueueSync(
+      let queue = enqueueSync(
         state.syncQueue,
+        'supplyItems',
+        id,
+        {},
+        'delete',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
         'auditLogs',
         audit.id,
         {
@@ -2175,6 +2200,10 @@ export const useAppStore = create<AppState>((set, get) => ({
             curr.stockMovements,
             (remote.stockMovements ?? []).filter((m) => !pendingDeletes.has(`stockMovements:${m.id}`))
           );
+          const mergedSupply = mergeLastWriteWins(
+            curr.supplyItems,
+            (remote.supplyItems ?? []).filter((s) => !pendingDeletes.has(`supplyItems:${s.id}`))
+          );
           const mergedExp = mergeLastWriteWins(
             curr.expenses,
             (remote.expenses ?? []).filter((e) => !pendingDeletes.has(`expenses:${e.id}`))
@@ -2189,6 +2218,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             mergedTx.conflictsResolved +
             mergedClients.conflictsResolved +
             mergedStock.conflictsResolved +
+            mergedSupply.conflictsResolved +
             mergedExp.conflictsResolved +
             mergedCashAdj.conflictsResolved;
 
@@ -2227,6 +2257,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             transactions: mergedTx.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             clients: mergedClients.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             stockMovements: mergedStock.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
+            supplyItems: mergedSupply.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             expenses: mergedExp.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             cashAdjustments: mergedCashAdj.merged.sort(
               (a, b) => b.localUpdatedAt - a.localUpdatedAt
@@ -2488,6 +2519,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const demoSupplies: SupplyStockItem[] = [
         {
           id: 'sup_demo_acid',
+          shopId,
+          ownerId,
+          memberUids,
           name: 'Acide nitrique test 18K/22K',
           category: 'acid',
           quantity: 2,
@@ -2497,6 +2531,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         },
         {
           id: 'sup_demo_crucible',
+          shopId,
+          ownerId,
+          memberUids,
           name: 'Creusets en graphite (100g)',
           category: 'crucible',
           quantity: 5,
@@ -2506,6 +2543,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         },
         {
           id: 'sup_demo_bags',
+          shopId,
+          ownerId,
+          memberUids,
           name: 'Sachets scellés pesée',
           category: 'consumable',
           quantity: 12,
@@ -2515,6 +2555,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         },
         {
           id: 'sup_demo_scale',
+          shopId,
+          ownerId,
+          memberUids,
           name: 'Balance de précision 0,01g',
           category: 'scale',
           quantity: 2,
@@ -2551,6 +2594,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
       for (const m of state.stockMovements) {
         queue = enqueueSync(queue, 'stockMovements', m.id, {}, 'delete', state.shop.ownerId);
+      }
+      for (const s of state.supplyItems) {
+        queue = enqueueSync(queue, 'supplyItems', s.id, {}, 'delete', state.shop.ownerId);
       }
       for (const e of state.expenses) {
         queue = enqueueSync(queue, 'expenses', e.id, {}, 'delete', state.shop.ownerId);
@@ -2617,7 +2663,8 @@ if (typeof window !== 'undefined') {
       return;
     }
 
-    // Ne restaure depuis IndexedDB que s'il contient des données plus riches ou équivalentes (évite d'écraser si l'utilisateur a vidé)
+    // Ne restaure depuis IndexedDB que s'il n'y a eu aucune action locale depuis le démarrage
+    if (hasLocalActivitySinceBoot) return;
     const curr = useAppStore.getState();
     const idbScore =
       (idbSnap.transactions?.length || 0) +
@@ -2625,14 +2672,18 @@ if (typeof window !== 'undefined') {
       (idbSnap.expenses?.length || 0) +
       (idbSnap.stockMovements?.length || 0) +
       (idbSnap.supplyItems?.length || 0) +
-      (idbSnap.cashAdjustments?.length || 0);
+      (idbSnap.cashAdjustments?.length || 0) +
+      (idbSnap.weighingRows?.length || 0) +
+      (idbSnap.converterHistory?.length || 0);
     const localScore =
       curr.transactions.length +
       curr.clients.length +
       curr.expenses.length +
       curr.stockMovements.length +
       curr.supplyItems.length +
-      curr.cashAdjustments.length;
+      curr.cashAdjustments.length +
+      curr.weighingRows.length +
+      curr.converterHistory.length;
 
     const idbHasMedia =
       Boolean(idbSnap.shop.logoDataUrl) ||
@@ -2658,7 +2709,10 @@ if (typeof window !== 'undefined') {
         supplyItems: idbSnap.supplyItems || [],
         weighingRows: idbSnap.weighingRows || [],
         syncQueue: idbSnap.syncQueue || [],
-        isLocked: Boolean(idbSnap.profile.pinEnabled && idbSnap.pinHash),
+        isLocked:
+          curr.isLocked === false && curr.profile.pinEnabled
+            ? false
+            : Boolean(idbSnap.profile.pinEnabled && idbSnap.pinHash),
         printFormat: idbSnap.shop.printFormat || 'a4',
       });
     }

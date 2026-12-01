@@ -155,6 +155,27 @@
       },
       "required": ["id", "shopId", "ownerId", "memberUids", "goldForm", "movementType", "grossDeltaGrams", "pureDeltaGrams", "reason", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
     },
+    "SupplyStockItem": {
+      "title": "SupplyStockItem",
+      "description": "Shop equipment or consumable inventory item with low-stock alert threshold.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["acid", "scale", "crucible", "consumable", "other"] },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "minThreshold": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "ownerId", "memberUids", "name", "category", "quantity", "unit", "minThreshold", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
     "CashExpense": {
       "title": "CashExpense",
       "description": "Operational expense or cash register adjustment.",
@@ -269,6 +290,10 @@
     "/shops/{shopId}/stockMovements/{moveId}": {
       "schema": { "$ref": "#/entities/StockMovement" },
       "description": "Gold inventory movements."
+    },
+    "/shops/{shopId}/supplyItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SupplyStockItem" },
+      "description": "Shop equipment and supply inventory items with low-stock thresholds."
     },
     "/shops/{shopId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/CashExpense" },

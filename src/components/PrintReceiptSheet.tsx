@@ -16,15 +16,21 @@ export function PrintReceiptSheet() {
   const clearPrintTransaction = useAppStore((s) => s.clearPrintTransaction);
   const [iframePrintBlocked, setIframePrintBlocked] = useState(false);
   const openedAtRef = useRef<number>(Date.now());
+  const lastPrintClickAtRef = useRef<number>(0);
 
   useEffect(() => {
     setIframePrintBlocked(false);
     openedAtRef.current = Date.now();
+    lastPrintClickAtRef.current = 0;
   }, [tx?.id]);
 
   useEffect(() => {
     const onAfterPrint = () => {
-      if (Date.now() - openedAtRef.current < 250) {
+      const now = Date.now();
+      if (
+        now - openedAtRef.current < 250 ||
+        (lastPrintClickAtRef.current > 0 && now - lastPrintClickAtRef.current < 250)
+      ) {
         setIframePrintBlocked(true);
         return;
       }
@@ -52,6 +58,7 @@ export function PrintReceiptSheet() {
 
   const handlePrintClick = () => {
     const startedAt = Date.now();
+    lastPrintClickAtRef.current = startedAt;
     try {
       window.focus();
       window.print();

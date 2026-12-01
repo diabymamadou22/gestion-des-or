@@ -15,7 +15,7 @@ import { useAppStore } from '../../store/useAppStore';
 import type { GoldForm, PaymentMethod } from '../../types/domain';
 import { calculateMaliExcelRow, formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod, t } from '../../utils/i18n';
-import { compressImageFile, TransactionInputSchema } from '../../utils/validation';
+import { compressImageFile, parseLocaleNumber, TransactionInputSchema } from '../../utils/validation';
 
 export function BuyView() {
   const shop = useAppStore((s) => s.shop);
@@ -43,14 +43,23 @@ export function BuyView() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedReceipt, setSavedReceipt] = useState<string | null>(null);
 
-  const baseVal = Number.parseFloat(buyPriceInput.replace(',', '.')) || 0;
-  const weightVal = Number.parseFloat(weightInput.replace(',', '.')) || 0;
-  const waterVal = purityMode === 'water' ? Number.parseFloat(waterInput.replace(',', '.')) || 0 : 0;
-  const caratVal =
-    purityMode === 'carat' && caratInput.trim() !== ''
-      ? Number.parseFloat(caratInput.replace(',', '.')) || 0
-      : null;
-  const lossVal = Number.parseFloat(lossInput.replace(',', '.')) || 0;
+  const parsedBase = parseLocaleNumber(buyPriceInput);
+  const baseVal = Number.isFinite(parsedBase) ? parsedBase : 0;
+  const parsedWeight = parseLocaleNumber(weightInput);
+  const weightVal = Number.isFinite(parsedWeight) ? parsedWeight : 0;
+  const parsedWater = purityMode === 'water' ? parseLocaleNumber(waterInput) : 0;
+  const waterVal = Number.isFinite(parsedWater) ? parsedWater : 0;
+  const rawParsedCarat =
+    purityMode === 'carat' && caratInput.trim() !== '' ? parseLocaleNumber(caratInput) : null;
+  const isCaratOutOfRange =
+    purityMode === 'carat' &&
+    caratInput.trim() !== '' &&
+    (!Number.isFinite(rawParsedCarat) ||
+      (rawParsedCarat as number) <= 0 ||
+      (rawParsedCarat as number) > 24);
+  const caratVal = rawParsedCarat === null ? null : isCaratOutOfRange ? 0 : rawParsedCarat;
+  const parsedLoss = parseLocaleNumber(lossInput);
+  const lossVal = Number.isFinite(parsedLoss) ? parsedLoss : 0;
 
   const calc = calculateMaliExcelRow({
     base24kXof: baseVal,
@@ -60,9 +69,10 @@ export function BuyView() {
     lossPercent: lossVal,
   });
 
+  const parsedPaid = parseLocaleNumber(paidInput);
   const paidNum = payFull
     ? calc.totalXof
-    : Math.max(0, Number.parseFloat(paidInput.replace(',', '.')) || 0);
+    : Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
   const remaining = Math.max(0, calc.totalXof - paidNum);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -81,6 +91,16 @@ export function BuyView() {
     e.preventDefault();
     setErrorMsg(null);
     setSavedReceipt(null);
+
+    if (isCaratOutOfRange) {
+      setErrorMsg('Le carat doit être compris entre 1 et 24.');
+      return;
+    }
+
+    if (calc.carat <= 0) {
+      setErrorMsg('Veuillez saisir le carat (1 à 24) ou le poids dans l’eau.');
+      return;
+    }
 
     const trimmedName = clientName.trim();
     const matchedClient = clients.find(
@@ -105,11 +125,6 @@ export function BuyView() {
 
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message || 'Vérifiez les champs saisis.');
-      return;
-    }
-
-    if (calc.carat <= 0) {
-      setErrorMsg('Veuillez saisir le carat (1 à 24) ou le poids dans l’eau.');
       return;
     }
 
@@ -343,6 +358,11 @@ export function BuyView() {
                   aria-label="Carat exact (1 à 24)"
                   className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                 />
+                {isCaratOutOfRange && (
+                  <p className="text-xs font-semibold text-red-700 dark:text-red-400 mt-1">
+                    Le carat doit être compris entre 1 et 24.
+                  </p>
+                )}
               </div>
             </div>
           ) : (
@@ -553,7 +573,7 @@ export function BuyView() {
 
           <button
             type="submit"
-            disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0}
+            disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0 || isCaratOutOfRange}
             className="min-h-[44px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 shrink-0 active:scale-[0.99] transition-all"
           >
             <Receipt className="w-4 h-4 shrink-0" />

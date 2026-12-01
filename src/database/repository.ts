@@ -28,6 +28,9 @@ import type {
   WeighingLotRow,
 } from '../types/domain';
 import { normalizeUserRole } from '../utils/roles';
+import { mergeLastWriteWins } from '../utils/syncMerge';
+
+export { mergeLastWriteWins };
 
 export interface LocalDatabaseSnapshot {
   profile: UserProfile;
@@ -391,6 +394,17 @@ export async function syncQueueItemToFirestore(
       } else {
         delete updatePayload.memberUids;
       }
+      const optionalClearableKeys: Record<string, string[]> = {
+        transactions: ['clientId', 'waterWeightGrams', 'density', 'notes', 'photoDataUrl'],
+        clients: ['phone', 'address', 'idNumber', 'idPhotoDataUrl', 'notes'],
+        supplyItems: ['notes'],
+      };
+      const existingData = existingSnap.data() as Record<string, unknown>;
+      for (const optKey of optionalClearableKeys[subCol] ?? []) {
+        if (optKey in existingData && (item.payload[optKey] === undefined || item.payload[optKey] === '')) {
+          updatePayload[optKey] = deleteField();
+        }
+      }
       await updateDoc(docRef, {
         ...updatePayload,
         updatedAt: serverTimestamp(),
@@ -432,11 +446,12 @@ export async function pullShopDataFromFirestore(
     const shopData = shopDoc.data() as Record<string, unknown>;
     const resolvedShopId = shopDoc.id;
 
-    const [txSnap, clientsSnap, stockSnap, expSnap, cashAdjSnap, ratesSnap, auditSnap] =
+    const [txSnap, clientsSnap, stockSnap, supplySnap, expSnap, cashAdjSnap, ratesSnap, auditSnap] =
       await Promise.all([
         getDocs(query(collection(db, 'shops', resolvedShopId, 'transactions'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'clients'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'stockMovements'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'supplyItems'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'expenses'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'cashAdjustments'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'rateHistory'), where('memberUids', 'array-contains', uid))),
@@ -493,6 +508,7 @@ export async function pullShopDataFromFirestore(
       transactions: txSnap.docs.map((d) => stripServerTimestamps<GoldTransaction>(d.data())),
       clients: clientsSnap.docs.map((d) => stripServerTimestamps<ClientContact>(d.data())),
       stockMovements: stockSnap.docs.map((d) => stripServerTimestamps<StockMovement>(d.data())),
+      supplyItems: supplySnap.docs.map((d) => stripServerTimestamps<SupplyStockItem>(d.data())),
       expenses: expSnap.docs.map((d) => stripServerTimestamps<CashExpense>(d.data())),
       cashAdjustments: cashAdjSnap.docs.map((d) => stripServerTimestamps<CashAdjustment>(d.data())),
       rateHistory: ratesSnap.docs.map((d) => stripServerTimestamps<RateHistoryEntry>(d.data())),
@@ -516,25 +532,4 @@ export async function pullShopDataFromFirestore(
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `shops/${shopId}`);
   }
-}
-
-export function mergeLastWriteWins<T extends { id: string; localUpdatedAt?: number }>(
-  localItems: T[],
-  remoteItems: T[]
-): { merged: T[]; conflictsResolved: number } {
-  const map = new Map<string, T>();
-  let conflictsResolved = 0;
-  for (const item of localItems) {
-    map.set(item.id, item);
-  }
-  for (const remote of remoteItems) {
-    const existing = map.get(remote.id);
-    if (!existing) {
-      map.set(remote.id, remote);
-    } else if ((remote.localUpdatedAt ?? 0) > (existing.localUpdatedAt ?? 0)) {
-      map.set(remote.id, remote);
-      conflictsResolved += 1;
-    }
-  }
-  return { merged: Array.from(map.values()), conflictsResolved };
 }

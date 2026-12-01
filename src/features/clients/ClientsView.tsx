@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -24,7 +24,7 @@ import type { ClientContact, ClientKind, PaymentMethod } from '../../types/domai
 import { formatGrams, formatXof } from '../../utils/goldMath';
 import { labelPaymentMethod, t } from '../../utils/i18n';
 import { hasPermission } from '../../utils/roles';
-import { ClientInputSchema, compressImageFile } from '../../utils/validation';
+import { ClientInputSchema, compressImageFile, parseLocaleNumber } from '../../utils/validation';
 
 const MALI_LOCALITIES = ['Bamako', 'Kangaba', 'Kéniéba', 'Yanfolila', 'Kayes', 'Sikasso'];
 
@@ -54,6 +54,7 @@ export function ClientsView() {
   const transactions = useAppStore((s) => s.transactions);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
+  const isOnline = useAppStore((s) => s.isOnline);
   const canSettleClients = hasPermission(role, 'canSettleClients');
   const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
   const lang = useAppStore((s) => s.profile.preferredLang);
@@ -81,6 +82,18 @@ export function ClientsView() {
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [settleAmount, setSettleAmount] = useState('');
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
+  const [settleError, setSettleError] = useState<string | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
+  const activeSelectedClient = selectedClient
+    ? clients.find((c) => c.id === selectedClient.id) ?? null
+    : null;
 
   const totalReceivable = clients
     .filter((c) => c.balanceXof > 0)
@@ -184,7 +197,8 @@ export function ClientsView() {
         ? `Fiche mise à jour : ${savedName}`
         : `Contact ajouté : ${savedName}`
     );
-    setTimeout(() => setSavedBanner(null), 3500);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSavedBanner(null), 3500);
     resetClientForm();
     if (!keepOpenForNext) {
       setShowAdd(false);
@@ -205,8 +219,25 @@ export function ClientsView() {
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
   };
 
-  const selectedClientTxs = selectedClient
-    ? transactions.filter((tx) => isClientTxMatch(selectedClient, tx))
+  const handleWhatsappReminderClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    c: ClientContact
+  ) => {
+    if (!isOnline) {
+      e.preventDefault();
+      const msg =
+        c.balanceXof > 0
+          ? `Bonjour ${c.name}, rappel aimable de ${shop.name} concernant le solde restant de ${formatXof(c.balanceXof)}. Merci.`
+          : `Bonjour ${c.name}, message de ${shop.name} concernant votre crédit en cours de ${formatXof(Math.abs(c.balanceXof))}.`;
+      void navigator.clipboard?.writeText(msg).catch(() => undefined);
+      setSavedBanner(`Hors ligne : message de rappel pour ${c.name} copié.`);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSavedBanner(null), 3500);
+    }
+  };
+
+  const selectedClientTxs = activeSelectedClient
+    ? transactions.filter((tx) => isClientTxMatch(activeSelectedClient, tx))
     : [];
 
   return (
@@ -642,6 +673,7 @@ export function ClientsView() {
                         href={buildReminderUrl(c)}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={(e) => handleWhatsappReminderClick(e, c)}
                         title="Rappel WhatsApp"
                         className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400"
                       >
@@ -661,6 +693,8 @@ export function ClientsView() {
                       type="button"
                       onClick={() => {
                         setConfirmDeleteId(null);
+                        setSettleError(null);
+                        setSettleAmount('');
                         setSelectedClient(c);
                       }}
                       className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
@@ -699,18 +733,18 @@ export function ClientsView() {
       </div>
 
       {/* Client Detail Modal */}
-      {selectedClient && (
+      {activeSelectedClient && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3 max-h-[90dvh] overflow-y-auto">
             <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-950 dark:text-white truncate">
-                {selectedClient.name}
+                {activeSelectedClient.name}
               </h3>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => openEditClient(selectedClient)}
+                  onClick={() => openEditClient(activeSelectedClient)}
                   className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -726,10 +760,10 @@ export function ClientsView() {
               </div>
             </div>
 
-            {selectedClient.idPhotoDataUrl && (
+            {activeSelectedClient.idPhotoDataUrl && (
               <img
-                src={selectedClient.idPhotoDataUrl}
-                alt={`Pièce d'identité ${selectedClient.name}`}
+                src={activeSelectedClient.idPhotoDataUrl}
+                alt={`Pièce d'identité ${activeSelectedClient.name}`}
                 referrerPolicy="no-referrer"
                 className="w-full max-h-40 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
               />
@@ -738,33 +772,33 @@ export function ClientsView() {
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">Téléphone</span>
-                <span className="font-semibold">{selectedClient.phone || '—'}</span>
+                <span className="font-semibold">{activeSelectedClient.phone || '—'}</span>
               </div>
               <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">Localité</span>
-                <span className="font-semibold">{selectedClient.address || '—'}</span>
+                <span className="font-semibold">{activeSelectedClient.address || '—'}</span>
               </div>
               <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">N° Pièce</span>
-                <span className="font-mono font-semibold">{selectedClient.idNumber || '—'}</span>
+                <span className="font-mono font-semibold">{activeSelectedClient.idNumber || '—'}</span>
               </div>
             </div>
 
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  {selectedClient.balanceXof > 0 ? (
+                  {activeSelectedClient.balanceXof > 0 ? (
                     <>
                       Client nous doit :{' '}
                       <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                        {formatXof(selectedClient.balanceXof)}
+                        {formatXof(activeSelectedClient.balanceXof)}
                       </span>
                     </>
-                  ) : selectedClient.balanceXof < 0 ? (
+                  ) : activeSelectedClient.balanceXof < 0 ? (
                     <>
                       Nous devons :{' '}
                       <span className="font-mono font-bold text-red-700 dark:text-red-400">
-                        {formatXof(Math.abs(selectedClient.balanceXof))}
+                        {formatXof(Math.abs(activeSelectedClient.balanceXof))}
                       </span>
                     </>
                   ) : (
@@ -773,16 +807,17 @@ export function ClientsView() {
                     </>
                   )}
                 </p>
-                {canSettleClients && selectedClient.balanceXof !== 0 && (
+                {canSettleClients && activeSelectedClient.balanceXof !== 0 && (
                   <button
                     type="button"
                     onClick={() => {
                       recordClientSettlement(
-                        selectedClient.id,
-                        -selectedClient.balanceXof,
+                        activeSelectedClient.id,
+                        -activeSelectedClient.balanceXof,
                         'Solde complet',
                         settleMethod
                       );
+                      setSettleError(null);
                       setSelectedClient(null);
                     }}
                     className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline"
@@ -792,45 +827,59 @@ export function ClientsView() {
                 )}
               </div>
               {canSettleClients ? (
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    aria-label="Canal de règlement"
-                    value={settleMethod}
-                    onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
-                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
-                  >
-                    {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
-                      <option key={m} value={m}>
-                        {labelPaymentMethod(m, lang)}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    value={settleAmount}
-                    onChange={(e) => setSettleAmount(e.target.value)}
-                    placeholder="Ajustement (+/- FCFA)"
-                    className="flex-1 min-w-[130px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const amt = Number.parseFloat(settleAmount);
-                      if (!Number.isFinite(amt) || amt === 0) return;
-                      recordClientSettlement(
-                        selectedClient.id,
-                        amt,
-                        'Règlement manuel',
-                        settleMethod
-                      );
-                      setSettleAmount('');
-                      setSelectedClient(null);
-                    }}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <UserCheck className="w-4 h-4" />
-                    Appliquer
-                  </button>
+                <div className="space-y-1.5">
+                  {settleError && (
+                    <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                      {settleError}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      aria-label="Canal de règlement"
+                      value={settleMethod}
+                      onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
+                      className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
+                    >
+                      {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
+                        <option key={m} value={m}>
+                          {labelPaymentMethod(m, lang)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      value={settleAmount}
+                      onChange={(e) => {
+                        setSettleError(null);
+                        setSettleAmount(e.target.value);
+                      }}
+                      placeholder="Ajustement (+/- FCFA)"
+                      className="flex-1 min-w-[130px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const amt = parseLocaleNumber(settleAmount);
+                        if (!Number.isFinite(amt) || amt === 0) {
+                          setSettleError('Montant d’ajustement invalide (différent de 0).');
+                          return;
+                        }
+                        setSettleError(null);
+                        recordClientSettlement(
+                          activeSelectedClient.id,
+                          amt,
+                          'Règlement manuel',
+                          settleMethod
+                        );
+                        setSettleAmount('');
+                        setSelectedClient(null);
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <UserCheck className="w-4 h-4" />
+                      Appliquer
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-400">
@@ -863,7 +912,7 @@ export function ClientsView() {
 
             {canDeleteRecords && (
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
-                {confirmDeleteId === selectedClient.id ? (
+                {confirmDeleteId === activeSelectedClient.id ? (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -875,7 +924,7 @@ export function ClientsView() {
                     <button
                       type="button"
                       onClick={() => {
-                        deleteClient(selectedClient.id);
+                        deleteClient(activeSelectedClient.id);
                         setConfirmDeleteId(null);
                         setSelectedClient(null);
                       }}
@@ -888,7 +937,7 @@ export function ClientsView() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(selectedClient.id)}
+                    onClick={() => setConfirmDeleteId(activeSelectedClient.id)}
                     className="min-h-[36px] px-3 rounded-xl border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

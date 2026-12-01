@@ -109,16 +109,41 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<{ online: boolean; message?: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { online: false, message: 'Appareil hors ligne.' };
+  }
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await Promise.race([
+      getDocFromServer(doc(db, 'test', 'connection')),
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('firestore-connection-timeout')), 5000);
+      }),
+    ]);
     return { online: true };
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline') || msg.includes('Failed to get document because the client is offline')) {
-      return { online: false, message: 'Client hors ligne ou configuration réseau indisponible.' };
+    const lower = `${code} ${msg}`.toLowerCase();
+    if (
+      lower.includes('offline') ||
+      lower.includes('unavailable') ||
+      lower.includes('network-request-failed') ||
+      lower.includes('failed to fetch') ||
+      lower.includes('timeout')
+    ) {
+      return { online: false, message: 'Connexion réseau ou serveur indisponible.' };
     }
-    // Permission denied means server responded (connection works)
-    return { online: true };
+    if (lower.includes('permission-denied') || lower.includes('unauthenticated')) {
+      // Server responded cleanly
+      return { online: true };
+    }
+    return { online: false, message: 'Connexion serveur indisponible.' };
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 

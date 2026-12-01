@@ -8,7 +8,7 @@ import {
   estimateCaratFromDensity,
 } from './goldMath';
 import { hashPinLegacy, hashPinSalted, verifyPinHash } from './cryptoPin';
-import { TransactionInputSchema } from './validation';
+import { parseLocaleNumber, TransactionInputSchema } from './validation';
 
 test('calculateMaliExcelRow computes density, exact bareme carat, and loss-adjusted total', () => {
   const res = calculateMaliExcelRow({
@@ -142,4 +142,19 @@ test('amountToFrenchWords formats FCFA totals accurately in French', () => {
     'Quatre cent cinquante-huit mille trois cent trente-trois'
   );
   assert.equal(amountToFrenchWords(2_450_000), 'Deux millions quatre cent cinquante mille');
+});
+
+test('parseLocaleNumber parses commas, dots, French thousands spaces, and rejects invalid/empty strings', () => {
+  assert.equal(parseLocaleNumber('12,50'), 12.5);
+  assert.equal(parseLocaleNumber('12.50'), 12.5);
+  assert.equal(parseLocaleNumber('1 500,25'), 1500.25);
+  assert.equal(parseLocaleNumber('1\u00A0500,25'), 1500.25);
+  assert.equal(parseLocaleNumber('1\u202F500.75'), 1500.75);
+  assert.equal(parseLocaleNumber('0'), 0);
+  assert.equal(parseLocaleNumber('-15,5'), -15.5);
+  assert.equal(Number.isNaN(parseLocaleNumber('')), true);
+  assert.equal(Number.isNaN(parseLocaleNumber('   ')), true);
+  assert.equal(Number.isNaN(parseLocaleNumber('abc')), true);
+  assert.equal(Number.isNaN(parseLocaleNumber('12a')), true);
+  assert.equal(Number.isNaN(parseLocaleNumber('12,3.4')), true);
 });

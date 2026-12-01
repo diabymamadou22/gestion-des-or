@@ -16,6 +16,9 @@ export type SupplyCategory = 'acid' | 'scale' | 'crucible' | 'consumable' | 'oth
 
 export interface SupplyStockItem {
   id: string;
+  shopId?: string;
+  ownerId?: string;
+  memberUids?: string[];
   name: string;
   category: SupplyCategory;
   quantity: number;
@@ -245,6 +248,7 @@ export type SyncEntityCollection =
   | 'transactions'
   | 'clients'
   | 'stockMovements'
+  | 'supplyItems'
   | 'expenses'
   | 'cashAdjustments'
   | 'rateHistory'

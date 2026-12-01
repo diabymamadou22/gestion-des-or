@@ -18,7 +18,7 @@ import {
   formatXof,
 } from '../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod, t } from '../utils/i18n';
-import { compressImageFile, TransactionInputSchema } from '../utils/validation';
+import { compressImageFile, parseLocaleNumber, TransactionInputSchema } from '../utils/validation';
 
 export function NewTransactionModal() {
   const open = useAppStore((s) => s.newTransactionModalOpen);
@@ -129,14 +129,23 @@ export function NewTransactionModal() {
 
   if (!open) return null;
 
-  const grossNum = Number.parseFloat(grossWeight.replace(',', '.')) || 0;
-  const waterNum = purityMode === 'water' ? Number.parseFloat(waterWeight.replace(',', '.')) || 0 : 0;
-  const caratNum =
-    purityMode === 'carat' && caratInput.trim() !== ''
-      ? Number.parseFloat(caratInput.replace(',', '.')) || 0
-      : null;
-  const lossNum = Number.parseFloat(lossPercent.replace(',', '.')) || 0;
-  const priceNum = Number.parseFloat(unitPrice.replace(',', '.')) || 0;
+  const parsedGross = parseLocaleNumber(grossWeight);
+  const grossNum = Number.isFinite(parsedGross) ? parsedGross : 0;
+  const parsedWater = purityMode === 'water' ? parseLocaleNumber(waterWeight) : 0;
+  const waterNum = Number.isFinite(parsedWater) ? parsedWater : 0;
+  const rawParsedCarat =
+    purityMode === 'carat' && caratInput.trim() !== '' ? parseLocaleNumber(caratInput) : null;
+  const isCaratOutOfRange =
+    purityMode === 'carat' &&
+    caratInput.trim() !== '' &&
+    (!Number.isFinite(rawParsedCarat) ||
+      (rawParsedCarat as number) <= 0 ||
+      (rawParsedCarat as number) > 24);
+  const caratNum = rawParsedCarat === null ? null : isCaratOutOfRange ? 0 : rawParsedCarat;
+  const parsedLoss = parseLocaleNumber(lossPercent);
+  const lossNum = Number.isFinite(parsedLoss) ? parsedLoss : 0;
+  const parsedPrice = parseLocaleNumber(unitPrice);
+  const priceNum = Number.isFinite(parsedPrice) ? parsedPrice : 0;
 
   const calc = calculateMaliExcelRow({
     base24kXof: priceNum,
@@ -181,9 +190,10 @@ export function NewTransactionModal() {
   const isInsufficientStock =
     type === 'sell' && finalPureGrams > 0 && finalPureGrams > availablePureForForm + 0.001;
 
+  const parsedPaid = parseLocaleNumber(paidInput);
   const paidNum = payFull
     ? finalTotalXof
-    : Math.max(0, Number.parseFloat(paidInput.replace(',', '.')) || 0);
+    : Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
 
   const remaining = Math.max(0, finalTotalXof - paidNum);
 
@@ -202,6 +212,10 @@ export function NewTransactionModal() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (isCaratOutOfRange) {
+      setErrorMsg('Le carat doit être compris entre 1 et 24.');
+      return;
+    }
     if (finalCarat <= 0 || finalPurityThousandths <= 0) {
       setErrorMsg('Veuillez saisir le carat (1 à 24) ou le poids dans l’eau.');
       return;
@@ -215,19 +229,30 @@ export function NewTransactionModal() {
       (c) => c.name.toLowerCase() === trimmedName.toLowerCase()
     );
 
+    const effectiveGrossGrams = useExactPrefillTotal
+      ? prefill!.grossGrams
+      : useExactEditingTotal
+      ? editingTx!.grossWeightGrams
+      : calc.weightGrams;
+    const effectiveLossPercent = useExactPrefillTotal
+      ? prefill!.lossPercent
+      : useExactEditingTotal
+      ? editingTx!.lossPercent
+      : lossNum;
+
     const parsed = TransactionInputSchema.safeParse({
       type,
       clientId: matchedClient?.id,
       clientName: trimmedName,
       goldForm,
-      grossWeightGrams: grossNum,
+      grossWeightGrams: effectiveGrossGrams,
       purityThousandths: finalPurityThousandths,
-      lossPercent: lossNum,
+      lossPercent: effectiveLossPercent,
       unitPriceXof: priceNum,
       totalXof: finalTotalXof,
       paidXof: paidNum,
       paymentMethod,
-      txDate: new Date().toISOString(),
+      txDate: editingTx ? editingTx.txDate : new Date().toISOString(),
       notes: notes.trim() || undefined,
     });
 
@@ -241,13 +266,29 @@ export function NewTransactionModal() {
       clientId: matchedClient?.id,
       clientName: trimmedName,
       goldForm,
-      grossWeightGrams: calc.weightGrams,
-      waterWeightGrams: waterNum > 0 ? waterNum : undefined,
-      density: calc.density > 0 ? Number(calc.density.toFixed(4)) : undefined,
+      grossWeightGrams: effectiveGrossGrams,
+      waterWeightGrams: useExactPrefillTotal
+        ? prefill!.waterGrams
+        : useExactEditingTotal
+        ? editingTx!.waterWeightGrams
+        : waterNum > 0
+        ? waterNum
+        : undefined,
+      density: useExactPrefillTotal
+        ? prefill!.density
+        : useExactEditingTotal
+        ? editingTx!.density
+        : calc.density > 0
+        ? Number(calc.density.toFixed(4))
+        : undefined,
       carat: Number(finalCarat.toFixed(2)),
       purityThousandths: finalPurityThousandths,
-      pureWeightGrams: calc.weightGrams * (finalCarat / 24),
-      lossPercent: lossNum,
+      pureWeightGrams: useExactPrefillTotal
+        ? prefill!.grossGrams * (finalCarat / 24)
+        : useExactEditingTotal
+        ? editingTx!.pureWeightGrams
+        : calc.weightGrams * (finalCarat / 24),
+      lossPercent: effectiveLossPercent,
       netPureWeightGrams: finalPureGrams,
       unitPriceXof: priceNum,
       totalXof: finalTotalXof,
@@ -263,10 +304,13 @@ export function NewTransactionModal() {
       ? updateTransaction(editingTx.id, txPayload)
       : createTransaction(txPayload);
 
-    closeModal();
-    if (tx) {
-      triggerDirectPrint(tx);
+    if (!tx) {
+      setErrorMsg('Modification refusée : rôle autorisé requis ou opération annulée.');
+      return;
     }
+
+    closeModal();
+    triggerDirectPrint(tx);
   };
 
   const closeModal = () => {
@@ -529,6 +573,11 @@ export function NewTransactionModal() {
                       placeholder="Carat exact (1 – 24)"
                       className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                     />
+                    {isCaratOutOfRange && (
+                      <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                        Le carat doit être compris entre 1 et 24.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2 items-center">
@@ -781,7 +830,7 @@ export function NewTransactionModal() {
             </button>
             <button
               type="submit"
-              disabled={isInsufficientStock && !allowNegativeStock}
+              disabled={(isInsufficientStock && !allowNegativeStock) || isCaratOutOfRange}
               className="flex-[2] min-h-[44px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-sm px-4 whitespace-nowrap disabled:opacity-40"
             >
               {t(lang, 'save')}

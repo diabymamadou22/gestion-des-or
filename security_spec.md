@@ -8,6 +8,7 @@
 5. **Terminal & Audit Immutability**: Once a `GoldTransaction` is `cancelled`, non-admins cannot re-activate or modify it. `AuditLog` entries are append-only (no `update` or `delete` by non-admins).
 6. **Temporal Integrity**: `createdAt` and `updatedAt` are strictly enforced via `request.time` on create/update, and `createdAt` is immutable on update.
 7. **ID & Payload Bounds**: Every document ID matches `^[a-zA-Z0-9_\-]+$` (`<= 128` chars), and every string/array field enforces explicit `.size()` limits to prevent resource exhaustion.
+8. **Equipment & Supply Threshold Integrity**: Every `SupplyStockItem` under `/shops/{shopId}/supplyItems/{itemId}` enforces non-negative `quantity` and `minThreshold`, valid category enum, and strict shop membership ownership.
 
 ## 2. The "Dirty Dozen" Attack Payloads (Must Return PERMISSION_DENIED)
 1. **Ghost Field Shadow Write on Shop**: `{ id: "s1", name: "Test", ..., isVerified: true }` -> Blocked by `keys().hasOnly(...)`.
@@ -21,4 +22,4 @@
 9. **Terminal State Bypass**: Employee updates cancelled transaction back to `status: "active"` -> Blocked by terminal state lock.
 10. **Audit Log Tampering**: User deletes or updates `/shops/shopA/auditLogs/log1` -> Blocked by append-only audit rule.
 11. **Unbounded Array Injection**: Shop created with `memberUids` of 25 strings or non-string element -> Blocked by `size() <= 20` and element type guard.
-12. **Unverified Email Spoof**: Token with `email: "diaby607622@gmail.com"` and `email_verified: false` -> Blocked by `request.auth.token.email_verified == true`.
+12. **Unverified Email Spoof**: Token with `email: "diaby607622@gmail.com"` or `"diabymamadou3344@gmail.com"` and `email_verified: false` -> Blocked by `request.auth.token.email_verified == true`.

@@ -17,6 +17,7 @@ import {
   isDateInPeriod,
 } from './financeMath';
 import { sanitizeCsvCell } from './pdfExport';
+import { mergeLastWriteWins } from './syncMerge';
 
 const baseShopMeta = {
   shopId: 'shop_1',
@@ -509,4 +510,63 @@ test('computeStockAlertSummary counts gold deficits, gold low thresholds, and lo
   assert.equal(summary.supplyAlerts.length, 1);
   assert.equal(summary.supplyAlerts[0].id, 'sup_1');
   assert.equal(summary.totalAlertCount, 3);
+});
+
+test('mergeLastWriteWins preserves newer local records, resolves newer remote conflicts, and adds new remote records', () => {
+  const local = [
+    { id: 'a', value: 'local-old', localUpdatedAt: 100 },
+    { id: 'b', value: 'local-new', localUpdatedAt: 300 },
+  ];
+  const remote = [
+    { id: 'a', value: 'remote-new', localUpdatedAt: 200 },
+    { id: 'b', value: 'remote-old', localUpdatedAt: 250 },
+    { id: 'c', value: 'remote-added', localUpdatedAt: 150 },
+  ];
+
+  const { merged, conflictsResolved } = mergeLastWriteWins(local, remote);
+  assert.equal(conflictsResolved, 1);
+  assert.equal(merged.length, 3);
+  assert.equal(merged.find((x) => x.id === 'a')?.value, 'remote-new');
+  assert.equal(merged.find((x) => x.id === 'b')?.value, 'local-new');
+  assert.equal(merged.find((x) => x.id === 'c')?.value, 'remote-added');
+});
+
+test('computeFinancialSummary remains consistent when an edited transaction reduces totalXof and clamps paidXof', () => {
+  const nowMs = new Date(2026, 10, 30, 10, 0, 0).getTime();
+  // Originally sold for 500,000 paid in cash, then edited down to 400,000 with clamped paidXof = 400,000
+  const editedSell: GoldTransaction = {
+    ...baseShopMeta,
+    id: 'tx_edited',
+    receiptNumber: 'SG-2026-0301',
+    createdByUid: 'u_1',
+    createdByName: 'Patron',
+    type: 'sell',
+    status: 'active',
+    clientName: 'Client X',
+    goldForm: 'nuggets',
+    grossWeightGrams: 8,
+    purityThousandths: 1000,
+    pureWeightGrams: 8,
+    lossPercent: 0,
+    netPureWeightGrams: 8,
+    unitPriceXof: 50000,
+    totalXof: 400000,
+    paidXof: 400000,
+    remainingXof: 0,
+    paymentMethod: 'cash',
+    txDate: new Date(nowMs).toISOString(),
+    localUpdatedAt: nowMs,
+  };
+
+  const summary = computeFinancialSummary({
+    transactions: [editedSell],
+    expenses: [],
+    cashAdjustments: [],
+    fallbackBuyPrice24kXof: 45000,
+    period: 'day',
+    nowMs,
+  });
+
+  const cashBal = summary.channelBalances.find((b) => b.method === 'cash')?.balance;
+  assert.equal(cashBal, 400000);
 });

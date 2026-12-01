@@ -16,7 +16,7 @@ import { computeStockAlertSummary } from '../../utils/financeMath';
 import { formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelSupplyCategory, t } from '../../utils/i18n';
 import { hasPermission } from '../../utils/roles';
-import { StockAdjustmentSchema, SupplyItemInputSchema } from '../../utils/validation';
+import { parseLocaleNumber, StockAdjustmentSchema, SupplyItemInputSchema } from '../../utils/validation';
 
 const FORMS: GoldForm[] = ['nuggets', 'powder', 'ingot', 'jewelry'];
 const SUPPLY_CATEGORIES: SupplyCategory[] = ['acid', 'scale', 'crucible', 'consumable', 'other'];
@@ -94,7 +94,7 @@ export function StockView() {
     e.preventDefault();
     const next: Partial<Record<GoldForm, number>> = {};
     FORMS.forEach((f) => {
-      const val = Number.parseFloat(thresholdDraft[f].replace(',', '.'));
+      const val = parseLocaleNumber(thresholdDraft[f]);
       if (Number.isFinite(val) && val > 0) {
         next[f] = val;
       }
@@ -106,8 +106,17 @@ export function StockView() {
   const handleAdjust = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const gNum = Number.parseFloat(grossDelta) || 0;
-    const pNum = Number.parseFloat(pureDelta) || gNum;
+    const parsedGross = parseLocaleNumber(grossDelta);
+    const gNum = Number.isFinite(parsedGross) ? parsedGross : 0;
+    let pNum = gNum;
+    if (pureDelta.trim() !== '') {
+      const parsedPure = parseLocaleNumber(pureDelta);
+      if (!Number.isFinite(parsedPure)) {
+        setError('Variation or pur invalide.');
+        return;
+      }
+      pNum = parsedPure;
+    }
     const parsed = StockAdjustmentSchema.safeParse({
       goldForm,
       movementType,
@@ -151,13 +160,27 @@ export function StockView() {
   const handleSaveSupply = (e: React.FormEvent) => {
     e.preventDefault();
     setSupplyError(null);
+    const parsedQty = parseLocaleNumber(supplyQty);
+    if (!Number.isFinite(parsedQty)) {
+      setSupplyError('Quantité invalide.');
+      return;
+    }
+    let thresholdNum = 0;
+    if (supplyThreshold.trim() !== '') {
+      const parsedThresh = parseLocaleNumber(supplyThreshold);
+      if (!Number.isFinite(parsedThresh)) {
+        setSupplyError('Seuil minimum invalide.');
+        return;
+      }
+      thresholdNum = parsedThresh;
+    }
     const parsed = SupplyItemInputSchema.safeParse({
       id: editingSupplyId || undefined,
       name: supplyName,
       category: supplyCategory,
-      quantity: Number.parseFloat(supplyQty.replace(',', '.')) || 0,
+      quantity: parsedQty,
       unit: supplyUnit,
-      minThreshold: Number.parseFloat(supplyThreshold.replace(',', '.')) || 0,
+      minThreshold: thresholdNum,
     });
     if (!parsed.success) {
       setSupplyError(parsed.error.issues[0]?.message || 'Vérifiez votre saisie.');
