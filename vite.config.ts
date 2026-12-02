@@ -98,6 +98,27 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'guard-pwa-dev-hmr-send',
+        apply: 'serve',
+        transform(code, id) {
+          if (id === '\0/@vite-plugin-pwa/pwa-entry-point-loaded') {
+            return code.replace(
+              /function registerDevSW\(\)\s*\{[\s\S]*?\n\}/,
+              `function registerDevSW() {
+  if (!import.meta.hot) return;
+  import.meta.hot.on('vite:ws:connect', () => {
+    try {
+      import.meta.hot.send('vite-plugin-pwa:dev-ready');
+    } catch {
+      // Ignore when HMR is disabled or disconnected
+    }
+  });
+}`
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

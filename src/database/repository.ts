@@ -21,6 +21,7 @@ import type {
   GoldTransaction,
   RateHistoryEntry,
   ShopConfig,
+  SmeltingLot,
   StockMovement,
   SupplyStockItem,
   SyncQueueItem,
@@ -38,6 +39,7 @@ export interface LocalDatabaseSnapshot {
   transactions: GoldTransaction[];
   clients: ClientContact[];
   stockMovements: StockMovement[];
+  smeltingLots?: SmeltingLot[];
   supplyItems?: SupplyStockItem[];
   expenses: CashExpense[];
   cashAdjustments?: CashAdjustment[];
@@ -163,11 +165,13 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
       eurToXof: 655.957,
       marginPercent: 3.5,
       alertThresholdXof: 0,
+      creditAlertDays: 7,
       nextReceiptSeq: 1,
     },
     transactions: [],
     clients: [],
     stockMovements: [],
+    smeltingLots: [],
     supplyItems: [],
     expenses: [],
     cashAdjustments: [],
@@ -200,6 +204,7 @@ export class LocalRepository {
         },
         cashAdjustments: parsed.cashAdjustments || [],
         supplyItems: parsed.supplyItems || [],
+        smeltingLots: parsed.smeltingLots || [],
       };
     } catch {
       return createDefaultSnapshot();
@@ -248,6 +253,7 @@ export class LocalRepository {
       },
       cashAdjustments: parsed.cashAdjustments || [],
       supplyItems: parsed.supplyItems || [],
+      smeltingLots: parsed.smeltingLots || [],
     };
   }
 }
@@ -320,6 +326,7 @@ export async function syncQueueItemToFirestore(
       eurToXof: s.eurToXof,
       marginPercent: s.marginPercent,
       alertThresholdXof: s.alertThresholdXof,
+      creditAlertDays: Math.max(1, Math.min(365, Math.trunc(s.creditAlertDays ?? 7))),
       minStockThresholds: cleanedThresholds,
       nextReceiptSeq: Math.max(1, Math.trunc(s.nextReceiptSeq || 1)),
     });
@@ -389,15 +396,21 @@ export async function syncQueueItemToFirestore(
       delete updatePayload.createdByName;
       delete updatePayload.receiptNumber;
       delete updatePayload.actorUid;
-      if (subCol === 'clients' && user.uid === resolvedOwnerId) {
+      if (
+        user.uid === resolvedOwnerId &&
+        ['transactions', 'clients', 'stockMovements', 'smeltingLots', 'supplyItems', 'expenses', 'cashAdjustments'].includes(subCol)
+      ) {
         updatePayload.memberUids = resolvedMembers;
       } else {
         delete updatePayload.memberUids;
       }
       const optionalClearableKeys: Record<string, string[]> = {
-        transactions: ['clientId', 'waterWeightGrams', 'density', 'notes', 'photoDataUrl'],
+        transactions: ['clientId', 'waterWeightGrams', 'density', 'notes', 'photoDataUrl', 'currency', 'exchangeRateToXof', 'originalTotalAmount', 'originalPaidAmount', 'advanceDeductedXof'],
         clients: ['phone', 'address', 'idNumber', 'idPhotoDataUrl', 'notes'],
         supplyItems: ['notes'],
+        smeltingLots: ['refineryName', 'notes'],
+        expenses: ['currency', 'exchangeRateToXof', 'originalAmount'],
+        cashAdjustments: ['currency', 'exchangeRateToXof', 'originalAmount', 'clientId', 'kind'],
       };
       const existingData = existingSnap.data() as Record<string, unknown>;
       for (const optKey of optionalClearableKeys[subCol] ?? []) {
@@ -446,11 +459,12 @@ export async function pullShopDataFromFirestore(
     const shopData = shopDoc.data() as Record<string, unknown>;
     const resolvedShopId = shopDoc.id;
 
-    const [txSnap, clientsSnap, stockSnap, supplySnap, expSnap, cashAdjSnap, ratesSnap, auditSnap] =
+    const [txSnap, clientsSnap, stockSnap, smeltingSnap, supplySnap, expSnap, cashAdjSnap, ratesSnap, auditSnap] =
       await Promise.all([
         getDocs(query(collection(db, 'shops', resolvedShopId, 'transactions'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'clients'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'stockMovements'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'smeltingLots'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'supplyItems'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'expenses'), where('memberUids', 'array-contains', uid))),
         getDocs(query(collection(db, 'shops', resolvedShopId, 'cashAdjustments'), where('memberUids', 'array-contains', uid))),
@@ -502,12 +516,14 @@ export async function pullShopDataFromFirestore(
         eurToXof: Number(shopData.eurToXof ?? 655.957),
         marginPercent: Number(shopData.marginPercent ?? 3.5),
         alertThresholdXof: Number(shopData.alertThresholdXof ?? 0),
+        creditAlertDays: Number(shopData.creditAlertDays ?? 7),
         minStockThresholds,
         nextReceiptSeq: Number(shopData.nextReceiptSeq ?? 1),
       },
       transactions: txSnap.docs.map((d) => stripServerTimestamps<GoldTransaction>(d.data())),
       clients: clientsSnap.docs.map((d) => stripServerTimestamps<ClientContact>(d.data())),
       stockMovements: stockSnap.docs.map((d) => stripServerTimestamps<StockMovement>(d.data())),
+      smeltingLots: smeltingSnap.docs.map((d) => stripServerTimestamps<SmeltingLot>(d.data())),
       supplyItems: supplySnap.docs.map((d) => stripServerTimestamps<SupplyStockItem>(d.data())),
       expenses: expSnap.docs.map((d) => stripServerTimestamps<CashExpense>(d.data())),
       cashAdjustments: cashAdjSnap.docs.map((d) => stripServerTimestamps<CashAdjustment>(d.data())),
@@ -531,5 +547,31 @@ export async function pullShopDataFromFirestore(
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `shops/${shopId}`);
+  }
+}
+
+export async function verifyRemoteShopAccess(targetShopId: string): Promise<{ ok: boolean; shopName?: string; error?: string }> {
+  const user = auth.currentUser;
+  if (!user) {
+    return { ok: false, error: 'Connectez-vous avec Google avant de rejoindre un comptoir.' };
+  }
+  try {
+    const ref = doc(db, 'shops', targetShopId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      return { ok: false, error: 'Code comptoir introuvable.' };
+    }
+    const data = snap.data() as Record<string, unknown>;
+    return { ok: true, shopName: String(data.name || targetShopId) };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.toLowerCase().includes('permission')) {
+      return {
+        ok: false,
+        error:
+          "Accès non autorisé : demandez d'abord au Patron d'ajouter votre identifiant appareil dans son comptoir.",
+      };
+    }
+    return { ok: false, error: msg };
   }
 }

@@ -64,6 +64,7 @@
         "eurToXof": { "type": "number" },
         "marginPercent": { "type": "number" },
         "alertThresholdXof": { "type": "number" },
+        "creditAlertDays": { "type": "integer" },
         "minStockThresholds": { "type": "object", "description": "Optional per-form minimum stock alert thresholds in pure grams" },
         "nextReceiptSeq": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -101,6 +102,11 @@
         "paidXof": { "type": "number" },
         "remainingXof": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cash", "orange_money", "moov_money", "bank"] },
+        "currency": { "type": "string", "enum": ["XOF", "USD", "EUR"] },
+        "exchangeRateToXof": { "type": "number" },
+        "originalTotalAmount": { "type": "number" },
+        "originalPaidAmount": { "type": "number" },
+        "advanceDeductedXof": { "type": "number" },
         "txDate": { "type": "string", "maxLength": 40 },
         "notes": { "type": "string", "maxLength": 500 },
         "photoDataUrl": { "type": "string", "maxLength": 350000 },
@@ -188,6 +194,9 @@
         "category": { "type": "string", "enum": ["transport", "salary", "rent", "security", "equipment", "other"] },
         "amountXof": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cash", "orange_money", "moov_money", "bank"] },
+        "currency": { "type": "string", "enum": ["XOF", "USD", "EUR"] },
+        "exchangeRateToXof": { "type": "number" },
+        "originalAmount": { "type": "number" },
         "description": { "type": "string", "minLength": 1, "maxLength": 240 },
         "expenseDate": { "type": "string", "maxLength": 40 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -199,7 +208,7 @@
     },
     "CashAdjustment": {
       "title": "CashAdjustment",
-      "description": "Owner cash deposit or withdrawal movement.",
+      "description": "Owner cash deposit, withdrawal, client advance, or settlement movement.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -209,6 +218,11 @@
         "type": { "type": "string", "enum": ["deposit", "withdrawal"] },
         "amountXof": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cash", "orange_money", "moov_money", "bank"] },
+        "currency": { "type": "string", "enum": ["XOF", "USD", "EUR"] },
+        "exchangeRateToXof": { "type": "number" },
+        "originalAmount": { "type": "number" },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["standard", "advance", "settlement"] },
         "description": { "type": "string", "minLength": 1, "maxLength": 240 },
         "entryDate": { "type": "string", "maxLength": 40 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -217,6 +231,39 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "shopId", "ownerId", "memberUids", "type", "amountXof", "paymentMethod", "description", "entryDate", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "SmeltingLot": {
+      "title": "SmeltingLot",
+      "description": "Gold smelting/refining batch tracking input pure grams vs output ingot grams and actual loss.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lotNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberUids": { "type": "array" },
+        "sourceForm": { "type": "string", "enum": ["nuggets", "powder", "ingot", "jewelry"] },
+        "targetForm": { "type": "string", "enum": ["nuggets", "powder", "ingot", "jewelry"] },
+        "status": { "type": "string", "enum": ["in_progress", "completed"] },
+        "grossInputGrams": { "type": "number" },
+        "estimatedPureGrams": { "type": "number" },
+        "outputGrossGrams": { "type": "number" },
+        "outputCarat": { "type": "number" },
+        "outputPurityThousandths": { "type": "number" },
+        "outputPureGrams": { "type": "number" },
+        "actualLossGrams": { "type": "number" },
+        "actualLossPercent": { "type": "number" },
+        "smeltingCostXof": { "type": "number" },
+        "refineryName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "localUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "lotNumber", "shopId", "ownerId", "memberUids", "sourceForm", "targetForm", "status", "grossInputGrams", "estimatedPureGrams", "startedAt", "createdByUid", "localUpdatedAt", "createdAt", "updatedAt"]
     },
     "RateHistoryEntry": {
       "title": "RateHistoryEntry",
@@ -290,6 +337,10 @@
     "/shops/{shopId}/stockMovements/{moveId}": {
       "schema": { "$ref": "#/entities/StockMovement" },
       "description": "Gold inventory movements."
+    },
+    "/shops/{shopId}/smeltingLots/{lotId}": {
+      "schema": { "$ref": "#/entities/SmeltingLot" },
+      "description": "Gold smelting and refining batch records."
     },
     "/shops/{shopId}/supplyItems/{itemId}": {
       "schema": { "$ref": "#/entities/SupplyStockItem" },

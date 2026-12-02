@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  Bell,
   Calculator,
   ChevronRight,
   Coins,
@@ -9,7 +11,6 @@ import {
   Plus,
   Scale,
   Settings,
-  ShoppingBag,
   UserCheck,
   Users,
   Wallet,
@@ -22,7 +23,6 @@ import { PinLockOverlay } from './components/PinLockOverlay';
 import { PrintReceiptSheet } from './components/PrintReceiptSheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RoleSwitcherModal } from './components/RoleSwitcherModal';
-import { BuyView } from './features/buy/BuyView';
 import { CalculatorView } from './features/calculator/CalculatorView';
 import { ClientsView } from './features/clients/ClientsView';
 import { FinanceView } from './features/finance/FinanceView';
@@ -33,6 +33,7 @@ import { StockView } from './features/stock/StockView';
 import { useNetworkSync } from './hooks/useNetworkSync';
 import { useAppStore } from './store/useAppStore';
 import type { NavTab } from './types/domain';
+import { computeAppAlerts } from './utils/alerts';
 import { computeStockAlertSummary } from './utils/financeMath';
 import { t } from './utils/i18n';
 import { canAccessTab, getRoleLabel } from './utils/roles';
@@ -47,7 +48,6 @@ interface NavItemDef {
 
 const NAV_ITEMS: NavItemDef[] = [
   { id: 'calculator', labelKey: 'navCalculator', icon: Calculator, group: 'operations' },
-  { id: 'purchases', labelKey: 'navPurchases', icon: ShoppingBag, group: 'operations' },
   { id: 'history', labelKey: 'navHistory', shortKey: 'navHistoryShort', icon: History, group: 'operations' },
   { id: 'stock', labelKey: 'navStock', shortKey: 'navStockShort', icon: Scale, group: 'operations' },
   { id: 'cash', labelKey: 'navCash', icon: Wallet, group: 'management' },
@@ -56,7 +56,7 @@ const NAV_ITEMS: NavItemDef[] = [
   { id: 'settings', labelKey: 'navSettings', icon: Settings, group: 'management' },
 ];
 
-const MOBILE_PRIMARY_IDS: NavTab[] = ['calculator', 'purchases', 'history', 'stock'];
+const MOBILE_PRIMARY_IDS: NavTab[] = ['calculator', 'history', 'stock', 'rates'];
 
 export default function App() {
   useNetworkSync();
@@ -68,16 +68,20 @@ export default function App() {
   const displayName = useAppStore((s) => s.profile.displayName);
   const pinEnabled = useAppStore((s) => s.profile.pinEnabled);
   const lockApp = useAppStore((s) => s.lockApp);
-  const shopName = useAppStore((s) => s.shop.name);
-  const logoDataUrl = useAppStore((s) => s.shop.logoDataUrl);
+  const shop = useAppStore((s) => s.shop);
+  const shopName = shop.name;
+  const logoDataUrl = shop.logoDataUrl;
+  const transactions = useAppStore((s) => s.transactions);
   const stockMovements = useAppStore((s) => s.stockMovements);
-  const minStockThresholds = useAppStore((s) => s.shop.minStockThresholds);
+  const minStockThresholds = shop.minStockThresholds;
   const supplyItems = useAppStore((s) => s.supplyItems);
+  const smeltingLots = useAppStore((s) => s.smeltingLots);
   const isOnline = useAppStore((s) => s.isOnline);
   const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
   const setRoleModalOpen = useAppStore((s) => s.setRoleModalOpen);
 
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
 
   const visibleNavItems = useMemo(
     () => NAV_ITEMS.filter((item) => canAccessTab(role, item.id)),
@@ -114,6 +118,18 @@ export default function App() {
         supplyItems,
       }).totalAlertCount,
     [stockMovements, minStockThresholds, supplyItems]
+  );
+
+  const appAlerts = useMemo(
+    () =>
+      computeAppAlerts({
+        transactions,
+        stockMovements,
+        supplyItems,
+        smeltingLots,
+        shop,
+      }),
+    [transactions, stockMovements, supplyItems, smeltingLots, shop]
   );
 
   const activeNavItem = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
@@ -169,14 +185,14 @@ export default function App() {
           <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto">
             <div className="space-y-1">
               <p className="px-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                Opérations
+                {t(lang, 'operationsGroup')}
               </p>
               {operationItems.map(renderNavButton)}
             </div>
 
             <div className="space-y-1">
               <p className="px-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                Gestion du comptoir
+                {t(lang, 'managementGroup')}
               </p>
               {managementItems.map(renderNavButton)}
             </div>
@@ -220,7 +236,22 @@ export default function App() {
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 relative">
+                <button
+                  type="button"
+                  onClick={() => setAlertsOpen((prev) => !prev)}
+                  title={t(lang, 'alertsTitle')}
+                  aria-label={t(lang, 'alertsTitle')}
+                  className="relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all"
+                >
+                  <Bell className="w-4 h-4" />
+                  {appAlerts.length > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
+                      {appAlerts.length}
+                    </span>
+                  )}
+                </button>
+
                 {pinEnabled && (
                   <button
                     type="button"
@@ -241,6 +272,63 @@ export default function App() {
                   <Plus className="w-4 h-4" />
                   <span>{t(lang, 'newSale')}</span>
                 </button>
+
+                {alertsOpen && (
+                  <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-11 w-[calc(100vw-1.5rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 space-y-2 z-50">
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                      <span className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white flex items-center gap-1.5">
+                        <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                        <span>{t(lang, 'alertsTitle')} ({appAlerts.length})</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAlertsOpen(false)}
+                        className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        aria-label="Fermer alertes"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {appAlerts.length === 0 ? (
+                      <p className="text-xs text-slate-500 py-3 text-center">
+                        {t(lang, 'noAlerts')}
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-80 overflow-y-auto">
+                        {appAlerts.map((alert) => {
+                          const allowed = canAccessTab(role, alert.targetTab);
+                          return (
+                            <button
+                              key={alert.id}
+                              type="button"
+                              onClick={() => {
+                                if (allowed) setActiveTab(alert.targetTab);
+                                setAlertsOpen(false);
+                              }}
+                              className={`w-full text-left p-2.5 rounded-xl border transition-colors ${
+                                alert.severity === 'danger'
+                                  ? 'bg-red-50/80 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-900 dark:text-red-200'
+                                  : alert.severity === 'warning'
+                                  ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200'
+                                  : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+                              }`}
+                            >
+                              <div className="flex items-start gap-2">
+                                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold leading-snug">{alert.title}</p>
+                                  <p className="text-[11px] opacity-85 mt-0.5 leading-snug">
+                                    {alert.detail}
+                                  </p>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </header>
@@ -256,7 +344,6 @@ export default function App() {
               </div>
             )}
             {activeTab === 'calculator' && <CalculatorView />}
-            {activeTab === 'purchases' && <BuyView />}
             {activeTab === 'history' && <HistoryView />}
             {activeTab === 'stock' && <StockView />}
             {activeTab === 'cash' && canAccessTab(role, 'cash') && <FinanceView />}

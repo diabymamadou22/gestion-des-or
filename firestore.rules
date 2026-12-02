@@ -134,7 +134,7 @@ service cloud.firestore {
           'id', 'name', 'address', 'phone', 'logoDataUrl', 'ownerId', 'memberUids', 'defaultCurrency',
           'defaultUnit', 'printFormat', 'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof',
           'worldGoldUsdOz', 'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof',
-          'minStockThresholds', 'nextReceiptSeq', 'createdAt', 'updatedAt'
+          'creditAlertDays', 'minStockThresholds', 'nextReceiptSeq', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
@@ -154,6 +154,7 @@ service cloud.firestore {
         data.eurToXof is number && data.eurToXof > 0 &&
         (!('marginPercent' in data) || (data.marginPercent is number && data.marginPercent >= 0 && data.marginPercent <= 50)) &&
         (!('alertThresholdXof' in data) || (data.alertThresholdXof is number && data.alertThresholdXof >= 0)) &&
+        (!('creditAlertDays' in data) || (data.creditAlertDays is int && data.creditAlertDays >= 1 && data.creditAlertDays <= 365)) &&
         (!('minStockThresholds' in data) || isValidMinStockThresholds(data.minStockThresholds)) &&
         data.nextReceiptSeq is int && data.nextReceiptSeq >= 1 &&
         data.createdAt is timestamp &&
@@ -172,7 +173,9 @@ service cloud.firestore {
           'type', 'status', 'clientId', 'clientName', 'goldForm', 'grossWeightGrams',
           'waterWeightGrams', 'density', 'carat', 'purityThousandths',
           'pureWeightGrams', 'lossPercent', 'netPureWeightGrams', 'unitPriceXof', 'totalXof',
-          'paidXof', 'remainingXof', 'paymentMethod', 'txDate', 'notes', 'photoDataUrl',
+          'paidXof', 'remainingXof', 'paymentMethod', 'currency', 'exchangeRateToXof',
+          'originalTotalAmount', 'originalPaidAmount', 'advanceDeductedXof',
+          'txDate', 'notes', 'photoDataUrl',
           'localUpdatedAt', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -200,6 +203,11 @@ service cloud.firestore {
         data.paidXof is number && data.paidXof >= 0 &&
         data.remainingXof is number && data.remainingXof >= 0 &&
         data.paymentMethod in ['cash', 'orange_money', 'moov_money', 'bank'] &&
+        (!('currency' in data) || data.currency in ['XOF', 'USD', 'EUR']) &&
+        (!('exchangeRateToXof' in data) || (data.exchangeRateToXof is number && data.exchangeRateToXof > 0)) &&
+        (!('originalTotalAmount' in data) || (data.originalTotalAmount is number && data.originalTotalAmount >= 0)) &&
+        (!('originalPaidAmount' in data) || (data.originalPaidAmount is number && data.originalPaidAmount >= 0)) &&
+        (!('advanceDeductedXof' in data) || (data.advanceDeductedXof is number && data.advanceDeductedXof >= 0)) &&
         data.txDate is string && data.txDate.size() >= 1 && data.txDate.size() <= 40 &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
         (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 350000)) &&
@@ -262,6 +270,46 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidSmeltingLot(data) {
+      return data.keys().hasAll([
+          'id', 'lotNumber', 'shopId', 'ownerId', 'memberUids', 'sourceForm', 'targetForm',
+          'status', 'grossInputGrams', 'estimatedPureGrams', 'startedAt', 'createdByUid',
+          'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'lotNumber', 'shopId', 'ownerId', 'memberUids', 'sourceForm', 'targetForm',
+          'status', 'grossInputGrams', 'estimatedPureGrams', 'outputGrossGrams', 'outputCarat',
+          'outputPurityThousandths', 'outputPureGrams', 'actualLossGrams', 'actualLossPercent',
+          'smeltingCostXof', 'refineryName', 'notes', 'startedAt', 'completedAt',
+          'createdByUid', 'localUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.lotNumber is string && data.lotNumber.size() >= 1 && data.lotNumber.size() <= 40 &&
+        isValidId(data.shopId) &&
+        isValidId(data.ownerId) &&
+        isValidMemberUids(data.memberUids) &&
+        data.sourceForm in ['nuggets', 'powder', 'ingot', 'jewelry'] &&
+        data.targetForm in ['nuggets', 'powder', 'ingot', 'jewelry'] &&
+        data.status in ['in_progress', 'completed'] &&
+        data.grossInputGrams is number && data.grossInputGrams > 0 &&
+        data.estimatedPureGrams is number && data.estimatedPureGrams >= 0 &&
+        (!('outputGrossGrams' in data) || (data.outputGrossGrams is number && data.outputGrossGrams >= 0)) &&
+        (!('outputCarat' in data) || (data.outputCarat is number && data.outputCarat >= 0 && data.outputCarat <= 24)) &&
+        (!('outputPurityThousandths' in data) || (data.outputPurityThousandths is number && data.outputPurityThousandths >= 0 && data.outputPurityThousandths <= 1000)) &&
+        (!('outputPureGrams' in data) || (data.outputPureGrams is number && data.outputPureGrams >= 0)) &&
+        (!('actualLossGrams' in data) || data.actualLossGrams is number) &&
+        (!('actualLossPercent' in data) || data.actualLossPercent is number) &&
+        (!('smeltingCostXof' in data) || (data.smeltingCostXof is number && data.smeltingCostXof >= 0)) &&
+        (!('refineryName' in data) || (data.refineryName is string && data.refineryName.size() <= 120)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        data.startedAt is string && data.startedAt.size() >= 1 && data.startedAt.size() <= 40 &&
+        (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40)) &&
+        isValidId(data.createdByUid) &&
+        data.localUpdatedAt is number && data.localUpdatedAt > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidSupplyItem(data) {
       return data.keys().hasAll([
           'id', 'shopId', 'ownerId', 'memberUids', 'name', 'category',
@@ -294,7 +342,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'shopId', 'ownerId', 'memberUids', 'category', 'amountXof',
-          'paymentMethod', 'description', 'expenseDate', 'createdByUid',
+          'paymentMethod', 'currency', 'exchangeRateToXof', 'originalAmount',
+          'description', 'expenseDate', 'createdByUid',
           'localUpdatedAt', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -304,6 +353,9 @@ service cloud.firestore {
         data.category in ['transport', 'salary', 'rent', 'security', 'equipment', 'other'] &&
         data.amountXof is number && data.amountXof >= 0 &&
         data.paymentMethod in ['cash', 'orange_money', 'moov_money', 'bank'] &&
+        (!('currency' in data) || data.currency in ['XOF', 'USD', 'EUR']) &&
+        (!('exchangeRateToXof' in data) || (data.exchangeRateToXof is number && data.exchangeRateToXof > 0)) &&
+        (!('originalAmount' in data) || (data.originalAmount is number && data.originalAmount >= 0)) &&
         data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
         data.expenseDate is string && data.expenseDate.size() >= 1 && data.expenseDate.size() <= 40 &&
         isValidId(data.createdByUid) &&
@@ -320,7 +372,9 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'shopId', 'ownerId', 'memberUids', 'type', 'amountXof',
-          'paymentMethod', 'description', 'entryDate', 'createdByUid',
+          'paymentMethod', 'currency', 'exchangeRateToXof', 'originalAmount',
+          'clientId', 'kind',
+          'description', 'entryDate', 'createdByUid',
           'localUpdatedAt', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -330,6 +384,11 @@ service cloud.firestore {
         data.type in ['deposit', 'withdrawal'] &&
         data.amountXof is number && data.amountXof > 0 &&
         data.paymentMethod in ['cash', 'orange_money', 'moov_money', 'bank'] &&
+        (!('currency' in data) || data.currency in ['XOF', 'USD', 'EUR']) &&
+        (!('exchangeRateToXof' in data) || (data.exchangeRateToXof is number && data.exchangeRateToXof > 0)) &&
+        (!('originalAmount' in data) || (data.originalAmount is number && data.originalAmount >= 0)) &&
+        (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+        (!('kind' in data) || data.kind in ['standard', 'advance', 'settlement']) &&
         data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
         data.entryDate is string && data.entryDate.size() >= 1 && data.entryDate.size() <= 40 &&
         isValidId(data.createdByUid) &&
@@ -478,7 +537,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'address', 'phone', 'logoDataUrl', 'memberUids', 'defaultCurrency', 'defaultUnit', 'printFormat',
               'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof', 'worldGoldUsdOz',
-              'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof',
+              'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof', 'creditAlertDays',
               'minStockThresholds', 'nextReceiptSeq', 'updatedAt'
             ])
           ) ||
@@ -525,7 +584,8 @@ service cloud.firestore {
                 'waterWeightGrams', 'density', 'carat',
                 'purityThousandths', 'pureWeightGrams', 'lossPercent', 'netPureWeightGrams',
                 'unitPriceXof', 'totalXof', 'paidXof', 'remainingXof', 'paymentMethod',
-                'txDate', 'notes', 'photoDataUrl', 'localUpdatedAt', 'updatedAt'
+                'currency', 'exchangeRateToXof', 'originalTotalAmount', 'originalPaidAmount', 'advanceDeductedXof',
+                'txDate', 'notes', 'photoDataUrl', 'memberUids', 'localUpdatedAt', 'updatedAt'
               ])
             ) ||
             (
@@ -605,7 +665,7 @@ service cloud.firestore {
             isShopOwner(shopId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'goldForm', 'movementType', 'grossDeltaGrams', 'pureDeltaGrams',
-              'reason', 'localUpdatedAt', 'updatedAt'
+              'reason', 'memberUids', 'localUpdatedAt', 'updatedAt'
             ])
           )) &&
           incoming().id == existing().id &&
@@ -614,6 +674,55 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time;
         allow delete: if isValidId(shopId) && isValidId(moveId) && (isAdmin() || isShopOwner(shopId));
+      }
+
+      match /smeltingLots/{lotId} {
+        allow get: if isValidId(shopId) && isValidId(lotId) && hasDocAccess(existing()) && isShopMember(shopId);
+        allow list: if isVerifiedUser() && (
+          resource.data.ownerId == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          isAdmin()
+        );
+        allow create: if isValidId(shopId) && isValidId(lotId) &&
+          isVerifiedUser() &&
+          isValidSmeltingLot(incoming()) &&
+          incoming().id == lotId &&
+          incoming().shopId == shopId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          parentShopOwnerMatches(shopId, incoming());
+        allow update: if isValidId(shopId) && isValidId(lotId) &&
+          isVerifiedUser() &&
+          isValidSmeltingLot(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isShopMember(shopId) &&
+          (
+            isAdmin() ||
+            (
+              isShopOwner(shopId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'outputGrossGrams', 'outputCarat', 'outputPurityThousandths',
+                'outputPureGrams', 'actualLossGrams', 'actualLossPercent', 'smeltingCostXof',
+                'refineryName', 'notes', 'completedAt', 'memberUids', 'localUpdatedAt', 'updatedAt'
+              ])
+            ) ||
+            (
+              existing().status == 'in_progress' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'outputGrossGrams', 'outputCarat', 'outputPurityThousandths',
+                'outputPureGrams', 'actualLossGrams', 'actualLossPercent', 'smeltingCostXof',
+                'refineryName', 'notes', 'completedAt', 'localUpdatedAt', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(shopId) && isValidId(lotId) && (isAdmin() || isShopOwner(shopId));
       }
 
       match /supplyItems/{itemId} {
@@ -643,6 +752,12 @@ service cloud.firestore {
           isShopMember(shopId) &&
           (
             isAdmin() ||
+            (
+              isShopOwner(shopId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'category', 'quantity', 'unit', 'minThreshold', 'notes', 'memberUids', 'localUpdatedAt', 'updatedAt'
+              ])
+            ) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'category', 'quantity', 'unit', 'minThreshold', 'notes', 'localUpdatedAt', 'updatedAt'
             ])
@@ -673,8 +788,8 @@ service cloud.firestore {
           (isAdmin() || (
             isShopOwner(shopId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'category', 'amountXof', 'paymentMethod', 'description',
-              'expenseDate', 'localUpdatedAt', 'updatedAt'
+              'category', 'amountXof', 'paymentMethod', 'currency', 'exchangeRateToXof', 'originalAmount',
+              'description', 'expenseDate', 'memberUids', 'localUpdatedAt', 'updatedAt'
             ])
           )) &&
           incoming().id == existing().id &&
@@ -708,8 +823,8 @@ service cloud.firestore {
           (isAdmin() || (
             isShopOwner(shopId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'type', 'amountXof', 'paymentMethod', 'description',
-              'entryDate', 'localUpdatedAt', 'updatedAt'
+              'type', 'amountXof', 'paymentMethod', 'currency', 'exchangeRateToXof', 'originalAmount',
+              'clientId', 'kind', 'description', 'entryDate', 'memberUids', 'localUpdatedAt', 'updatedAt'
             ])
           )) &&
           incoming().id == existing().id &&
@@ -737,7 +852,16 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (isAdmin() || isShopOwner(shopId)) &&
           parentShopOwnerMatches(shopId, incoming());
-        allow update, delete: if isValidId(shopId) && isValidId(rateId) && (isAdmin() || isShopOwner(shopId));
+        allow update: if isValidId(shopId) && isValidId(rateId) &&
+          isVerifiedUser() &&
+          isValidRateHistory(incoming()) &&
+          (isAdmin() || isShopOwner(shopId)) &&
+          incoming().id == existing().id &&
+          incoming().shopId == existing().shopId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(shopId) && isValidId(rateId) && (isAdmin() || isShopOwner(shopId));
       }
 
       match /auditLogs/{logId} {

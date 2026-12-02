@@ -567,8 +567,92 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     equipmentMinThreshold: 'Min alert threshold',
     noEquipmentYet:
       'No equipment tracked yet. Add testing acids, crucibles, scales, or sealed bags with a minimum alert threshold.',
+    smeltingTitle: 'Smelting & Refining Batches',
+    newSmeltingLot: 'New smelting batch',
+    completeSmelting: 'Record output',
+    smeltingInProgress: 'In progress',
+    smeltingCompleted: 'Completed',
+    advanceGiveBtn: 'Give advance',
+    advanceDeductBtn: 'Deduct advance',
+    clientStatementPdf: 'Statement PDF',
+    sendStatementWhatsapp: 'Statement WhatsApp',
+    alertsTitle: 'Active Alerts',
+    noAlerts: 'No active alerts',
+    scaleConnectUsb: 'USB / Serial Scale',
+    scaleConnectBle: 'Bluetooth Scale',
+    scaleDisconnect: 'Disconnect scale',
+    printBluetooth: 'Bluetooth (80mm)',
+    cloudTeamTitle: 'Multi-Device Team Sync',
+    joinShopBtn: 'Join a shop',
+    currencyLabel: 'Currency',
+    overdueCreditsLabel: 'Overdue credit reminder (days)',
+    txTypeBuy: 'Purchase',
+    txTypeSell: 'Sale',
+    operationsGroup: 'Operations',
+    managementGroup: 'Counter Management',
+    quickHistoryTitle: 'Recent operations',
+    fullHistoryLink: 'Full history',
   },
 };
+
+const EXTRA_FR: Record<string, string> = {
+  smeltingTitle: 'Lots de fonte & raffinage',
+  newSmeltingLot: 'Nouveau lot de fonte',
+  completeSmelting: 'Enregistrer résultat',
+  smeltingInProgress: 'En cours',
+  smeltingCompleted: 'Terminée',
+  advanceGiveBtn: 'Donner une avance',
+  advanceDeductBtn: "Déduire l'avance",
+  clientStatementPdf: 'Relevé PDF',
+  sendStatementWhatsapp: 'Relevé WhatsApp',
+  alertsTitle: 'Alertes & Rappels',
+  noAlerts: 'Aucune alerte active',
+  scaleConnectUsb: 'Balance USB',
+  scaleConnectBle: 'Balance Bluetooth',
+  scaleDisconnect: 'Déconnecter balance',
+  printBluetooth: 'Bluetooth 80mm',
+  cloudTeamTitle: 'Équipe & Multi-appareils (Cloud)',
+  joinShopBtn: 'Rejoindre un comptoir',
+  currencyLabel: 'Devise',
+  overdueCreditsLabel: 'Rappel créances (jours)',
+  txTypeBuy: 'Achat',
+  txTypeSell: 'Vente',
+  operationsGroup: 'Opérations',
+  managementGroup: 'Gestion du comptoir',
+  quickHistoryTitle: 'Dernières opérations',
+  fullHistoryLink: 'Historique complet',
+};
+
+const EXTRA_BM: Record<string, string> = {
+  smeltingTitle: 'Sanu yɛlɛnni & sɛgɛsɛgɛli',
+  newSmeltingLot: 'Yɛlɛnni kura',
+  completeSmelting: 'Sɛbɛn ka ban',
+  smeltingInProgress: 'A bɛ ka kɛ',
+  smeltingCompleted: 'A banna',
+  advanceGiveBtn: 'Bolomafara di',
+  advanceDeductBtn: 'Bolomafara bɔ',
+  clientStatementPdf: 'Kɔnɔkow PDF',
+  sendStatementWhatsapp: 'WhatsApp ci',
+  alertsTitle: 'Kɔlɔsililiw',
+  noAlerts: 'Kɔlɔsili si tɛ',
+  scaleConnectUsb: 'Sumalan USB',
+  scaleConnectBle: 'Sumalan Bluetooth',
+  scaleDisconnect: 'Sumalan bɔ',
+  printBluetooth: 'Bluetooth 80mm',
+  cloudTeamTitle: 'Jɛkulu & Telefɔni caman',
+  joinShopBtn: 'Don baarakɛyɔrɔ la',
+  currencyLabel: 'Wari suguya',
+  overdueCreditsLabel: 'Juru hakilijigin (tilen)',
+  txTypeBuy: 'Sanni',
+  txTypeSell: 'Feere',
+  operationsGroup: 'Baaraw',
+  managementGroup: 'Biro kɔlɔsili',
+  quickHistoryTitle: 'Baara tɛmɛnenw',
+  fullHistoryLink: 'Tariku bɛɛ',
+};
+
+Object.assign(TRANSLATIONS.fr, EXTRA_FR);
+Object.assign(TRANSLATIONS.bm, EXTRA_BM);
 
 export function t(lang: Language, key: string): string {
   return TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.fr[key] ?? key;
@@ -647,4 +731,17 @@ export function labelSupplyCategory(category: SupplyCategory, lang: Language): s
     },
   };
   return map[lang]?.[category] ?? map.fr[category];
+}
+
+export function labelTransactionType(type: 'buy' | 'sell', lang: Language): string {
+  return type === 'buy' ? t(lang, 'txTypeBuy') : t(lang, 'txTypeSell');
+}
+
+export function labelClientKind(kind: 'seller' | 'buyer' | 'both', lang: Language): string {
+  const map: Record<Language, Record<'seller' | 'buyer' | 'both', string>> = {
+    fr: { seller: 'Orpailleur / Vendeur', buyer: 'Acheteur / Export', both: 'Mixte' },
+    bm: { seller: 'Sanuɲinina / Feerela', buyer: 'Sannikɛla', both: 'Bɛɛ lajɛlen' },
+    en: { seller: 'Miner / Seller', buyer: 'Buyer / Exporter', both: 'Both' },
+  };
+  return map[lang]?.[kind] ?? map.fr[kind];
 }

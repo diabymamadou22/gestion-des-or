@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
+  Flame,
   Lock,
   Minus,
   Package,
@@ -16,7 +18,13 @@ import { computeStockAlertSummary } from '../../utils/financeMath';
 import { formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelSupplyCategory, t } from '../../utils/i18n';
 import { hasPermission } from '../../utils/roles';
-import { parseLocaleNumber, StockAdjustmentSchema, SupplyItemInputSchema } from '../../utils/validation';
+import {
+  parseLocaleNumber,
+  SmeltingLotCompleteSchema,
+  SmeltingLotCreateSchema,
+  StockAdjustmentSchema,
+  SupplyItemInputSchema,
+} from '../../utils/validation';
 
 const FORMS: GoldForm[] = ['nuggets', 'powder', 'ingot', 'jewelry'];
 const SUPPLY_CATEGORIES: SupplyCategory[] = ['acid', 'scale', 'crucible', 'consumable', 'other'];
@@ -24,11 +32,15 @@ const SUPPLY_CATEGORIES: SupplyCategory[] = ['acid', 'scale', 'crucible', 'consu
 export function StockView() {
   const stockMovements = useAppStore((s) => s.stockMovements);
   const supplyItems = useAppStore((s) => s.supplyItems);
+  const smeltingLots = useAppStore((s) => s.smeltingLots);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
   const lang = useAppStore((s) => s.profile.preferredLang);
   const addStockAdjustment = useAppStore((s) => s.addStockAdjustment);
   const deleteStockMovement = useAppStore((s) => s.deleteStockMovement);
+  const createSmeltingLot = useAppStore((s) => s.createSmeltingLot);
+  const completeSmeltingLot = useAppStore((s) => s.completeSmeltingLot);
+  const deleteSmeltingLot = useAppStore((s) => s.deleteSmeltingLot);
   const updateShopSettings = useAppStore((s) => s.updateShopSettings);
   const upsertSupplyItem = useAppStore((s) => s.upsertSupplyItem);
   const adjustSupplyQuantity = useAppStore((s) => s.adjustSupplyQuantity);
@@ -65,6 +77,23 @@ export function StockView() {
   const [supplyThreshold, setSupplyThreshold] = useState('');
   const [supplyError, setSupplyError] = useState<string | null>(null);
   const [confirmDeleteSupplyId, setConfirmDeleteSupplyId] = useState<string | null>(null);
+
+  // Smelting batches state
+  const [showSmeltForm, setShowSmeltForm] = useState(false);
+  const [smeltSourceForm, setSmeltSourceForm] = useState<GoldForm>('powder');
+  const [smeltTargetForm, setSmeltTargetForm] = useState<GoldForm>('ingot');
+  const [smeltInputGross, setSmeltInputGross] = useState('');
+  const [smeltEstPure, setSmeltEstPure] = useState('');
+  const [smeltRefinery, setSmeltRefinery] = useState('');
+  const [smeltNotes, setSmeltNotes] = useState('');
+  const [smeltError, setSmeltError] = useState<string | null>(null);
+  const [completingLotId, setCompletingLotId] = useState<string | null>(null);
+  const [outputGross, setOutputGross] = useState('');
+  const [outputCarat, setOutputCarat] = useState('22');
+  const [smeltingCost, setSmeltingCost] = useState('');
+  const [completeNotes, setCompleteNotes] = useState('');
+  const [completeError, setCompleteError] = useState<string | null>(null);
+  const [confirmDeleteLotId, setConfirmDeleteLotId] = useState<string | null>(null);
 
   const alertSummary = useMemo(
     () =>
@@ -189,6 +218,56 @@ export function StockView() {
     upsertSupplyItem(parsed.data);
     setShowSupplyForm(false);
     setEditingSupplyId(null);
+  };
+
+  const handleCreateSmeltingLot = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSmeltError(null);
+    const grossVal = parseLocaleNumber(smeltInputGross);
+    const estPureVal =
+      smeltEstPure.trim() === '' ? grossVal : parseLocaleNumber(smeltEstPure);
+    const parsed = SmeltingLotCreateSchema.safeParse({
+      sourceForm: smeltSourceForm,
+      targetForm: smeltTargetForm,
+      grossInputGrams: Number.isFinite(grossVal) ? grossVal : 0,
+      estimatedPureGrams: Number.isFinite(estPureVal) ? estPureVal : -1,
+      refineryName: smeltRefinery || undefined,
+      notes: smeltNotes || undefined,
+    });
+    if (!parsed.success) {
+      setSmeltError(parsed.error.issues[0]?.message || 'Vérifiez votre saisie.');
+      return;
+    }
+    createSmeltingLot(parsed.data);
+    setSmeltInputGross('');
+    setSmeltEstPure('');
+    setSmeltRefinery('');
+    setSmeltNotes('');
+    setShowSmeltForm(false);
+  };
+
+  const handleCompleteSmeltingLot = (e: React.FormEvent, lotId: string) => {
+    e.preventDefault();
+    setCompleteError(null);
+    const outG = parseLocaleNumber(outputGross);
+    const outK = parseLocaleNumber(outputCarat);
+    const costVal = smeltingCost.trim() ? parseLocaleNumber(smeltingCost) : undefined;
+    const parsed = SmeltingLotCompleteSchema.safeParse({
+      outputGrossGrams: Number.isFinite(outG) ? outG : 0,
+      outputCarat: Number.isFinite(outK) ? outK : 0,
+      smeltingCostXof: costVal !== undefined && Number.isFinite(costVal) ? costVal : undefined,
+      notes: completeNotes || undefined,
+    });
+    if (!parsed.success) {
+      setCompleteError(parsed.error.issues[0]?.message || 'Vérifiez votre saisie.');
+      return;
+    }
+    completeSmeltingLot(lotId, parsed.data);
+    setCompletingLotId(null);
+    setOutputGross('');
+    setOutputCarat('22');
+    setSmeltingCost('');
+    setCompleteNotes('');
   };
 
   return (
@@ -425,6 +504,320 @@ export function StockView() {
         })}
       </div>
 
+      {/* Smelting & Refining Batches Section */}
+      <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Flame className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+            <h3 className="text-sm font-bold text-slate-950 dark:text-white truncate">
+              {t(lang, 'smeltingTitle')}
+            </h3>
+            {smeltingLots.some((l) => l.status === 'in_progress') && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 text-[11px] font-bold font-mono tabular-nums">
+                {smeltingLots.filter((l) => l.status === 'in_progress').length} {t(lang, 'smeltingInProgress').toLowerCase()}
+              </span>
+            )}
+          </div>
+          {canAdjustStock && (
+            <button
+              type="button"
+              onClick={() => {
+                setSmeltError(null);
+                setShowSmeltForm((prev) => !prev);
+              }}
+              className="min-h-[38px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              {showSmeltForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>{showSmeltForm ? t(lang, 'close') : t(lang, 'newSmeltingLot')}</span>
+            </button>
+          )}
+        </div>
+
+        {canAdjustStock && showSmeltForm && (
+          <form
+            onSubmit={handleCreateSmeltingLot}
+            className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5"
+          >
+            {smeltError && <p className="text-xs font-semibold text-red-600">{smeltError}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Or source (départ)
+                </label>
+                <select
+                  value={smeltSourceForm}
+                  onChange={(e) => setSmeltSourceForm(e.target.value as GoldForm)}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                >
+                  {FORMS.map((f) => (
+                    <option key={f} value={f}>
+                      {labelGoldForm(f, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Forme cible (sortie)
+                </label>
+                <select
+                  value={smeltTargetForm}
+                  onChange={(e) => setSmeltTargetForm(e.target.value as GoldForm)}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                >
+                  {FORMS.map((f) => (
+                    <option key={f} value={f}>
+                      {labelGoldForm(f, lang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Poids brut départ (g) *
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={smeltInputGross}
+                  onChange={(e) => setSmeltInputGross(e.target.value)}
+                  placeholder="Ex : 120.5"
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Or pur estimé (g)
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  value={smeltEstPure}
+                  onChange={(e) => setSmeltEstPure(e.target.value)}
+                  placeholder="Auto = brut si vide"
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold tabular-nums"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                value={smeltRefinery}
+                onChange={(e) => setSmeltRefinery(e.target.value)}
+                placeholder="Fondeur / Raffinerie (optionnel)"
+                className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <input
+                type="text"
+                value={smeltNotes}
+                onChange={(e) => setSmeltNotes(e.target.value)}
+                placeholder="Notes du lot..."
+                className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+              <button
+                type="submit"
+                className="min-h-[40px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap"
+              >
+                Lancer la fonte (déduire stock)
+              </button>
+            </div>
+          </form>
+        )}
+
+        {smeltingLots.length === 0 ? (
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-3 text-center">
+            Aucun lot de fonte enregistré. Suivez ici la perte réelle entre l&apos;or brut et les lingots fondus.
+          </p>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {smeltingLots.map((lot) => (
+              <div key={lot.id} className="py-2.5 space-y-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-slate-950 dark:text-white">
+                        {lot.lotNumber}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                          lot.status === 'in_progress'
+                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
+                            : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                        }`}
+                      >
+                        {lot.status === 'in_progress'
+                          ? t(lang, 'smeltingInProgress')
+                          : t(lang, 'smeltingCompleted')}
+                      </span>
+                      {lot.status === 'completed' && lot.actualLossPercent !== undefined && (
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold tabular-nums ${
+                            lot.actualLossPercent > 3
+                              ? 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          Écart : {lot.actualLossGrams !== undefined ? `${lot.actualLossGrams.toFixed(2)} g` : '—'} ({lot.actualLossPercent.toFixed(1)}%)
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                      {labelGoldForm(lot.sourceForm, lang)} → {labelGoldForm(lot.targetForm, lang)} · Départ{' '}
+                      {formatGrams(lot.grossInputGrams)} (est. {formatGrams(lot.estimatedPureGrams)} pur)
+                      {lot.status === 'completed' && lot.outputGrossGrams !== undefined && (
+                        <>
+                          {' '}
+                          · Retour {formatGrams(lot.outputGrossGrams)} ({(lot.outputCarat ?? 24).toFixed(1)}K)
+                        </>
+                      )}
+                      {lot.refineryName ? ` · ${lot.refineryName}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {canAdjustStock && lot.status === 'in_progress' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompleteError(null);
+                          setCompletingLotId(completingLotId === lot.id ? null : lot.id);
+                          setOutputGross(String(lot.grossInputGrams));
+                        }}
+                        className="min-h-[34px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'completeSmelting')}</span>
+                      </button>
+                    )}
+
+                    {canDeleteRecords &&
+                      (confirmDeleteLotId === lot.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteSmeltingLot(lot.id);
+                              setConfirmDeleteLotId(null);
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold"
+                          >
+                            {t(lang, 'confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteLotId(null)}
+                            className="min-h-[34px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                          >
+                            {t(lang, 'cancel')}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteLotId(lot.id)}
+                          aria-label={t(lang, 'deleteLabel')}
+                          className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{t(lang, 'deleteLabel')}</span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+
+                {completingLotId === lot.id && lot.status === 'in_progress' && (
+                  <form
+                    onSubmit={(e) => handleCompleteSmeltingLot(e, lot.id)}
+                    className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 space-y-2"
+                  >
+                    {completeError && <p className="text-xs font-semibold text-red-600">{completeError}</p>}
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          Poids obtenu (g) *
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0.01"
+                          required
+                          value={outputGross}
+                          onChange={(e) => setOutputGross(e.target.value)}
+                          className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          Carat obtenu (1–24K) *
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.1"
+                          min="1"
+                          max="24"
+                          required
+                          value={outputCarat}
+                          onChange={(e) => setOutputCarat(e.target.value)}
+                          className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          Frais de fonte (FCFA)
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          value={smeltingCost}
+                          onChange={(e) => setSmeltingCost(e.target.value)}
+                          placeholder="0"
+                          className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          Notes retour
+                        </label>
+                        <input
+                          type="text"
+                          value={completeNotes}
+                          onChange={(e) => setCompleteNotes(e.target.value)}
+                          placeholder="Lingot poinçonné..."
+                          className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCompletingLotId(null)}
+                        className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                      >
+                        {t(lang, 'cancel')}
+                      </button>
+                      <button
+                        type="submit"
+                        className="min-h-[36px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-bold"
+                      >
+                        Valider le retour en stock
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Equipment & Materials Inventory Section */}
       <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -648,25 +1041,35 @@ export function StockView() {
                     )}
                     {canDeleteRecords &&
                       (confirmDeleteSupplyId === sup.id ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteSupplyItem(sup.id);
-                            setConfirmDeleteSupplyId(null);
-                          }}
-                          className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold whitespace-nowrap"
-                        >
-                          {t(lang, 'confirm')}
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteSupplyItem(sup.id);
+                              setConfirmDeleteSupplyId(null);
+                            }}
+                            className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold whitespace-nowrap"
+                          >
+                            {t(lang, 'confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSupplyId(null)}
+                            className="min-h-[36px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                          >
+                            {t(lang, 'cancel')}
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteSupplyId(sup.id)}
                           aria-label={t(lang, 'deleteLabel')}
                           title={t(lang, 'deleteLabel')}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{t(lang, 'deleteLabel')}</span>
                         </button>
                       ))}
                   </div>
@@ -820,25 +1223,35 @@ export function StockView() {
                   </div>
                   {canDeleteRecords &&
                     (confirmDeleteId === m.id ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          deleteStockMovement(m.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="min-h-[34px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold"
-                      >
-                        Confirmer
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deleteStockMovement(m.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold"
+                        >
+                          {t(lang, 'confirm')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[34px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                        >
+                          {t(lang, 'cancel')}
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(m.id)}
-                        aria-label="Supprimer mouvement"
+                        aria-label={t(lang, 'deleteLabel')}
                         title="Supprimer mouvement"
-                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                        className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'deleteLabel')}</span>
                       </button>
                     ))}
                 </div>

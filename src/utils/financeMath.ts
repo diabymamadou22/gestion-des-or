@@ -2,6 +2,7 @@ import type {
   CashAdjustment,
   CashExpense,
   ClientContact,
+  CurrencyCode,
   ExpenseCategory,
   GoldForm,
   GoldTransaction,
@@ -96,7 +97,7 @@ export function computeFinancialSummary(params: {
       .reduce((s, t) => s + t.paidXof, 0);
     const outflowsBuy = activeTx
       .filter((t) => t.type === 'buy' && t.paymentMethod === method)
-      .reduce((s, t) => s + t.paidXof, 0);
+      .reduce((s, t) => s + Math.max(0, t.paidXof - (t.advanceDeductedXof ?? 0)), 0);
     const outflowsExp = params.expenses
       .filter((e) => e.paymentMethod === method)
       .reduce((s, e) => s + e.amountXof, 0);
@@ -411,6 +412,8 @@ export function computeClientSettlementPlan(params: {
           type: targetTxType === 'sell' ? 'deposit' : 'withdrawal',
           amountXof: Math.round(unallocated),
           paymentMethod,
+          clientId: client.id,
+          kind: 'settlement',
           description: `${
             targetTxType === 'sell' ? 'Encaissement client' : 'Règlement fournisseur'
           } (${client.name}) · ${note}`.slice(0, 240),
@@ -472,4 +475,68 @@ export function computeStockAlertSummary(params: {
     supplyAlerts,
     totalAlertCount: goldAlerts.length + supplyAlerts.length,
   };
+}
+
+export interface CurrencyFlowSummary {
+  currency: CurrencyCode;
+  inflow: number;
+  outflow: number;
+  net: number;
+  equivalentXof: number;
+}
+
+export function computeCurrencyBreakdown(params: {
+  transactions: GoldTransaction[];
+  expenses: CashExpense[];
+  cashAdjustments: CashAdjustment[];
+  period: ReportPeriod;
+  nowMs?: number;
+}): CurrencyFlowSummary[] {
+  const map: Record<CurrencyCode, CurrencyFlowSummary> = {
+    XOF: { currency: 'XOF', inflow: 0, outflow: 0, net: 0, equivalentXof: 0 },
+    USD: { currency: 'USD', inflow: 0, outflow: 0, net: 0, equivalentXof: 0 },
+    EUR: { currency: 'EUR', inflow: 0, outflow: 0, net: 0, equivalentXof: 0 },
+  };
+
+  for (const tx of params.transactions) {
+    if (tx.status !== 'active' || !isDateInPeriod(tx.txDate, params.period, params.nowMs)) continue;
+    const cur: CurrencyCode = tx.currency || 'XOF';
+    const amt =
+      cur !== 'XOF' && tx.originalPaidAmount !== undefined ? tx.originalPaidAmount : tx.paidXof;
+    if (tx.type === 'sell') {
+      map[cur].inflow += amt;
+      map[cur].equivalentXof += tx.paidXof;
+    } else {
+      const cashOutXof = Math.max(0, tx.paidXof - (tx.advanceDeductedXof ?? 0));
+      const ratio = tx.paidXof > 0 ? cashOutXof / tx.paidXof : 0;
+      map[cur].outflow += amt * ratio;
+      map[cur].equivalentXof -= cashOutXof;
+    }
+  }
+
+  for (const exp of params.expenses) {
+    if (!isDateInPeriod(exp.expenseDate, params.period, params.nowMs)) continue;
+    const cur: CurrencyCode = exp.currency || 'XOF';
+    const amt = cur !== 'XOF' && exp.originalAmount !== undefined ? exp.originalAmount : exp.amountXof;
+    map[cur].outflow += amt;
+    map[cur].equivalentXof -= exp.amountXof;
+  }
+
+  for (const adj of params.cashAdjustments) {
+    if (!isDateInPeriod(adj.entryDate, params.period, params.nowMs)) continue;
+    const cur: CurrencyCode = adj.currency || 'XOF';
+    const amt = cur !== 'XOF' && adj.originalAmount !== undefined ? adj.originalAmount : adj.amountXof;
+    if (adj.type === 'deposit') {
+      map[cur].inflow += amt;
+      map[cur].equivalentXof += adj.amountXof;
+    } else {
+      map[cur].outflow += amt;
+      map[cur].equivalentXof -= adj.amountXof;
+    }
+  }
+
+  return (['XOF', 'USD', 'EUR'] as CurrencyCode[]).map((c) => ({
+    ...map[c],
+    net: map[c].inflow - map[c].outflow,
+  }));
 }

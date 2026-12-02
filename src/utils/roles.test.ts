@@ -69,7 +69,7 @@ test('canAccessTab restricts cash tab for weigher only', () => {
   assert.equal(canAccessTab('weigher', 'cash'), false);
   assert.equal(canAccessTab('employee', 'cash'), false);
   assert.equal(canAccessTab('weigher', 'calculator'), true);
-  assert.equal(canAccessTab('weigher', 'purchases'), true);
+  assert.equal(canAccessTab('weigher', 'history'), true);
   assert.equal(canAccessTab('weigher', 'settings'), true);
 });
 

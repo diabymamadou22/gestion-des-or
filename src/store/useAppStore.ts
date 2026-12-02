@@ -14,6 +14,7 @@ import type {
   PrintFormat,
   RateHistoryEntry,
   ShopConfig,
+  SmeltingLot,
   StockMovement,
   SupplyStockItem,
   SyncEntityCollection,
@@ -33,6 +34,7 @@ import {
   pullShopDataFromFirestore,
   saveSnapshotToIndexedDb,
   syncQueueItemToFirestore,
+  verifyRemoteShopAccess,
   type LocalDatabaseSnapshot,
 } from '../database/repository';
 import { auth, testConnection } from '../services/firebaseClient';
@@ -69,6 +71,7 @@ interface AppState extends LocalDatabaseSnapshot {
   weighingRows: WeighingLotRow[];
   cashAdjustments: CashAdjustment[];
   supplyItems: SupplyStockItem[];
+  smeltingLots: SmeltingLot[];
 
   // Navigation & UI
   setActiveTab: (tab: NavTab) => void;
@@ -110,6 +113,7 @@ interface AppState extends LocalDatabaseSnapshot {
     marginPercent: number;
     alertThresholdXof: number;
   }) => void;
+  deleteRateHistoryEntry: (rateId: string) => void;
   refreshLiveRates: () => Promise<FetchedMarketRates | null>;
   createTransaction: (
     tx: Omit<
@@ -142,6 +146,7 @@ interface AppState extends LocalDatabaseSnapshot {
   ) => GoldTransaction | null;
   cancelTransaction: (txId: string, reason: string) => void;
   deleteTransaction: (txId: string) => void;
+  deleteTransactionsBulk: (txIds: string[]) => void;
   recordTransactionPayment: (txId: string, additionalPaidXof: number) => void;
   upsertClient: (
     client: Omit<ClientContact, 'id' | 'shopId' | 'ownerId' | 'memberUids' | 'localUpdatedAt'> & {
@@ -155,6 +160,12 @@ interface AppState extends LocalDatabaseSnapshot {
     note: string,
     paymentMethod?: PaymentMethod
   ) => void;
+  recordClientAdvance: (
+    clientId: string,
+    amountXof: number,
+    note: string,
+    paymentMethod?: PaymentMethod
+  ) => void;
   addStockAdjustment: (params: {
     goldForm: GoldForm;
     movementType: 'adjustment' | 'smelting';
@@ -163,6 +174,24 @@ interface AppState extends LocalDatabaseSnapshot {
     reason: string;
   }) => void;
   deleteStockMovement: (moveId: string) => void;
+  createSmeltingLot: (params: {
+    sourceForm: GoldForm;
+    targetForm: GoldForm;
+    grossInputGrams: number;
+    estimatedPureGrams: number;
+    refineryName?: string;
+    notes?: string;
+  }) => SmeltingLot;
+  completeSmeltingLot: (
+    lotId: string,
+    params: {
+      outputGrossGrams: number;
+      outputCarat: number;
+      smeltingCostXof?: number;
+      notes?: string;
+    }
+  ) => void;
+  deleteSmeltingLot: (lotId: string) => void;
   upsertSupplyItem: (
     item: Omit<SupplyStockItem, 'id' | 'localUpdatedAt'> & { id?: string }
   ) => SupplyStockItem | null;
@@ -180,6 +209,9 @@ interface AppState extends LocalDatabaseSnapshot {
   toggleTeamMemberActive: (uid: string) => void;
   removeTeamMember: (uid: string) => void;
   switchActiveMember: (memberUid: string) => void;
+  addAuthorizedCloudMember: (memberUid: string) => void;
+  removeAuthorizedCloudMember: (memberUid: string) => void;
+  joinRemoteShop: (targetShopId: string) => Promise<{ ok: boolean; error?: string }>;
 
   // Sync & Backup
   runSync: () => Promise<void>;
@@ -261,6 +293,7 @@ function persistState(state: AppState): boolean {
     transactions: state.transactions,
     clients: state.clients,
     stockMovements: state.stockMovements,
+    smeltingLots: state.smeltingLots,
     supplyItems: state.supplyItems,
     expenses: state.expenses,
     cashAdjustments: state.cashAdjustments,
@@ -282,6 +315,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   weighingRows: initialLocal.weighingRows || [],
   cashAdjustments: initialLocal.cashAdjustments || [],
   supplyItems: initialLocal.supplyItems || [],
+  smeltingLots: initialLocal.smeltingLots || [],
   activeTab: 'calculator',
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   isSyncing: false,
@@ -405,11 +439,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
       const shopId = `shop_${uid}`;
       const wasLocalOnly = state.shop.ownerId === 'local_patron';
+      const hasCustomJoinedShop =
+        !wasLocalOnly && state.shop.id !== 'shop_local_mali' && state.shop.ownerId !== uid;
       const resolvedShopId = wasLocalOnly ? shopId : state.shop.id;
       const resolvedOwnerId = wasLocalOnly ? uid : state.shop.ownerId;
-      const resolvedMemberUids = Array.from(
-        new Set([uid, ...state.shop.memberUids.filter((m) => m !== 'local_patron')])
-      );
+      const resolvedMemberUids = hasCustomJoinedShop
+        ? Array.from(new Set([resolvedOwnerId, uid, ...state.shop.memberUids.filter((m) => m !== 'local_patron')]))
+        : Array.from(new Set([uid, ...state.shop.memberUids.filter((m) => m !== 'local_patron')]));
       const updatedShop: ShopConfig = {
         ...state.shop,
         id: resolvedShopId,
@@ -434,6 +470,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const clients = state.clients.map(migrateMeta);
       const stockMovements = state.stockMovements.map((m) =>
         wasLocalOnly ? { ...migrateMeta(m), createdByUid: uid } : m
+      );
+      const smeltingLots = state.smeltingLots.map((l) =>
+        wasLocalOnly ? { ...migrateMeta(l), createdByUid: uid } : l
       );
       const supplyItems = state.supplyItems.map((s) =>
         wasLocalOnly || !s.shopId || !s.ownerId
@@ -469,6 +508,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         for (const m of stockMovements) {
           queue = enqueueSync(queue, 'stockMovements', m.id, m as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
+        }
+        for (const lot of smeltingLots) {
+          queue = enqueueSync(queue, 'smeltingLots', lot.id, lot as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
         }
         for (const s of supplyItems) {
           queue = enqueueSync(queue, 'supplyItems', s.id, s as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
@@ -516,6 +558,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions,
         clients,
         stockMovements,
+        smeltingLots,
         supplyItems,
         expenses,
         cashAdjustments,
@@ -776,6 +819,58 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Stockage local immédiat
   },
 
+  deleteRateHistoryEntry: (rateId) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
+      const target = state.rateHistory.find((r) => r.id === rateId);
+      if (!target) return state;
+      const audit = makeAudit(
+        state,
+        'DELETE_RATE_HISTORY',
+        'rate',
+        rateId,
+        `Suppression tarif 24K (Achat: ${target.buyPrice24kXof} · Vente: ${target.sellPrice24kXof} FCFA)`
+      );
+      let queue = enqueueSync(
+        state.syncQueue,
+        'rateHistory',
+        rateId,
+        {},
+        'delete',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        rateHistory: state.rateHistory.filter((r) => r.id !== rateId),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+    // Stockage local immédiat
+  },
+
   refreshLiveRates: async () => {
     const state = get();
     if (!hasPermission(state.profile.role, 'canEditRates')) return null;
@@ -828,13 +923,20 @@ export const useAppStore = create<AppState>((set, get) => ({
     let resolvedClientName = existingClient ? existingClient.name : trimmedClientName;
     let updatedClients: ClientContact[];
 
+    const advanceDeducted =
+      input.type === 'buy' && input.advanceDeductedXof && input.advanceDeductedXof > 0
+        ? Math.min(clampedPaidXof, Math.max(0, Math.round(input.advanceDeductedXof)))
+        : 0;
+
     if (existingClient) {
       updatedClients = state.clients.map((c) => {
-        if (c.id !== existingClient.id || remainingXof <= 0) return c;
-        const balanceDelta = input.type === 'sell' ? remainingXof : -remainingXof;
+        if (c.id !== existingClient.id) return c;
+        const creditDelta = remainingXof > 0 ? (input.type === 'sell' ? remainingXof : -remainingXof) : 0;
+        const totalDelta = creditDelta - advanceDeducted;
+        if (totalDelta === 0) return c;
         return {
           ...c,
-          balanceXof: c.balanceXof + balanceDelta,
+          balanceXof: c.balanceXof + totalDelta,
           localUpdatedAt: nowMs,
         };
       });
@@ -930,7 +1032,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     );
     if (resolvedClientId) {
       const changedClient = updatedClients.find((c) => c.id === resolvedClientId);
-      if (changedClient && (!existingClient || remainingXof > 0)) {
+      if (changedClient && (!existingClient || remainingXof > 0 || advanceDeducted > 0)) {
         queue = enqueueSync(
           queue,
           'clients',
@@ -1328,6 +1430,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions: state.transactions.filter((t) => t.id !== txId),
         stockMovements: state.stockMovements.filter((m) => m.referenceTxId !== txId),
         clients: updatedClients,
+        editingTransaction:
+          state.editingTransaction?.id === txId ? null : state.editingTransaction,
+        printTransaction:
+          state.printTransaction?.id === txId ? null : state.printTransaction,
         auditLogs: [audit, ...state.auditLogs].slice(0, 200),
         syncQueue: queue,
       };
@@ -1335,6 +1441,111 @@ export const useAppStore = create<AppState>((set, get) => ({
       return next;
     });
     // Stockage local immédiat
+  },
+
+  deleteTransactionsBulk: (txIds) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
+      const targetIdSet = new Set(txIds);
+      const targets = state.transactions.filter((t) => targetIdSet.has(t.id));
+      if (targets.length === 0) return state;
+      const nowMs = Date.now();
+
+      const revertDeltaByClientId: Record<string, number> = {};
+      for (const target of targets) {
+        if (target.status === 'active' && target.clientId && target.remainingXof > 0) {
+          const revertDelta = target.type === 'sell' ? -target.remainingXof : target.remainingXof;
+          revertDeltaByClientId[target.clientId] =
+            (revertDeltaByClientId[target.clientId] || 0) + revertDelta;
+        }
+      }
+
+      const updatedClients = state.clients.map((c) => {
+        const delta = revertDeltaByClientId[c.id];
+        if (!delta) return c;
+        return {
+          ...c,
+          balanceXof: c.balanceXof + delta,
+          localUpdatedAt: nowMs,
+        };
+      });
+
+      const linkedMoves = state.stockMovements.filter(
+        (m) => m.referenceTxId && targetIdSet.has(m.referenceTxId)
+      );
+
+      const isClearingAll = targets.length === state.transactions.length;
+      const audit = makeAudit(
+        state,
+        'DELETE_TRANSACTIONS_BULK',
+        'transaction',
+        isClearingAll ? 'all' : `${targets.length}_items`,
+        `Suppression de ${targets.length} opération(s) de l'historique`
+      );
+
+      let queue = [...state.syncQueue];
+      for (const target of targets) {
+        queue = enqueueSync(queue, 'transactions', target.id, {}, 'delete', state.shop.ownerId);
+      }
+      for (const mv of linkedMoves) {
+        queue = enqueueSync(queue, 'stockMovements', mv.id, {}, 'delete', state.shop.ownerId);
+      }
+      for (const clientId of Object.keys(revertDeltaByClientId)) {
+        const changedClient = updatedClients.find((c) => c.id === clientId);
+        if (changedClient) {
+          queue = enqueueSync(
+            queue,
+            'clients',
+            changedClient.id,
+            changedClient as unknown as Record<string, unknown>,
+            'upsert',
+            state.shop.ownerId
+          );
+        }
+      }
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+
+      const next: AppState = {
+        ...state,
+        transactions: state.transactions.filter((t) => !targetIdSet.has(t.id)),
+        stockMovements: state.stockMovements.filter(
+          (m) => !m.referenceTxId || !targetIdSet.has(m.referenceTxId)
+        ),
+        clients: updatedClients,
+        editingTransaction:
+          state.editingTransaction && targetIdSet.has(state.editingTransaction.id)
+            ? null
+            : state.editingTransaction,
+        printTransaction:
+          state.printTransaction && targetIdSet.has(state.printTransaction.id)
+            ? null
+            : state.printTransaction,
+        converterHistory: isClearingAll ? [] : state.converterHistory,
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
   },
 
   recordTransactionPayment: (txId, additionalPaidXof) => {
@@ -1579,6 +1790,91 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  recordClientAdvance: (clientId, amountXof, note, paymentMethod = 'cash') => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canSettleClients')) return state;
+      const target = state.clients.find((c) => c.id === clientId);
+      const amt = Math.round(amountXof);
+      if (!target || amt <= 0) return state;
+      const nowMs = Date.now();
+      const updatedClient: ClientContact = {
+        ...target,
+        balanceXof: target.balanceXof + amt,
+        localUpdatedAt: nowMs,
+      };
+      const entry: CashAdjustment = {
+        id: generateSafeId('adv'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        type: 'withdrawal',
+        amountXof: amt,
+        paymentMethod,
+        clientId: target.id,
+        kind: 'advance',
+        description: `Avance terrain (${target.name})${note.trim() ? ` · ${note.trim()}` : ''}`.slice(
+          0,
+          240
+        ),
+        entryDate: new Date().toISOString().slice(0, 10),
+        createdByUid: state.profile.uid,
+        localUpdatedAt: nowMs,
+      };
+      const audit = makeAudit(
+        state,
+        'CLIENT_ADVANCE',
+        'client',
+        clientId,
+        `${target.name}: avance ${amt} FCFA (${paymentMethod})`
+      );
+      let queue = enqueueSync(
+        state.syncQueue,
+        'clients',
+        updatedClient.id,
+        updatedClient as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'cashAdjustments',
+        entry.id,
+        entry as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        clients: state.clients.map((c) => (c.id === clientId ? updatedClient : c)),
+        cashAdjustments: [entry, ...state.cashAdjustments],
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
   addStockAdjustment: (params) => {
     set((state) => {
       if (!hasPermission(state.profile.role, 'canAdjustStock')) return state;
@@ -1680,6 +1976,291 @@ export const useAppStore = create<AppState>((set, get) => ({
       return next;
     });
     // Stockage local immédiat
+  },
+
+  createSmeltingLot: (params) => {
+    const state = get();
+    const nowMs = Date.now();
+    const year = new Date(nowMs).getFullYear();
+    const seq = state.smeltingLots.length + 1;
+    const lotNumber = `FONTE-${year}-${String(seq).padStart(3, '0')}`;
+    const lot: SmeltingLot = {
+      id: generateSafeId('smelt'),
+      shopId: state.shop.id,
+      ownerId: state.shop.ownerId,
+      memberUids: state.shop.memberUids,
+      lotNumber,
+      sourceForm: params.sourceForm,
+      targetForm: params.targetForm,
+      grossInputGrams: Math.max(0.01, params.grossInputGrams),
+      estimatedPureGrams: Math.max(0.01, params.estimatedPureGrams),
+      status: 'in_progress',
+      refineryName: params.refineryName?.trim() || undefined,
+      notes: params.notes?.trim() || undefined,
+      startedAt: new Date(nowMs).toISOString(),
+      createdByUid: state.profile.uid,
+      localUpdatedAt: nowMs,
+    };
+
+    const move: StockMovement = {
+      id: generateSafeId('stk'),
+      shopId: state.shop.id,
+      ownerId: state.shop.ownerId,
+      memberUids: state.shop.memberUids,
+      goldForm: params.sourceForm,
+      movementType: 'smelting',
+      grossDeltaGrams: -Math.abs(lot.grossInputGrams),
+      pureDeltaGrams: -Math.abs(lot.estimatedPureGrams),
+      reason: `Départ fonte ${lotNumber}${lot.refineryName ? ` (${lot.refineryName})` : ''}`,
+      createdByUid: state.profile.uid,
+      localUpdatedAt: nowMs,
+    };
+
+    const audit = makeAudit(
+      state,
+      'CREATE_SMELTING_LOT',
+      'smelting',
+      lot.id,
+      `${lotNumber} : ${lot.grossInputGrams.toFixed(2)}g (${lot.estimatedPureGrams.toFixed(2)}g pur)`
+    );
+
+    let queue = enqueueSync(
+      state.syncQueue,
+      'smeltingLots',
+      lot.id,
+      lot as unknown as Record<string, unknown>,
+      'upsert',
+      state.shop.ownerId
+    );
+    queue = enqueueSync(
+      queue,
+      'stockMovements',
+      move.id,
+      move as unknown as Record<string, unknown>,
+      'upsert',
+      state.shop.ownerId
+    );
+    queue = enqueueSync(
+      queue,
+      'auditLogs',
+      audit.id,
+      {
+        id: audit.id,
+        shopId: audit.shopId,
+        ownerId: audit.ownerId,
+        memberUids: audit.memberUids,
+        actorUid: audit.actorUid,
+        actorName: audit.actorName,
+        actorRole: audit.actorRole,
+        action: audit.action,
+        entityType: audit.entityType,
+        entityId: audit.entityId,
+        details: audit.details,
+      },
+      'upsert',
+      state.shop.ownerId
+    );
+
+    set((curr) => {
+      const next: AppState = {
+        ...curr,
+        smeltingLots: [lot, ...curr.smeltingLots],
+        stockMovements: [move, ...curr.stockMovements],
+        auditLogs: [audit, ...curr.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+    return lot;
+  },
+
+  completeSmeltingLot: (lotId, params) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canAdjustStock')) return state;
+      const target = state.smeltingLots.find(
+        (l) => l.id === lotId && l.status === 'in_progress'
+      );
+      if (!target) return state;
+
+      const nowMs = Date.now();
+      const outputGrossGrams = Math.max(0.01, params.outputGrossGrams);
+      const outputCarat = Math.min(24, Math.max(1, params.outputCarat));
+      const outputPureGrams = Math.round(outputGrossGrams * (outputCarat / 24) * 1000) / 1000;
+      const actualLossGrams = Math.round((target.estimatedPureGrams - outputPureGrams) * 1000) / 1000;
+      const actualLossPercent =
+        target.estimatedPureGrams > 0
+          ? Math.round(((target.estimatedPureGrams - outputPureGrams) / target.estimatedPureGrams) * 1000) / 10
+          : 0;
+      const smeltingCostXof =
+        params.smeltingCostXof && params.smeltingCostXof > 0
+          ? Math.round(params.smeltingCostXof)
+          : undefined;
+
+      const updatedLot: SmeltingLot = {
+        ...target,
+        status: 'completed',
+        outputGrossGrams,
+        outputCarat,
+        outputPureGrams,
+        actualLossGrams,
+        actualLossPercent,
+        smeltingCostXof,
+        completedAt: new Date(nowMs).toISOString(),
+        notes: params.notes?.trim() || target.notes,
+        localUpdatedAt: nowMs,
+      };
+
+      const returnMove: StockMovement = {
+        id: generateSafeId('stk'),
+        shopId: state.shop.id,
+        ownerId: state.shop.ownerId,
+        memberUids: state.shop.memberUids,
+        goldForm: target.targetForm,
+        movementType: 'smelting',
+        grossDeltaGrams: outputGrossGrams,
+        pureDeltaGrams: outputPureGrams,
+        reason: `Retour fonte ${target.lotNumber} (${outputCarat.toFixed(1)}K)`,
+        createdByUid: state.profile.uid,
+        localUpdatedAt: nowMs,
+      };
+
+      let nextExpenses = state.expenses;
+      let queue = enqueueSync(
+        state.syncQueue,
+        'smeltingLots',
+        updatedLot.id,
+        updatedLot as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'stockMovements',
+        returnMove.id,
+        returnMove as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+
+      if (smeltingCostXof) {
+        const exp: CashExpense = {
+          id: generateSafeId('exp'),
+          shopId: state.shop.id,
+          ownerId: state.shop.ownerId,
+          memberUids: state.shop.memberUids,
+          category: 'equipment',
+          amountXof: smeltingCostXof,
+          currency: 'XOF',
+          exchangeRateToXof: 1,
+          originalAmount: smeltingCostXof,
+          paymentMethod: 'cash',
+          description: `Frais fonte ${target.lotNumber}${target.refineryName ? ` (${target.refineryName})` : ''}`,
+          expenseDate: new Date(nowMs).toISOString().slice(0, 10),
+          createdByUid: state.profile.uid,
+          localUpdatedAt: nowMs,
+        };
+        nextExpenses = [exp, ...state.expenses];
+        queue = enqueueSync(
+          queue,
+          'expenses',
+          exp.id,
+          exp as unknown as Record<string, unknown>,
+          'upsert',
+          state.shop.ownerId
+        );
+      }
+
+      const audit = makeAudit(
+        state,
+        'COMPLETE_SMELTING_LOT',
+        'smelting',
+        lotId,
+        `${target.lotNumber} terminé : ${outputGrossGrams.toFixed(2)}g (${outputCarat.toFixed(1)}K) · écart ${actualLossGrams.toFixed(2)}g (${actualLossPercent.toFixed(1)}%)`
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+
+      const next: AppState = {
+        ...state,
+        smeltingLots: state.smeltingLots.map((l) => (l.id === lotId ? updatedLot : l)),
+        stockMovements: [returnMove, ...state.stockMovements],
+        expenses: nextExpenses,
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
+  deleteSmeltingLot: (lotId) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
+      const target = state.smeltingLots.find((l) => l.id === lotId);
+      if (!target) return state;
+      const audit = makeAudit(
+        state,
+        'DELETE_SMELTING_LOT',
+        'smelting',
+        lotId,
+        `Suppression lot de fonte ${target.lotNumber}`
+      );
+      let queue = enqueueSync(
+        state.syncQueue,
+        'smeltingLots',
+        lotId,
+        {},
+        'delete',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        smeltingLots: state.smeltingLots.filter((l) => l.id !== lotId),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
   },
 
   upsertSupplyItem: (input) => {
@@ -2146,6 +2727,118 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  addAuthorizedCloudMember: (memberUid) => {
+    const cleanUid = memberUid.trim();
+    if (!cleanUid || !/^[a-zA-Z0-9_-]{4,128}$/.test(cleanUid)) return;
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
+      const nextMembers = Array.from(
+        new Set([...state.shop.memberUids.filter((m) => m !== 'local_patron'), cleanUid])
+      ).slice(0, 20);
+      const updatedShop: ShopConfig = {
+        ...state.shop,
+        memberUids: nextMembers,
+      };
+      const withMembers = <T extends { memberUids: string[] }>(item: T): T => ({
+        ...item,
+        memberUids: nextMembers,
+      });
+      const transactions = state.transactions.map(withMembers);
+      const clients = state.clients.map(withMembers);
+      const stockMovements = state.stockMovements.map(withMembers);
+      const smeltingLots = state.smeltingLots.map(withMembers);
+      const supplyItems = state.supplyItems.map((s) => ({ ...s, memberUids: nextMembers }));
+      const expenses = state.expenses.map(withMembers);
+      const cashAdjustments = state.cashAdjustments.map(withMembers);
+
+      let queue = enqueueSync(
+        state.syncQueue,
+        'shop',
+        updatedShop.id,
+        updatedShop as unknown as Record<string, unknown>,
+        'upsert',
+        updatedShop.ownerId
+      );
+      for (const tx of transactions) {
+        queue = enqueueSync(queue, 'transactions', tx.id, tx as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+      for (const c of clients) {
+        queue = enqueueSync(queue, 'clients', c.id, c as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+      for (const m of stockMovements) {
+        queue = enqueueSync(queue, 'stockMovements', m.id, m as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+      for (const l of smeltingLots) {
+        queue = enqueueSync(queue, 'smeltingLots', l.id, l as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+      for (const s of supplyItems) {
+        queue = enqueueSync(queue, 'supplyItems', s.id, s as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+      for (const e of expenses) {
+        queue = enqueueSync(queue, 'expenses', e.id, e as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+      for (const ca of cashAdjustments) {
+        queue = enqueueSync(queue, 'cashAdjustments', ca.id, ca as unknown as Record<string, unknown>, 'upsert', updatedShop.ownerId);
+      }
+
+      const next: AppState = {
+        ...state,
+        shop: updatedShop,
+        transactions,
+        clients,
+        stockMovements,
+        smeltingLots,
+        supplyItems,
+        expenses,
+        cashAdjustments,
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
+  removeAuthorizedCloudMember: (memberUid) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
+      if (memberUid === state.shop.ownerId || memberUid === state.profile.uid) return state;
+      const nextMembers = state.shop.memberUids.filter((m) => m !== memberUid);
+      const updatedShop: ShopConfig = { ...state.shop, memberUids: nextMembers };
+      const queue = enqueueSync(
+        state.syncQueue,
+        'shop',
+        updatedShop.id,
+        updatedShop as unknown as Record<string, unknown>,
+        'upsert',
+        updatedShop.ownerId
+      );
+      const next: AppState = { ...state, shop: updatedShop, syncQueue: queue };
+      persistState(next);
+      return next;
+    });
+  },
+
+  joinRemoteShop: async (targetShopId) => {
+    const cleanId = targetShopId.trim();
+    if (!cleanId) return { ok: false, error: 'Code comptoir requis.' };
+    const check = await verifyRemoteShopAccess(cleanId);
+    if (!check.ok) {
+      return { ok: false, error: check.error };
+    }
+    set((state) => {
+      const next: AppState = {
+        ...state,
+        profile: { ...state.profile, shopId: cleanId },
+        shop: { ...state.shop, id: cleanId },
+        syncQueue: [],
+      };
+      persistState(next);
+      return next;
+    });
+    await get().runSync();
+    return { ok: true };
+  },
+
   runSync: async () => {
     const state = get();
     if (state.isSyncing) return;
@@ -2200,6 +2893,10 @@ export const useAppStore = create<AppState>((set, get) => ({
             curr.stockMovements,
             (remote.stockMovements ?? []).filter((m) => !pendingDeletes.has(`stockMovements:${m.id}`))
           );
+          const mergedSmelt = mergeLastWriteWins(
+            curr.smeltingLots,
+            (remote.smeltingLots ?? []).filter((l) => !pendingDeletes.has(`smeltingLots:${l.id}`))
+          );
           const mergedSupply = mergeLastWriteWins(
             curr.supplyItems,
             (remote.supplyItems ?? []).filter((s) => !pendingDeletes.has(`supplyItems:${s.id}`))
@@ -2218,6 +2915,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             mergedTx.conflictsResolved +
             mergedClients.conflictsResolved +
             mergedStock.conflictsResolved +
+            mergedSmelt.conflictsResolved +
             mergedSupply.conflictsResolved +
             mergedExp.conflictsResolved +
             mergedCashAdj.conflictsResolved;
@@ -2257,6 +2955,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             transactions: mergedTx.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             clients: mergedClients.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             stockMovements: mergedStock.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
+            smeltingLots: mergedSmelt.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             supplyItems: mergedSupply.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             expenses: mergedExp.merged.sort((a, b) => b.localUpdatedAt - a.localUpdatedAt),
             cashAdjustments: mergedCashAdj.merged.sort(
@@ -2314,6 +3013,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...curr,
         ...parsed,
         supplyItems: parsed.supplyItems || [],
+        smeltingLots: parsed.smeltingLots || [],
         isLocked: false,
       };
       persistState(next);
@@ -2595,6 +3295,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       for (const m of state.stockMovements) {
         queue = enqueueSync(queue, 'stockMovements', m.id, {}, 'delete', state.shop.ownerId);
       }
+      for (const l of state.smeltingLots) {
+        queue = enqueueSync(queue, 'smeltingLots', l.id, {}, 'delete', state.shop.ownerId);
+      }
       for (const s of state.supplyItems) {
         queue = enqueueSync(queue, 'supplyItems', s.id, {}, 'delete', state.shop.ownerId);
       }
@@ -2622,6 +3325,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         transactions: [],
         clients: [],
         stockMovements: [],
+        smeltingLots: [],
         supplyItems: [],
         expenses: [],
         cashAdjustments: [],
@@ -2648,6 +3352,7 @@ if (typeof window !== 'undefined') {
         transactions: curr.transactions,
         clients: curr.clients,
         stockMovements: curr.stockMovements,
+        smeltingLots: curr.smeltingLots,
         supplyItems: curr.supplyItems,
         expenses: curr.expenses,
         cashAdjustments: curr.cashAdjustments,
@@ -2671,6 +3376,7 @@ if (typeof window !== 'undefined') {
       (idbSnap.clients?.length || 0) +
       (idbSnap.expenses?.length || 0) +
       (idbSnap.stockMovements?.length || 0) +
+      (idbSnap.smeltingLots?.length || 0) +
       (idbSnap.supplyItems?.length || 0) +
       (idbSnap.cashAdjustments?.length || 0) +
       (idbSnap.weighingRows?.length || 0) +
@@ -2680,6 +3386,7 @@ if (typeof window !== 'undefined') {
       curr.clients.length +
       curr.expenses.length +
       curr.stockMovements.length +
+      curr.smeltingLots.length +
       curr.supplyItems.length +
       curr.cashAdjustments.length +
       curr.weighingRows.length +
@@ -2707,6 +3414,7 @@ if (typeof window !== 'undefined') {
         },
         cashAdjustments: idbSnap.cashAdjustments || [],
         supplyItems: idbSnap.supplyItems || [],
+        smeltingLots: idbSnap.smeltingLots || [],
         weighingRows: idbSnap.weighingRows || [],
         syncQueue: idbSnap.syncQueue || [],
         isLocked:

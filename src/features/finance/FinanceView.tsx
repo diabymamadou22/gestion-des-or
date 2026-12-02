@@ -2,9 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Check, Eye, FileDown, Plus, Trash2, X } from 'lucide-react';
 import { PrintBilanSheet } from '../../components/PrintBilanSheet';
 import { useAppStore } from '../../store/useAppStore';
-import type { CashAdjustmentType, ExpenseCategory, PaymentMethod } from '../../types/domain';
-import { computeBilanMetrics, getLocalDateKey } from '../../utils/financeMath';
-import { formatXof } from '../../utils/goldMath';
+import type {
+  CashAdjustmentType,
+  CurrencyCode,
+  ExpenseCategory,
+  PaymentMethod,
+} from '../../types/domain';
+import {
+  computeBilanMetrics,
+  computeCurrencyBreakdown,
+  getLocalDateKey,
+} from '../../utils/financeMath';
+import { formatCurrency, formatXof } from '../../utils/goldMath';
 import { t } from '../../utils/i18n';
 import { exportTransactionsCsv, generateFinancialReportPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
@@ -43,6 +52,7 @@ export function FinanceView() {
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [category, setCategory] = useState<ExpenseCategory>('transport');
   const [amount, setAmount] = useState('');
+  const [expCurrency, setExpCurrency] = useState<CurrencyCode>('XOF');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [description, setDescription] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,6 +61,7 @@ export function FinanceView() {
   const [showCashForm, setShowCashForm] = useState(false);
   const [cashType, setCashType] = useState<CashAdjustmentType>('deposit');
   const [cashAmount, setCashAmount] = useState('');
+  const [cashCurrency, setCashCurrency] = useState<CurrencyCode>('XOF');
   const [cashMethod, setCashMethod] = useState<PaymentMethod>('cash');
   const [cashDesc, setCashDesc] = useState('');
   const [cashError, setCashError] = useState<string | null>(null);
@@ -90,6 +101,16 @@ export function FinanceView() {
     channelBalances: balances,
   } = bilanMetrics.summary;
 
+  const currencyBreakdown = computeCurrencyBreakdown({
+    transactions,
+    expenses,
+    cashAdjustments,
+    period,
+  });
+  const hasForeignCurrencyActivity = currencyBreakdown.some(
+    (c) => c.currency !== 'XOF' && (c.inflow > 0 || c.outflow > 0)
+  );
+
   const channels: PaymentMethod[] = ['cash', 'orange_money', 'moov_money', 'bank'];
 
   const shortChannelLabel = (method: PaymentMethod) => {
@@ -99,14 +120,22 @@ export function FinanceView() {
     return 'Banque';
   };
 
+  const getRateToXof = (cur: CurrencyCode): number =>
+    cur === 'USD' ? shop.usdToXof || 615 : cur === 'EUR' ? shop.eurToXof || 655.957 : 1;
+
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     const parsedAmt = parseLocaleNumber(amount);
+    const rate = getRateToXof(expCurrency);
+    const amountXof = Number.isFinite(parsedAmt) ? Math.round(parsedAmt * rate) : 0;
     const parsed = ExpenseInputSchema.safeParse({
       category,
-      amountXof: Number.isFinite(parsedAmt) ? parsedAmt : 0,
+      amountXof,
       paymentMethod,
+      currency: expCurrency,
+      exchangeRateToXof: rate,
+      originalAmount: Number.isFinite(parsedAmt) ? parsedAmt : undefined,
       description,
       expenseDate: getLocalDateKey(),
     });
@@ -116,6 +145,7 @@ export function FinanceView() {
     }
     addExpense(parsed.data);
     setAmount('');
+    setExpCurrency('XOF');
     setDescription('');
     setShowExpenseForm(false);
   };
@@ -124,10 +154,15 @@ export function FinanceView() {
     e.preventDefault();
     setCashError(null);
     const parsedCash = parseLocaleNumber(cashAmount);
+    const rate = getRateToXof(cashCurrency);
+    const amountXof = Number.isFinite(parsedCash) ? Math.round(parsedCash * rate) : 0;
     const parsed = CashAdjustmentSchema.safeParse({
       type: cashType,
-      amountXof: Number.isFinite(parsedCash) ? parsedCash : 0,
+      amountXof,
       paymentMethod: cashMethod,
+      currency: cashCurrency,
+      exchangeRateToXof: rate,
+      originalAmount: Number.isFinite(parsedCash) ? parsedCash : undefined,
       description: cashDesc,
       entryDate: getLocalDateKey(),
     });
@@ -137,6 +172,7 @@ export function FinanceView() {
     }
     addCashAdjustment(parsed.data);
     setCashAmount('');
+    setCashCurrency('XOF');
     setCashDesc('');
     setShowCashForm(false);
   };
@@ -215,6 +251,40 @@ export function FinanceView() {
           </div>
         ))}
       </div>
+
+      {/* Multi-currency Breakdown Strip */}
+      {hasForeignCurrencyActivity && (
+        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wide">
+            Ventilation de caisse par devise ({period === 'day' ? 'Jour' : period === 'week' ? 'Semaine' : period === 'month' ? 'Mois' : 'Année'})
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {currencyBreakdown.map((cur) => (
+              <div
+                key={cur.currency}
+                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="font-bold text-slate-700 dark:text-slate-200">{cur.currency}</span>
+                <div className="text-right font-mono tabular-nums">
+                  <p
+                    className={`font-bold ${
+                      cur.net >= 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-red-700 dark:text-red-400'
+                    }`}
+                  >
+                    {cur.net >= 0 ? '+' : ''}
+                    {formatCurrency(cur.net, cur.currency)}
+                  </p>
+                  {cur.currency !== 'XOF' && (
+                    <p className="text-[11px] text-slate-500">≈ {formatXof(cur.equivalentXof)}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Period Summary & Export */}
       <div className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
@@ -351,7 +421,7 @@ export function FinanceView() {
               className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2"
             >
               {cashError && <p className="text-xs font-semibold text-red-600">{cashError}</p>}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 <select
                   value={cashType}
                   onChange={(e) => setCashType(e.target.value as CashAdjustmentType)}
@@ -360,15 +430,28 @@ export function FinanceView() {
                   <option value="deposit">{t(lang, 'cashDeposit')} (+)</option>
                   <option value="withdrawal">{t(lang, 'cashWithdrawal')} (-)</option>
                 </select>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={cashAmount}
-                  onChange={(e) => setCashAmount(e.target.value)}
-                  placeholder="Montant FCFA"
-                  className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={cashAmount}
+                    onChange={(e) => setCashAmount(e.target.value)}
+                    placeholder={`Montant ${cashCurrency}`}
+                    className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                  />
+                  <select
+                    aria-label={t(lang, 'currencyLabel')}
+                    value={cashCurrency}
+                    onChange={(e) => setCashCurrency(e.target.value as CurrencyCode)}
+                    className="w-20 min-h-[40px] px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
+                  >
+                    <option value="XOF">FCFA</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </div>
                 <select
                   value={cashMethod}
                   onChange={(e) => setCashMethod(e.target.value as PaymentMethod)}
@@ -380,6 +463,11 @@ export function FinanceView() {
                     </option>
                   ))}
                 </select>
+                {cashCurrency !== 'XOF' && Number.isFinite(parseLocaleNumber(cashAmount)) && (
+                  <p className="text-xs font-mono text-slate-600 dark:text-slate-300 flex items-center">
+                    ≈ {formatXof(Math.round(parseLocaleNumber(cashAmount) * getRateToXof(cashCurrency)))}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <input
@@ -419,6 +507,11 @@ export function FinanceView() {
                       <p className="text-xs text-slate-500">
                         {c.type === 'deposit' ? 'Dépôt' : 'Retrait'} ·{' '}
                         {shortChannelLabel(c.paymentMethod)} · {c.entryDate}
+                        {c.currency && c.currency !== 'XOF' && c.originalAmount !== undefined && (
+                          <span className="ml-1.5 font-mono font-bold text-slate-700 dark:text-slate-300">
+                            ({formatCurrency(c.originalAmount, c.currency)})
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -435,24 +528,34 @@ export function FinanceView() {
                     </span>
                     {canDeleteRecords &&
                       (confirmDeleteCashId === c.id ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteCashAdjustment(c.id);
-                            setConfirmDeleteCashId(null);
-                          }}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold"
-                        >
-                          {t(lang, 'confirm')}
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteCashAdjustment(c.id);
+                              setConfirmDeleteCashId(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold"
+                          >
+                            {t(lang, 'confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCashId(null)}
+                            className="min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                          >
+                            {t(lang, 'cancel')}
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteCashId(c.id)}
                           aria-label={t(lang, 'deleteLabel')}
-                          className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600"
+                          className="min-h-[32px] px-2.5 flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{t(lang, 'deleteLabel')}</span>
                         </button>
                       ))}
                   </div>
@@ -486,7 +589,7 @@ export function FinanceView() {
               className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2"
             >
               {formError && <p className="text-xs font-semibold text-red-600">{formError}</p>}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
@@ -498,15 +601,28 @@ export function FinanceView() {
                     </option>
                   ))}
                 </select>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="Montant FCFA"
-                  className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder={`Montant ${expCurrency}`}
+                    className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                  />
+                  <select
+                    aria-label={t(lang, 'currencyLabel')}
+                    value={expCurrency}
+                    onChange={(e) => setExpCurrency(e.target.value as CurrencyCode)}
+                    className="w-20 min-h-[40px] px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-bold"
+                  >
+                    <option value="XOF">FCFA</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </div>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
@@ -518,6 +634,11 @@ export function FinanceView() {
                     </option>
                   ))}
                 </select>
+                {expCurrency !== 'XOF' && Number.isFinite(parseLocaleNumber(amount)) && (
+                  <p className="text-xs font-mono text-slate-600 dark:text-slate-300 flex items-center">
+                    ≈ {formatXof(Math.round(parseLocaleNumber(amount) * getRateToXof(expCurrency)))}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <input
@@ -551,6 +672,11 @@ export function FinanceView() {
                     <p className="text-xs text-slate-500">
                       {EXPENSE_LABELS[e.category]} · {shortChannelLabel(e.paymentMethod)} ·{' '}
                       {e.expenseDate}
+                      {e.currency && e.currency !== 'XOF' && e.originalAmount !== undefined && (
+                        <span className="ml-1.5 font-mono font-bold text-slate-700 dark:text-slate-300">
+                          ({formatCurrency(e.originalAmount, e.currency)})
+                        </span>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -559,25 +685,35 @@ export function FinanceView() {
                     </span>
                     {canDeleteRecords &&
                       (confirmDeleteId === e.id ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteExpense(e.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold"
-                        >
-                          {t(lang, 'confirm')}
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteExpense(e.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold"
+                          >
+                            {t(lang, 'confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                          >
+                            {t(lang, 'cancel')}
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(e.id)}
                           aria-label={t(lang, 'deleteLabel')}
                           title={t(lang, 'deleteLabel')}
-                          className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                          className="min-h-[32px] px-2.5 flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{t(lang, 'deleteLabel')}</span>
                         </button>
                       ))}
                   </div>

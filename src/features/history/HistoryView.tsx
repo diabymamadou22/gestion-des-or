@@ -14,12 +14,14 @@ import {
   Share2,
   SlidersHorizontal,
   Trash2,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
 import { getLocalDateKey } from '../../utils/financeMath';
-import { formatGrams, formatXof } from '../../utils/goldMath';
-import { labelGoldForm, labelPaymentMethod, t } from '../../utils/i18n';
+import { formatCurrency, formatGrams, formatXof } from '../../utils/goldMath';
+import { labelGoldForm, labelPaymentMethod, labelTransactionType, t } from '../../utils/i18n';
 import {
   buildWhatsappShareUrl,
   exportTransactionsCsv,
@@ -44,6 +46,7 @@ export function HistoryView() {
   const setEditingTransaction = useAppStore((s) => s.setEditingTransaction);
   const cancelTransaction = useAppStore((s) => s.cancelTransaction);
   const deleteTransaction = useAppStore((s) => s.deleteTransaction);
+  const deleteTransactionsBulk = useAppStore((s) => s.deleteTransactionsBulk);
   const recordTransactionPayment = useAppStore((s) => s.recordTransactionPayment);
 
   const findClientForTx = (tx: GoldTransaction) =>
@@ -68,7 +71,10 @@ export function HistoryView() {
   const [payAmount, setPayAmount] = useState('');
   const [payError, setPayError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmRowDeleteId, setConfirmRowDeleteId] = useState<string | null>(null);
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [offlineShareNotice, setOfflineShareNotice] = useState<string | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const offlineNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -90,7 +96,8 @@ export function HistoryView() {
   }, [transactions]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const rawQ = search.trim().toLowerCase();
+    const q = rawQ.startsWith('sanugold|') ? (rawQ.split('|')[1]?.trim() || rawQ) : rawQ;
     return sortedTransactions.filter((tx) => {
       if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
       if (statusFilter === 'settled' && (tx.status !== 'active' || tx.remainingXof > 0)) {
@@ -264,7 +271,7 @@ export function HistoryView() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Chercher un client, un numéro de reçu..."
+              placeholder="Client, N° reçu ou scan code QR..."
               className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white"
             />
           </div>
@@ -333,6 +340,21 @@ export function HistoryView() {
             >
               Export CSV
             </button>
+
+            {canDeleteRecords && filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteConfirm(true)}
+                className="min-h-[38px] px-3 rounded-xl border border-red-200 dark:border-red-900/70 bg-red-50/70 dark:bg-red-950/30 text-xs font-bold text-red-700 dark:text-red-400 flex items-center gap-1.5 whitespace-nowrap hover:bg-red-100 dark:hover:bg-red-950/50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {hasActiveFilters
+                    ? `Supprimer (${filtered.length})`
+                    : "Vider l'historique"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -479,6 +501,11 @@ export function HistoryView() {
                         >
                           {formatXof(tx.totalXof)}
                         </p>
+                        {tx.currency && tx.currency !== 'XOF' && tx.originalTotalAmount !== undefined && (
+                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            ({formatCurrency(tx.originalTotalAmount, tx.currency)})
+                          </p>
+                        )}
                         {tx.status === 'cancelled' ? (
                           <p className="text-xs font-semibold text-red-700 dark:text-red-400">
                             Annulée
@@ -532,6 +559,39 @@ export function HistoryView() {
                         >
                           {t(lang, 'details')}
                         </button>
+                        {canDeleteRecords &&
+                          (confirmRowDeleteId === tx.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  deleteTransaction(tx.id);
+                                  setConfirmRowDeleteId(null);
+                                }}
+                                className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold whitespace-nowrap"
+                              >
+                                {t(lang, 'confirm')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRowDeleteId(null)}
+                                className="min-h-[36px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                              >
+                                {t(lang, 'cancel')}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRowDeleteId(tx.id)}
+                              aria-label={t(lang, 'deleteLabel')}
+                              title={t(lang, 'deleteLabel')}
+                              className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold whitespace-nowrap"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{t(lang, 'deleteLabel')}</span>
+                            </button>
+                          ))}
                       </div>
                     </div>
                   </div>
@@ -619,6 +679,11 @@ export function HistoryView() {
                           }`}
                         >
                           {formatXof(tx.totalXof)}
+                          {tx.currency && tx.currency !== 'XOF' && tx.originalTotalAmount !== undefined && (
+                            <span className="block text-[11px] font-normal text-slate-500">
+                              {formatCurrency(tx.originalTotalAmount, tx.currency)}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                           {tx.status === 'cancelled' ? (
@@ -678,6 +743,39 @@ export function HistoryView() {
                             >
                               {t(lang, 'details')}
                             </button>
+                            {canDeleteRecords &&
+                              (confirmRowDeleteId === tx.id ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      deleteTransaction(tx.id);
+                                      setConfirmRowDeleteId(null);
+                                    }}
+                                    className="min-h-[34px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold whitespace-nowrap"
+                                  >
+                                    {t(lang, 'confirm')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmRowDeleteId(null)}
+                                    className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                                  >
+                                    {t(lang, 'cancel')}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRowDeleteId(tx.id)}
+                                  aria-label={t(lang, 'deleteLabel')}
+                                  title={t(lang, 'deleteLabel')}
+                                  className="min-h-[34px] px-2.5 flex items-center justify-center gap-1 rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold whitespace-nowrap"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>{t(lang, 'deleteLabel')}</span>
+                                </button>
+                              ))}
                           </div>
                         </td>
                       </tr>
@@ -783,19 +881,30 @@ export function HistoryView() {
             </div>
 
             {activeSelectedTx.photoDataUrl && (
-              <img
-                src={activeSelectedTx.photoDataUrl}
-                alt={`Pièce jointe ${activeSelectedTx.receiptNumber}`}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-44 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
-              />
+              <button
+                type="button"
+                onClick={() => setPhotoPreviewUrl(activeSelectedTx.photoDataUrl!)}
+                className="relative w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 block"
+                title="Agrandir la photo"
+              >
+                <img
+                  src={activeSelectedTx.photoDataUrl}
+                  alt={`Pièce jointe ${activeSelectedTx.receiptNumber}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full max-h-44 object-cover"
+                />
+                <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/75 text-white text-[11px] font-semibold inline-flex items-center gap-1">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  Agrandir
+                </span>
+              </button>
             )}
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               <div className="py-2 flex justify-between">
                 <span className="text-slate-500">Type · Forme</span>
                 <span className="font-semibold text-slate-950 dark:text-white">
-                  {activeSelectedTx.type === 'buy' ? 'Achat' : 'Vente'} ·{' '}
+                  {labelTransactionType(activeSelectedTx.type, lang)} ·{' '}
                   {labelGoldForm(activeSelectedTx.goldForm, lang)}
                 </span>
               </div>
@@ -821,13 +930,30 @@ export function HistoryView() {
                   </span>
                 </div>
               )}
-              <div className="py-2 flex justify-between">
+              <div className="py-2 flex justify-between gap-2">
                 <span className="text-slate-500">Total / Payé / Reste</span>
-                <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
+                <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
                   {formatXof(activeSelectedTx.totalXof)} / {formatXof(activeSelectedTx.paidXof)} /{' '}
                   {formatXof(activeSelectedTx.remainingXof)}
+                  {activeSelectedTx.currency &&
+                    activeSelectedTx.currency !== 'XOF' &&
+                    activeSelectedTx.originalTotalAmount !== undefined && (
+                      <span className="block text-xs text-slate-500">
+                        {formatCurrency(activeSelectedTx.originalTotalAmount, activeSelectedTx.currency)}
+                      </span>
+                    )}
                 </span>
               </div>
+              {(activeSelectedTx.advanceDeductedXof ?? 0) > 0 && (
+                <div className="py-2 flex justify-between">
+                  <span className="text-amber-800 dark:text-amber-400 font-semibold">
+                    Avance terrain déduite
+                  </span>
+                  <span className="font-mono font-bold tabular-nums text-amber-800 dark:text-amber-400">
+                    -{formatXof(activeSelectedTx.advanceDeductedXof!)}
+                  </span>
+                </div>
+              )}
               {activeSelectedTx.notes && (
                 <div className="py-2">
                   <span className="text-slate-500 block text-xs">Notes</span>
@@ -993,6 +1119,75 @@ export function HistoryView() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {/* Bulk Delete History Confirmation Modal */}
+      {showBulkDeleteConfirm && canDeleteRecords && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3">
+            <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
+            <h3 className="text-base font-bold text-slate-950 dark:text-white">
+              {hasActiveFilters
+                ? `Supprimer ${filtered.length} opération(s) affichée(s) ?`
+                : "Vider tout l'historique des opérations ?"}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              Cette action supprimera définitivement{' '}
+              <strong className="text-slate-950 dark:text-white">{filtered.length}</strong>{' '}
+              opération{filtered.length > 1 ? 's' : ''} et ajustera le stock d&apos;or ainsi que les
+              soldes clients associés.
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteConfirm(false)}
+                className="flex-1 min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold"
+              >
+                {t(lang, 'cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteTransactionsBulk(filtered.map((tx) => tx.id));
+                  setShowBulkDeleteConfirm(false);
+                  setSelectedTx(null);
+                  setPage(1);
+                }}
+                className="flex-1 min-h-[42px] rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{t(lang, 'confirm')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Full-size Photo Lightbox */}
+      {photoPreviewUrl && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPhotoPreviewUrl(null)}
+        >
+          <div
+            className="relative max-w-3xl max-h-[88dvh] flex flex-col items-end gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewUrl(null)}
+              className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5"
+              aria-label="Fermer l'image"
+            >
+              <X className="w-4 h-4" />
+              <span>{t(lang, 'close')}</span>
+            </button>
+            <img
+              src={photoPreviewUrl}
+              alt="Photo du lot"
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[80dvh] rounded-2xl object-contain border border-white/20 bg-slate-900"
+            />
           </div>
         </div>
       )}

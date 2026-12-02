@@ -1,19 +1,25 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
   Cloud,
   CloudOff,
+  Copy,
   Database,
   Download,
   HardDrive,
+  KeyRound,
   LogIn,
   LogOut,
   RefreshCw,
+  Share2,
   Shield,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   auth,
@@ -46,19 +52,36 @@ export function SyncSecurityView() {
   const clearAllAddedData = useAppStore((s) => s.clearAllAddedData);
   const loadMaliDemoData = useAppStore((s) => s.loadMaliDemoData);
   const runSync = useAppStore((s) => s.runSync);
+  const addAuthorizedCloudMember = useAppStore((s) => s.addAuthorizedCloudMember);
+  const removeAuthorizedCloudMember = useAppStore((s) => s.removeAuthorizedCloudMember);
+  const joinRemoteShop = useAppStore((s) => s.joinRemoteShop);
   const cloudUid = useAppStore((s) => s.cloudUid);
   const cloudEmail = useAppStore((s) => s.cloudEmail);
 
+  const canManageTeam = hasPermission(profile.role, 'canManageTeamAndPins');
   const [showAudit, setShowAudit] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [connectingCloud, setConnectingCloud] = useState(false);
+  const [copiedField, setCopiedField] = useState<'shop' | 'uid' | null>(null);
+  const [newMemberUid, setNewMemberUid] = useState('');
+  const [showJoinShop, setShowJoinShop] = useState(false);
+  const [joinShopIdInput, setJoinShopIdInput] = useState('');
+  const [joiningShop, setJoiningShop] = useState(false);
 
   const isCloudConnected = Boolean(cloudUid || auth.currentUser);
+  const effectiveCloudUid = cloudUid || auth.currentUser?.uid || '';
   const cloudAccountLabel =
-    cloudEmail || auth.currentUser?.email || cloudUid || auth.currentUser?.uid || '';
+    cloudEmail || auth.currentUser?.email || effectiveCloudUid || '';
   const firebaseReady = isFirebaseConfigured();
+
+  const handleCopyText = (val: string, field: 'shop' | 'uid') => {
+    if (!val) return;
+    void navigator.clipboard?.writeText(val).catch(() => undefined);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 2000);
+  };
 
   const daysSinceBackup = shop.lastBackupExportAt
     ? Math.floor((Date.now() - new Date(shop.lastBackupExportAt).getTime()) / 86400000)
@@ -228,6 +251,172 @@ export function SyncSecurityView() {
             {cloudError || lastSyncError}
           </div>
         )}
+
+        {/* Multi-device Team & Shop Linking */}
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                {t(lang, 'cloudTeamTitle')}
+              </h3>
+            </div>
+            {isCloudConnected && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCloudError(null);
+                  setShowJoinShop((prev) => !prev);
+                }}
+                className="min-h-[34px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                {t(lang, 'joinShopBtn')}
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500">Code Comptoir (Shop ID)</p>
+                <p className="font-mono text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {shop.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopyText(shop.id, 'shop')}
+                className="min-h-[32px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1 shrink-0"
+              >
+                {copiedField === 'shop' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedField === 'shop' ? 'Copié' : 'Copier'}</span>
+              </button>
+            </div>
+
+            {effectiveCloudUid && (
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-slate-500">Mon identifiant (UID appareil)</p>
+                  <p className="font-mono text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {effectiveCloudUid}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText(effectiveCloudUid, 'uid')}
+                    className="min-h-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1"
+                  >
+                    {copiedField === 'uid' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(`Mon UID appareil SanuGold pour rejoindre le comptoir : ${effectiveCloudUid}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Envoyer mon UID au Patron par WhatsApp"
+                    className="min-h-[32px] px-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 flex items-center justify-center"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {showJoinShop && isCloudConnected && (
+            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+              <p className="text-xs text-amber-900 dark:text-amber-200">
+                Demandez d&apos;abord au Patron d&apos;ajouter votre UID ci-dessus dans ses membres autorisés, puis collez son <strong>Code Comptoir</strong> :
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={joinShopIdInput}
+                  onChange={(e) => setJoinShopIdInput(e.target.value)}
+                  placeholder="Ex : shop_mali_123..."
+                  className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs sm:text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={joiningShop || !joinShopIdInput.trim()}
+                  onClick={async () => {
+                    setCloudError(null);
+                    setJoiningShop(true);
+                    const res = await joinRemoteShop(joinShopIdInput);
+                    setJoiningShop(false);
+                    if (!res.ok) {
+                      setCloudError(res.error || 'Impossible de rejoindre ce comptoir.');
+                    } else {
+                      setNotice('Comptoir relié et synchronisé avec succès !');
+                      setShowJoinShop(false);
+                      setJoinShopIdInput('');
+                    }
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold whitespace-nowrap disabled:opacity-50"
+                >
+                  {joiningShop ? 'Connexion...' : 'Rejoindre'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {canManageTeam && (
+            <div className="space-y-2 pt-1">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Appareils autorisés sur ce comptoir ({shop.memberUids.length})</span>
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newMemberUid}
+                  onChange={(e) => setNewMemberUid(e.target.value)}
+                  placeholder="Coller l'UID Google d'un employé / gérant..."
+                  className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs sm:text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newMemberUid.trim()) return;
+                    addAuthorizedCloudMember(newMemberUid);
+                    setNotice('Appareil autorisé et propagation cloud programmée.');
+                    setNewMemberUid('');
+                  }}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Autoriser</span>
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {shop.memberUids.map((uid) => (
+                  <span
+                    key={uid}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-slate-800 dark:text-slate-200"
+                  >
+                    <span className="truncate max-w-[180px]">{uid}</span>
+                    {uid === shop.ownerId ? (
+                      <span className="text-[10px] font-sans font-bold text-amber-700 dark:text-amber-400">
+                        Patron
+                      </span>
+                    ) : (
+                      uid !== profile.uid && (
+                        <button
+                          type="button"
+                          onClick={() => removeAuthorizedCloudMember(uid)}
+                          className="text-red-600 hover:text-red-800 font-bold"
+                          title="Retirer l'accès"
+                        >
+                          ×
+                        </button>
+                      )
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Local Storage & Backup Card */}

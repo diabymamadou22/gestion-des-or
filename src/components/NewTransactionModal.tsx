@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Bluetooth,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -8,15 +9,23 @@ import {
   Pencil,
   Scale,
   Trash2,
+  Usb,
   X,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import type { GoldForm, PaymentMethod, TransactionType } from '../types/domain';
+import type { CurrencyCode, GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
   calculateMaliExcelRow,
+  formatCurrency,
   formatGrams,
   formatXof,
 } from '../utils/goldMath';
+import {
+  connectBluetoothScale,
+  connectSerialScale,
+  getScaleHardwareCapabilities,
+  type ScaleConnectionHandle,
+} from '../utils/hardwareScale';
 import { labelGoldForm, labelPaymentMethod, t } from '../utils/i18n';
 import { compressImageFile, parseLocaleNumber, TransactionInputSchema } from '../utils/validation';
 
@@ -48,6 +57,8 @@ export function NewTransactionModal() {
   const [paidInput, setPaidInput] = useState<string>('');
   const [payFull, setPayFull] = useState<boolean>(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [currency, setCurrency] = useState<CurrencyCode>('XOF');
+  const [deductAdvance, setDeductAdvance] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
   const [showGoldFields, setShowGoldFields] = useState<boolean>(true);
@@ -56,6 +67,18 @@ export function NewTransactionModal() {
   const [caratManuallyEdited, setCaratManuallyEdited] = useState<boolean>(false);
   const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const scaleCapabilities = useMemo(() => getScaleHardwareCapabilities(), []);
+  const scaleHandleRef = useRef<ScaleConnectionHandle | null>(null);
+  const [scaleConnected, setScaleConnected] = useState<boolean>(false);
+  const [scaleStatus, setScaleStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scaleHandleRef.current) {
+        void scaleHandleRef.current.disconnect();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -77,6 +100,8 @@ export function NewTransactionModal() {
       setLossPercent(String(Number(editingTx.lossPercent.toFixed(2))));
       setUnitPrice(String(Math.round(editingTx.unitPriceXof)));
       setPaymentMethod(editingTx.paymentMethod);
+      setCurrency(editingTx.currency || 'XOF');
+      setDeductAdvance(false);
       setPayFull(editingTx.remainingXof <= 0);
       setPaidInput(editingTx.remainingXof > 0 ? String(editingTx.paidXof) : '');
       setNotes(editingTx.notes || '');
@@ -91,6 +116,8 @@ export function NewTransactionModal() {
 
     setPayFull(true);
     setPaidInput('');
+    setCurrency('XOF');
+    setDeductAdvance(false);
     setPhotoDataUrl(undefined);
 
     if (prefill) {
@@ -190,12 +217,70 @@ export function NewTransactionModal() {
   const isInsufficientStock =
     type === 'sell' && finalPureGrams > 0 && finalPureGrams > availablePureForForm + 0.001;
 
+  const matchedClientForAdvance = !editingTx
+    ? clients.find(
+        (c) =>
+          clientName.trim() !== '' &&
+          c.name.trim().toLowerCase() === clientName.trim().toLowerCase()
+      ) ?? null
+    : null;
+  const availableAdvanceXof =
+    type === 'buy' && matchedClientForAdvance && matchedClientForAdvance.balanceXof > 0
+      ? matchedClientForAdvance.balanceXof
+      : 0;
+  const activeAdvanceDeductedXof =
+    deductAdvance && availableAdvanceXof > 0
+      ? Math.min(availableAdvanceXof, Math.round(finalTotalXof))
+      : 0;
+
+  const activeExchangeRateToXof =
+    currency === 'USD'
+      ? shop.usdToXof || 608
+      : currency === 'EUR'
+      ? shop.eurToXof || 655.957
+      : 1;
+
   const parsedPaid = parseLocaleNumber(paidInput);
+  const cashPaidInput = Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
   const paidNum = payFull
     ? finalTotalXof
-    : Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
+    : Math.min(finalTotalXof, activeAdvanceDeductedXof + cashPaidInput);
 
   const remaining = Math.max(0, finalTotalXof - paidNum);
+
+  const handleDisconnectScale = async () => {
+    if (scaleHandleRef.current) {
+      await scaleHandleRef.current.disconnect();
+      scaleHandleRef.current = null;
+    }
+    setScaleConnected(false);
+  };
+
+  const handleConnectScale = async (kind: 'serial' | 'ble') => {
+    setScaleStatus(null);
+    if (scaleHandleRef.current) {
+      await scaleHandleRef.current.disconnect();
+      scaleHandleRef.current = null;
+      setScaleConnected(false);
+    }
+    try {
+      const onWeight = (grams: number) => {
+        setGoldFieldsEdited(true);
+        setGrossWeight(String(grams));
+      };
+      const handle =
+        kind === 'serial'
+          ? await connectSerialScale(onWeight, setScaleStatus)
+          : await connectBluetoothScale(onWeight, setScaleStatus);
+      scaleHandleRef.current = handle;
+      setScaleConnected(true);
+    } catch (err) {
+      setScaleConnected(false);
+      setScaleStatus(
+        err instanceof Error ? err.message : 'Impossible de connecter la balance.'
+      );
+    }
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -224,7 +309,12 @@ export function NewTransactionModal() {
       setErrorMsg(t(lang, 'insufficientStockWarn'));
       return;
     }
-    const trimmedName = clientName.trim();
+    const trimmedInputName = clientName.trim();
+    if (!payFull && !trimmedInputName) {
+      setErrorMsg('Entrez le nom du client pour un paiement partiel / crédit.');
+      return;
+    }
+    const trimmedName = trimmedInputName || 'Client comptoir';
     const matchedClient = clients.find(
       (c) => c.name.toLowerCase() === trimmedName.toLowerCase()
     );
@@ -240,6 +330,15 @@ export function NewTransactionModal() {
       ? editingTx!.lossPercent
       : lossNum;
 
+    const originalTotalAmount =
+      currency === 'XOF'
+        ? finalTotalXof
+        : Number((finalTotalXof / activeExchangeRateToXof).toFixed(2));
+    const originalPaidAmount =
+      currency === 'XOF'
+        ? paidNum
+        : Number((paidNum / activeExchangeRateToXof).toFixed(2));
+
     const parsed = TransactionInputSchema.safeParse({
       type,
       clientId: matchedClient?.id,
@@ -252,6 +351,11 @@ export function NewTransactionModal() {
       totalXof: finalTotalXof,
       paidXof: paidNum,
       paymentMethod,
+      currency,
+      exchangeRateToXof: activeExchangeRateToXof,
+      originalTotalAmount,
+      originalPaidAmount,
+      advanceDeductedXof: activeAdvanceDeductedXof,
       txDate: editingTx ? editingTx.txDate : new Date().toISOString(),
       notes: notes.trim() || undefined,
     });
@@ -295,6 +399,11 @@ export function NewTransactionModal() {
       paidXof: paidNum,
       remainingXof: remaining,
       paymentMethod,
+      currency,
+      exchangeRateToXof: activeExchangeRateToXof,
+      originalTotalAmount,
+      originalPaidAmount,
+      advanceDeductedXof: activeAdvanceDeductedXof > 0 ? activeAdvanceDeductedXof : undefined,
       txDate: editingTx ? editingTx.txDate : new Date().toISOString(),
       notes: notes.trim() || undefined,
       photoDataUrl,
@@ -384,16 +493,26 @@ export function NewTransactionModal() {
 
           {/* Client / Buyer Input + Quick Pickers */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {type === 'sell' ? t(lang, 'clientOrBuyer') : t(lang, 'supplierOrMiner')}
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {type === 'sell' ? t(lang, 'clientOrBuyer') : t(lang, 'supplierOrMiner')}
+              </label>
+              <button
+                type="button"
+                onClick={() => setClientName('Client comptoir')}
+                className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+              >
+                Client comptoir
+              </button>
+            </div>
             <input
               type="text"
-              required
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder={
-                type === 'sell' ? 'Nom de l’acheteur...' : 'Nom du vendeur / orpailleur...'
+                type === 'sell'
+                  ? 'Nom (ou vide = Client comptoir)'
+                  : 'Nom (ou vide = Client comptoir)'
               }
               className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-950 dark:text-white"
             />
@@ -469,9 +588,44 @@ export function NewTransactionModal() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Poids pesé (g)
-                  </label>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Poids pesé (g)
+                    </label>
+                    {(scaleCapabilities.serial || scaleCapabilities.bluetooth) &&
+                      (scaleConnected ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDisconnectScale()}
+                          className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 underline"
+                        >
+                          Déconnecter
+                        </button>
+                      ) : (
+                        <span className="flex items-center gap-1">
+                          {scaleCapabilities.serial && (
+                            <button
+                              type="button"
+                              onClick={() => void handleConnectScale('serial')}
+                              title={t(lang, 'scaleConnectUsb')}
+                              className="p-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                            >
+                              <Usb className="w-3 h-3" />
+                            </button>
+                          )}
+                          {scaleCapabilities.bluetooth && (
+                            <button
+                              type="button"
+                              onClick={() => void handleConnectScale('ble')}
+                              title={t(lang, 'scaleConnectBle')}
+                              className="p-1 rounded border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400"
+                            >
+                              <Bluetooth className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                  </div>
                   <input
                     type="number"
                     step="0.01"
@@ -485,6 +639,11 @@ export function NewTransactionModal() {
                     placeholder="0,00"
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
+                  {scaleStatus && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
+                      {scaleStatus}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -531,48 +690,53 @@ export function NewTransactionModal() {
                 </div>
 
                 {purityMode === 'carat' ? (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {[24, 22, 21, 18, 14].map((c) => {
-                        const isSelected =
-                          caratInput.trim() !== '' &&
-                          calc.carat > 0 &&
-                          Math.abs(calc.carat - c) < 0.05;
-                        return (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => {
-                              setGoldFieldsEdited(true);
-                              setCaratManuallyEdited(true);
-                              setCaratInput(String(c));
-                            }}
-                            className={`min-h-[38px] rounded-xl border font-mono text-xs sm:text-sm font-bold ${
-                              isSelected
-                                ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
-                                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            {c}K
-                          </button>
-                        );
-                      })}
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <div className="sm:col-span-7 grid grid-cols-5 gap-1.5">
+                        {[24, 22, 21, 18, 14].map((c) => {
+                          const isSelected =
+                            caratInput.trim() !== '' &&
+                            calc.carat > 0 &&
+                            Math.abs(calc.carat - c) < 0.05;
+                          return (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => {
+                                setGoldFieldsEdited(true);
+                                setCaratManuallyEdited(true);
+                                setCaratInput(String(c));
+                              }}
+                              className={`min-h-[38px] rounded-xl border font-mono text-xs sm:text-sm font-bold ${
+                                isSelected
+                                  ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
+                                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              {c}K
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="sm:col-span-5">
+                        <input
+                          type="number"
+                          step="any"
+                          min="1"
+                          max="24"
+                          required
+                          value={caratInput}
+                          onChange={(e) => {
+                            setGoldFieldsEdited(true);
+                            setCaratManuallyEdited(true);
+                            setCaratInput(e.target.value);
+                          }}
+                          placeholder="Carat exact (1–24)"
+                          aria-label="Carat exact (1 à 24)"
+                          className="w-full min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
+                        />
+                      </div>
                     </div>
-                    <input
-                      type="number"
-                      step="any"
-                      min="1"
-                      max="24"
-                      required
-                      value={caratInput}
-                      onChange={(e) => {
-                        setGoldFieldsEdited(true);
-                        setCaratManuallyEdited(true);
-                        setCaratInput(e.target.value);
-                      }}
-                      placeholder="Carat exact (1 – 24)"
-                      className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
-                    />
                     {isCaratOutOfRange && (
                       <p className="text-xs font-semibold text-red-700 dark:text-red-400">
                         Le carat doit être compris entre 1 et 24.
@@ -673,8 +837,64 @@ export function NewTransactionModal() {
             })()}
           </div>
 
-          {/* 1-Tap Payment Method & Settlement */}
+          {/* 1-Tap Currency, Payment Method & Settlement */}
           <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {t(lang, 'currencyLabel')}
+              </span>
+              <div className="flex items-center gap-1">
+                {(['XOF', 'USD', 'EUR'] as CurrencyCode[]).map((cur) => (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => setCurrency(cur)}
+                    className={`min-h-[30px] px-2.5 rounded-lg border text-xs font-bold ${
+                      currency === cur
+                        ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {cur === 'XOF' ? 'FCFA' : cur}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {currency !== 'XOF' && finalTotalXof > 0 && (
+              <p className="text-xs font-mono font-semibold text-amber-800 dark:text-amber-300 text-right">
+                Équivalent : {formatCurrency(finalTotalXof / activeExchangeRateToXof, currency)} (1{' '}
+                {currency} = {Math.round(activeExchangeRateToXof)} FCFA)
+              </p>
+            )}
+
+            {availableAdvanceXof > 0 && (
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-amber-950 dark:text-amber-200">
+                    Avance terrain disponible : {formatXof(availableAdvanceXof)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDeductAdvance((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-xs ${
+                      deductAdvance
+                        ? 'bg-amber-700 text-white dark:bg-amber-500 dark:text-slate-950'
+                        : 'border border-amber-400 text-amber-900 dark:text-amber-300 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {deductAdvance ? 'Avance déduite ✓' : t(lang, 'advanceDeductBtn')}
+                  </button>
+                </div>
+                {deductAdvance && finalTotalXof > 0 && (
+                  <p className="text-xs font-mono font-bold text-emerald-800 dark:text-emerald-300">
+                    Espèces à payer au comptoir :{' '}
+                    {formatXof(Math.max(0, paidNum - activeAdvanceDeductedXof))}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div>
               <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Mode de paiement
@@ -721,10 +941,14 @@ export function NewTransactionModal() {
                 <input
                   type="number"
                   min="0"
-                  max={finalTotalXof}
+                  max={Math.max(0, Math.round(finalTotalXof - activeAdvanceDeductedXof))}
                   value={paidInput}
                   onChange={(e) => setPaidInput(e.target.value)}
-                  placeholder="Montant payé aujourd'hui..."
+                  placeholder={
+                    activeAdvanceDeductedXof > 0
+                      ? 'Espèces en plus de l’avance (FCFA)...'
+                      : "Montant payé aujourd'hui..."
+                  }
                   className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                 />
               )}

@@ -15,6 +15,11 @@ export const TransactionInputSchema = z
     totalXof: z.number().min(0).optional(),
     paidXof: z.number().min(0),
     paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+    currency: z.enum(['XOF', 'USD', 'EUR']).optional(),
+    exchangeRateToXof: z.number().positive().optional(),
+    originalTotalAmount: z.number().min(0).optional(),
+    originalPaidAmount: z.number().min(0).optional(),
+    advanceDeductedXof: z.number().min(0).optional(),
     txDate: z.string().min(1).max(40),
     notes: z.string().max(500).optional(),
     photoDataUrl: z.string().max(350000).optional(),
@@ -39,6 +44,9 @@ export const ExpenseInputSchema = z.object({
   category: z.enum(['transport', 'salary', 'rent', 'security', 'equipment', 'other']),
   amountXof: z.number().positive('Montant positif requis'),
   paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+  currency: z.enum(['XOF', 'USD', 'EUR']).optional(),
+  exchangeRateToXof: z.number().positive().optional(),
+  originalAmount: z.number().positive().optional(),
   description: z.string().trim().min(1, 'Description requise').max(240),
   expenseDate: z.string().min(1).max(40),
 });
@@ -55,6 +63,9 @@ export const CashAdjustmentSchema = z.object({
   type: z.enum(['deposit', 'withdrawal']),
   amountXof: z.number().positive('Montant positif requis'),
   paymentMethod: z.enum(['cash', 'orange_money', 'moov_money', 'bank']),
+  currency: z.enum(['XOF', 'USD', 'EUR']).optional(),
+  exchangeRateToXof: z.number().positive().optional(),
+  originalAmount: z.number().positive().optional(),
   description: z.string().trim().min(1, 'Motif requis').max(240),
   entryDate: z.string().min(1).max(40),
 });
@@ -67,6 +78,22 @@ export const SupplyItemInputSchema = z.object({
   unit: z.string().trim().min(1, 'Unité requise').max(24),
   minThreshold: z.number().min(0, 'Seuil positif ou nul requis').max(1000000),
   notes: z.string().trim().max(240).optional(),
+});
+
+export const SmeltingLotCreateSchema = z.object({
+  sourceForm: z.enum(['nuggets', 'powder', 'ingot', 'jewelry']),
+  targetForm: z.enum(['nuggets', 'powder', 'ingot', 'jewelry']),
+  grossInputGrams: z.number().positive('Poids brut initial requis').max(1000000),
+  estimatedPureGrams: z.number().min(0, 'Poids pur estimé invalide').max(1000000),
+  refineryName: z.string().trim().max(120).optional(),
+  notes: z.string().trim().max(400).optional(),
+});
+
+export const SmeltingLotCompleteSchema = z.object({
+  outputGrossGrams: z.number().positive('Poids obtenu après fonte requis').max(1000000),
+  outputCarat: z.number().positive('Carat après fonte requis').max(24),
+  smeltingCostXof: z.number().min(0).max(100000000).optional(),
+  notes: z.string().trim().max(400).optional(),
 });
 
 export function sanitizeId(raw: string): string {
@@ -135,7 +162,11 @@ export async function compressImageFile(
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, drawW, drawH);
         ctx.drawImage(img, 0, 0, drawW, drawH);
-        resolve(canvas.toDataURL('image/jpeg', 0.72));
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        if (dataUrl.length > 220000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.52);
+        }
+        resolve(dataUrl);
       };
       img.src = String(reader.result);
     };

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, ChevronDown, ChevronUp, Globe, Lock, RefreshCw } from 'lucide-react';
+import { Bell, ChevronDown, ChevronUp, Globe, Lock, RefreshCw, Trash2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import {
   computeWorldGramPriceXof,
@@ -16,6 +16,7 @@ export function RatesView() {
   const role = useAppStore((s) => s.profile.role);
   const isOnline = useAppStore((s) => s.isOnline);
   const updateDailyRates = useAppStore((s) => s.updateDailyRates);
+  const deleteRateHistoryEntry = useAppStore((s) => s.deleteRateHistoryEntry);
   const refreshLiveRates = useAppStore((s) => s.refreshLiveRates);
 
   const [buyPrice, setBuyPrice] = useState(
@@ -37,6 +38,7 @@ export function RatesView() {
   const [fetching, setFetching] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDeleteRateId, setConfirmDeleteRateId] = useState<string | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export function RatesView() {
   ]);
 
   const canEditRates = hasPermission(role, 'canEditRates');
+  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
 
   const handleFetchWorld = async () => {
     if (!canEditRates) return;
@@ -490,6 +493,81 @@ export function RatesView() {
                   <span>Max : {formatXof(maxP)}</span>
                 </div>
               </>
+            )}
+
+            {rateHistory.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Tarifs enregistrés ({rateHistory.length})
+                  </h4>
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto">
+                  {[...rateHistory].reverse().map((entry) => {
+                    const parsedDate = new Date(entry.recordedAt);
+                    const dateLabel = Number.isNaN(parsedDate.getTime())
+                      ? entry.recordedAt
+                      : parsedDate.toLocaleString('fr-FR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        });
+                    return (
+                      <div
+                        key={entry.id}
+                        className="py-2 flex items-center justify-between gap-2 text-xs sm:text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                            Achat {formatXof(entry.buyPrice24kXof)} · Vente{' '}
+                            {formatXof(entry.sellPrice24kXof)}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {dateLabel}
+                          </p>
+                        </div>
+                        {canDeleteRecords && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {confirmDeleteRateId === entry.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    deleteRateHistoryEntry(entry.id);
+                                    setConfirmDeleteRateId(null);
+                                  }}
+                                  className="min-h-[32px] px-2.5 rounded-lg bg-red-700 text-white text-xs font-bold"
+                                >
+                                  {t(lang, 'confirm')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteRateId(null)}
+                                  className="min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                                >
+                                  {t(lang, 'cancel')}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteRateId(entry.id)}
+                                aria-label={t(lang, 'deleteLabel')}
+                                className="min-h-[32px] px-2.5 rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{t(lang, 'deleteLabel')}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
         </div>

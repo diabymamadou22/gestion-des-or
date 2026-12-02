@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Banknote,
   Camera,
   Check,
   ChevronDown,
   ChevronUp,
   CreditCard,
+  FileDown,
   FileText,
   Lock,
   MapPin,
@@ -18,11 +20,16 @@ import {
   UserCheck,
   UserPlus,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import type { ClientContact, ClientKind, PaymentMethod } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
-import { labelPaymentMethod, t } from '../../utils/i18n';
+import { labelClientKind, labelPaymentMethod, t } from '../../utils/i18n';
+import {
+  buildClientStatementWhatsappUrl,
+  generateClientStatementPdf,
+} from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
 import { ClientInputSchema, compressImageFile, parseLocaleNumber } from '../../utils/validation';
 
@@ -52,6 +59,7 @@ function isClientTxMatch(
 export function ClientsView() {
   const clients = useAppStore((s) => s.clients);
   const transactions = useAppStore((s) => s.transactions);
+  const cashAdjustments = useAppStore((s) => s.cashAdjustments);
   const shop = useAppStore((s) => s.shop);
   const role = useAppStore((s) => s.profile.role);
   const isOnline = useAppStore((s) => s.isOnline);
@@ -61,6 +69,7 @@ export function ClientsView() {
   const upsertClient = useAppStore((s) => s.upsertClient);
   const deleteClient = useAppStore((s) => s.deleteClient);
   const recordClientSettlement = useAppStore((s) => s.recordClientSettlement);
+  const recordClientAdvance = useAppStore((s) => s.recordClientAdvance);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'debts' | 'seller' | 'buyer'>('all');
@@ -83,6 +92,10 @@ export function ClientsView() {
   const [settleAmount, setSettleAmount] = useState('');
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
   const [settleError, setSettleError] = useState<string | null>(null);
+  const [advanceAmount, setAdvanceAmount] = useState('');
+  const [advanceNote, setAdvanceNote] = useState('');
+  const [advanceError, setAdvanceError] = useState<string | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -238,6 +251,10 @@ export function ClientsView() {
 
   const selectedClientTxs = activeSelectedClient
     ? transactions.filter((tx) => isClientTxMatch(activeSelectedClient, tx))
+    : [];
+
+  const selectedClientAdjustments = activeSelectedClient
+    ? cashAdjustments.filter((a) => a.clientId === activeSelectedClient.id)
     : [];
 
   return (
@@ -634,11 +651,7 @@ export function ClientsView() {
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-sm font-bold text-slate-950 dark:text-white truncate">{c.name}</h3>
                     <span className="text-xs font-medium text-slate-500 shrink-0">
-                      {c.kind === 'seller'
-                        ? 'Orpailleur'
-                        : c.kind === 'buyer'
-                        ? 'Acheteur'
-                        : 'Mixte'}
+                      {labelClientKind(c.kind, lang)}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
@@ -703,25 +716,35 @@ export function ClientsView() {
                     </button>
                     {canDeleteRecords &&
                       (confirmDeleteId === c.id ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteClient(c.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold"
-                        >
-                          OK
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteClient(c.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold"
+                          >
+                            {t(lang, 'confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[36px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                          >
+                            {t(lang, 'cancel')}
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(c.id)}
-                          aria-label="Supprimer client"
+                          aria-label={t(lang, 'deleteLabel')}
                           title="Supprimer fiche client"
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400"
+                          className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{t(lang, 'deleteLabel')}</span>
                         </button>
                       ))}
                   </div>
@@ -761,13 +784,53 @@ export function ClientsView() {
             </div>
 
             {activeSelectedClient.idPhotoDataUrl && (
-              <img
-                src={activeSelectedClient.idPhotoDataUrl}
-                alt={`Pièce d'identité ${activeSelectedClient.name}`}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-40 object-cover rounded-xl border border-slate-200 dark:border-slate-800"
-              />
+              <button
+                type="button"
+                onClick={() => setPhotoPreviewUrl(activeSelectedClient.idPhotoDataUrl!)}
+                className="relative group w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 block"
+                title="Agrandir la photo"
+              >
+                <img
+                  src={activeSelectedClient.idPhotoDataUrl}
+                  alt={`Pièce d'identité ${activeSelectedClient.name}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full max-h-40 object-cover"
+                />
+                <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/75 text-white text-[11px] font-semibold inline-flex items-center gap-1">
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  Agrandir
+                </span>
+              </button>
             )}
+
+            {/* Statement Actions (PDF + WhatsApp) */}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  generateClientStatementPdf(
+                    activeSelectedClient,
+                    selectedClientTxs,
+                    selectedClientAdjustments,
+                    shop,
+                    lang
+                  )
+                }
+                className="flex-1 min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>{t(lang, 'clientStatementPdf')}</span>
+              </button>
+              <a
+                href={buildClientStatementWhatsappUrl(activeSelectedClient, selectedClientTxs, shop)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-h-[38px] px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{t(lang, 'sendStatementWhatsapp')}</span>
+              </a>
+            </div>
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               <div className="py-2 flex justify-between gap-2">
@@ -880,6 +943,61 @@ export function ClientsView() {
                       Appliquer
                     </button>
                   </div>
+                  {/* Give Field Advance (Avance terrain) */}
+                  <div className="pt-2.5 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5">
+                      <Banknote className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'advanceGiveBtn')} (sortie caisse déductible au prochain achat)</span>
+                    </p>
+                    {advanceError && (
+                      <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                        {advanceError}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="number"
+                        min="1"
+                        value={advanceAmount}
+                        onChange={(e) => {
+                          setAdvanceError(null);
+                          setAdvanceAmount(e.target.value);
+                        }}
+                        placeholder="Montant avance (FCFA)"
+                        className="flex-1 min-w-[140px] min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={advanceNote}
+                        onChange={(e) => setAdvanceNote(e.target.value)}
+                        placeholder="Site / motif (ex : Kangaba)..."
+                        className="flex-1 min-w-[130px] min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const amt = parseLocaleNumber(advanceAmount);
+                          if (!Number.isFinite(amt) || amt <= 0) {
+                            setAdvanceError('Montant d’avance positif requis.');
+                            return;
+                          }
+                          setAdvanceError(null);
+                          recordClientAdvance(
+                            activeSelectedClient.id,
+                            amt,
+                            advanceNote.trim() || 'Avance terrain',
+                            settleMethod
+                          );
+                          setAdvanceAmount('');
+                          setAdvanceNote('');
+                        }}
+                        className="min-h-[38px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Banknote className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'advanceGiveBtn')}</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-400">
@@ -888,6 +1006,26 @@ export function ClientsView() {
                 </p>
               )}
             </div>
+
+            {selectedClientAdjustments.length > 0 && (
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Avances &amp; règlements directs
+                </p>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-32 overflow-y-auto text-xs sm:text-sm">
+                  {selectedClientAdjustments.slice(0, 8).map((adj) => (
+                    <div key={adj.id} className="py-1.5 flex items-center justify-between gap-2">
+                      <span className="truncate text-slate-700 dark:text-slate-300">
+                        {adj.entryDate} · {adj.description}
+                      </span>
+                      <span className="font-mono font-bold tabular-nums shrink-0 text-amber-800 dark:text-amber-400">
+                        {formatXof(adj.amountXof)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {selectedClientTxs.length > 0 && (
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
@@ -946,6 +1084,34 @@ export function ClientsView() {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {/* Full-size Photo Lightbox */}
+      {photoPreviewUrl && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPhotoPreviewUrl(null)}
+        >
+          <div
+            className="relative max-w-3xl max-h-[88dvh] flex flex-col items-end gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPhotoPreviewUrl(null)}
+              className="min-h-[38px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5"
+              aria-label="Fermer l'image"
+            >
+              <X className="w-4 h-4" />
+              <span>{t(lang, 'close')}</span>
+            </button>
+            <img
+              src={photoPreviewUrl}
+              alt="Aperçu pièce d'identité"
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[80dvh] rounded-2xl object-contain border border-white/20 bg-slate-900"
+            />
           </div>
         </div>
       )}

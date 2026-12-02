@@ -13,6 +13,8 @@ export type ExpenseCategory = 'transport' | 'salary' | 'rent' | 'security' | 'eq
 export type CashAdjustmentType = 'deposit' | 'withdrawal';
 export type PrintFormat = 'a4' | 'thermal';
 export type SupplyCategory = 'acid' | 'scale' | 'crucible' | 'consumable' | 'other';
+export type SmeltingLotStatus = 'in_progress' | 'completed';
+export type CashAdjustmentKind = 'standard' | 'advance' | 'settlement';
 
 export interface SupplyStockItem {
   id: string;
@@ -30,7 +32,6 @@ export interface SupplyStockItem {
 
 export type NavTab =
   | 'calculator'
-  | 'purchases'
   | 'history'
   | 'stock'
   | 'cash'
@@ -95,6 +96,7 @@ export interface ShopConfig {
   eurToXof: number;
   marginPercent: number;
   alertThresholdXof: number;
+  creditAlertDays?: number;
   minStockThresholds?: Partial<Record<GoldForm, number>>;
   nextReceiptSeq: number;
   lastRateFetchAt?: string;
@@ -127,6 +129,11 @@ export interface GoldTransaction {
   paidXof: number;
   remainingXof: number;
   paymentMethod: PaymentMethod;
+  currency?: CurrencyCode;
+  exchangeRateToXof?: number;
+  originalTotalAmount?: number;
+  originalPaidAmount?: number;
+  advanceDeductedXof?: number;
   txDate: string;
   notes?: string;
   photoDataUrl?: string;
@@ -172,6 +179,9 @@ export interface CashExpense {
   category: ExpenseCategory;
   amountXof: number;
   paymentMethod: PaymentMethod;
+  currency?: CurrencyCode;
+  exchangeRateToXof?: number;
+  originalAmount?: number;
   description: string;
   expenseDate: string;
   createdByUid: string;
@@ -186,8 +196,39 @@ export interface CashAdjustment {
   type: CashAdjustmentType;
   amountXof: number;
   paymentMethod: PaymentMethod;
+  currency?: CurrencyCode;
+  exchangeRateToXof?: number;
+  originalAmount?: number;
+  clientId?: string;
+  kind?: CashAdjustmentKind;
   description: string;
   entryDate: string;
+  createdByUid: string;
+  localUpdatedAt: number;
+}
+
+export interface SmeltingLot {
+  id: string;
+  lotNumber: string;
+  shopId: string;
+  ownerId: string;
+  memberUids: string[];
+  sourceForm: GoldForm;
+  targetForm: GoldForm;
+  status: SmeltingLotStatus;
+  grossInputGrams: number;
+  estimatedPureGrams: number;
+  outputGrossGrams?: number;
+  outputCarat?: number;
+  outputPurityThousandths?: number;
+  outputPureGrams?: number;
+  actualLossGrams?: number;
+  actualLossPercent?: number;
+  smeltingCostXof?: number;
+  refineryName?: string;
+  notes?: string;
+  startedAt: string;
+  completedAt?: string;
   createdByUid: string;
   localUpdatedAt: number;
 }
@@ -248,6 +289,7 @@ export type SyncEntityCollection =
   | 'transactions'
   | 'clients'
   | 'stockMovements'
+  | 'smeltingLots'
   | 'supplyItems'
   | 'expenses'
   | 'cashAdjustments'

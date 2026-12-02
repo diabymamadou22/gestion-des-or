@@ -80,7 +80,6 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
     },
     visibleTabs: [
       'calculator',
-      'purchases',
       'history',
       'stock',
       'cash',
@@ -157,7 +156,6 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
     },
     visibleTabs: [
       'calculator',
-      'purchases',
       'history',
       'stock',
       'cash',
@@ -234,7 +232,6 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
     },
     visibleTabs: [
       'calculator',
-      'purchases',
       'history',
       'stock',
       'cash',
@@ -309,7 +306,7 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
         'Cannot edit rates, stock, client balances, or shop settings',
       ],
     },
-    visibleTabs: ['calculator', 'purchases', 'history', 'stock', 'rates', 'clients', 'settings'],
+    visibleTabs: ['calculator', 'history', 'stock', 'rates', 'clients', 'settings'],
     permissions: {
       canManageShop: false,
       canManageTeamAndPins: false,

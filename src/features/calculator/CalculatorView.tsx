@@ -1,17 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Bluetooth,
   Check,
-  ChevronDown,
-  ChevronUp,
-  Droplets,
   Eraser,
+  FileDown,
   Plus,
+  Printer,
   Receipt,
-  Scale,
   Trash2,
+  Usb,
 } from 'lucide-react';
+import { QuickHistoryPanel } from '../../components/QuickHistoryPanel';
 import { useAppStore } from '../../store/useAppStore';
-import type { ConverterSnapshot, GoldForm, GoldUnit, TransactionType } from '../../types/domain';
+import type {
+  ConverterSnapshot,
+  CurrencyCode,
+  GoldForm,
+  GoldTransaction,
+  GoldUnit,
+  PaymentMethod,
+  TransactionType,
+} from '../../types/domain';
 import {
   aggregateWeighingLots,
   calculateMaliExcelRow,
@@ -21,8 +31,16 @@ import {
   formatXof,
   GOLD_BAREME_COLUMNS,
 } from '../../utils/goldMath';
+import {
+  connectBluetoothScale,
+  connectSerialScale,
+  getScaleHardwareCapabilities,
+  type ScaleConnectionHandle,
+} from '../../utils/hardwareScale';
 import { labelGoldForm, t } from '../../utils/i18n';
-import { generateSafeId, parseLocaleNumber } from '../../utils/validation';
+import { generateReceiptPdf } from '../../utils/pdfExport';
+import { hasPermission } from '../../utils/roles';
+import { generateSafeId, parseLocaleNumber, TransactionInputSchema } from '../../utils/validation';
 
 const UNIT_OPTIONS: { id: GoldUnit; label: string }[] = [
   { id: 'g', label: 'g' },
@@ -34,14 +52,25 @@ const UNIT_OPTIONS: { id: GoldUnit; label: string }[] = [
 
 export function CalculatorView() {
   const shop = useAppStore((s) => s.shop);
+  const clients = useAppStore((s) => s.clients);
+  const transactions = useAppStore((s) => s.transactions);
+  const stockMovements = useAppStore((s) => s.stockMovements);
+  const role = useAppStore((s) => s.profile.role);
   const lang = useAppStore((s) => s.profile.preferredLang);
   const weighingRows = useAppStore((s) => s.weighingRows);
   const addWeighingRow = useAppStore((s) => s.addWeighingRow);
   const removeWeighingRow = useAppStore((s) => s.removeWeighingRow);
   const clearWeighingRows = useAppStore((s) => s.clearWeighingRows);
-  const setPrefillTransaction = useAppStore((s) => s.setPrefillTransaction);
-  const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
   const addConverterSnapshot = useAppStore((s) => s.addConverterSnapshot);
+  const createTransaction = useAppStore((s) => s.createTransaction);
+  const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
+  const deleteTransaction = useAppStore((s) => s.deleteTransaction);
+  const deleteTransactionsBulk = useAppStore((s) => s.deleteTransactionsBulk);
+  const updateDailyRates = useAppStore((s) => s.updateDailyRates);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
+
+  const canEditRates = hasPermission(role, 'canEditRates');
+  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
 
   const [mode, setMode] = useState<TransactionType>('buy');
   const [unit, setUnit] = useState<GoldUnit>(shop.defaultUnit || 'g');
@@ -50,20 +79,42 @@ export function CalculatorView() {
   const [baseInput, setBaseInput] = useState<string>('');
   const baseEditedRef = useRef(false);
   const [weightInput, setWeightInput] = useState<string>('');
-  const [purityMode, setPurityMode] = useState<'carat' | 'water'>('carat');
   const [waterInput, setWaterInput] = useState<string>('');
   const [manualCaratInput, setManualCaratInput] = useState<string>('');
   const [useStandardDesignation, setUseStandardDesignation] = useState<boolean>(false);
   const [lossInput, setLossInput] = useState<string>('');
-  const [showOptions, setShowOptions] = useState<boolean>(false);
+
+  // Direct finalization state (no intermediate modal required)
+  const [clientName, setClientName] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [currency, setCurrency] = useState<CurrencyCode>('XOF');
+  const [deductAdvance, setDeductAdvance] = useState<boolean>(false);
+  const [payFull, setPayFull] = useState<boolean>(true);
+  const [paidInput, setPaidInput] = useState<string>('');
+  const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [lastSavedTx, setLastSavedTx] = useState<GoldTransaction | null>(null);
+  const [rateSavedFeedback, setRateSavedFeedback] = useState<boolean>(false);
+
+  // Hardware scale state
+  const scaleCapabilities = useMemo(() => getScaleHardwareCapabilities(), []);
+  const scaleHandleRef = useRef<ScaleConnectionHandle | null>(null);
+  const [scaleConnected, setScaleConnected] = useState<boolean>(false);
+  const [scaleStatus, setScaleStatus] = useState<string | null>(null);
+
   const [showBareme, setShowBareme] = useState<boolean>(false);
   const [baremeRange, setBaremeRange] = useState<'low' | 'high'>('low');
   const [addedFeedback, setAddedFeedback] = useState<boolean>(false);
   const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+      if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
+      if (scaleHandleRef.current) {
+        void scaleHandleRef.current.disconnect();
+      }
     };
   }, []);
 
@@ -77,6 +128,8 @@ export function CalculatorView() {
     setMode(nextMode);
     baseEditedRef.current = false;
     setBaseInput('');
+    setSaveError(null);
+    setAllowNegativeStock(false);
   };
 
   const parsedBase = parseLocaleNumber(baseInput);
@@ -84,14 +137,11 @@ export function CalculatorView() {
   const parsedRawWeight = parseLocaleNumber(weightInput);
   const rawWeightVal = Number.isFinite(parsedRawWeight) ? parsedRawWeight : 0;
   const weightValGrams = convertWeightToGrams(rawWeightVal, unit);
-  const parsedWater = purityMode === 'water' ? parseLocaleNumber(waterInput) : 0;
+  const parsedWater = waterInput.trim() !== '' ? parseLocaleNumber(waterInput) : 0;
   const waterVal = Number.isFinite(parsedWater) ? parsedWater : 0;
   const manualCaratVal =
-    purityMode === 'carat' && manualCaratInput.trim() !== ''
-      ? parseLocaleNumber(manualCaratInput)
-      : null;
+    manualCaratInput.trim() !== '' ? parseLocaleNumber(manualCaratInput) : null;
   const isCaratOutOfRange =
-    purityMode === 'carat' &&
     manualCaratInput.trim() !== '' &&
     (!Number.isFinite(manualCaratVal) ||
       (manualCaratVal as number) <= 0 ||
@@ -111,13 +161,139 @@ export function CalculatorView() {
   const totalUsd = calc.totalXof / (shop.usdToXof || 608);
   const totalEur = calc.totalXof / (shop.eurToXof || 655.957);
 
-  const handleClear = () => {
+  const tableTotalWeight = weighingRows.reduce((s, r) => s + r.weightGrams, 0);
+  const tableTotalAmount = weighingRows.reduce((s, r) => s + r.totalXof, 0);
+
+  const isMultiLotReadyOnly =
+    weighingRows.length > 0 && (rawWeightVal <= 0 || calc.carat <= 0);
+  const multiLotAgg = useMemo(
+    () => (weighingRows.length > 0 ? aggregateWeighingLots(weighingRows, baseVal) : null),
+    [weighingRows, baseVal]
+  );
+
+  const activeTotalXof = isMultiLotReadyOnly && multiLotAgg ? multiLotAgg.totalAmountXof : calc.totalXof;
+  const activePureGrams = isMultiLotReadyOnly && multiLotAgg ? multiLotAgg.totalNetPureGrams : calc.pureGrams;
+  const activeGoldForm =
+    isMultiLotReadyOnly && weighingRows[0]?.goldForm ? weighingRows[0].goldForm : goldForm;
+
+  const availablePureForForm = useMemo(
+    () =>
+      stockMovements
+        .filter((m) => m.goldForm === activeGoldForm)
+        .reduce((s, m) => s + m.pureDeltaGrams, 0),
+    [stockMovements, activeGoldForm]
+  );
+  const isInsufficientStock =
+    mode === 'sell' && activePureGrams > 0 && activePureGrams > availablePureForForm + 0.001;
+
+  const matchedClientObj = useMemo(() => {
+    const clean = clientName.trim().toLowerCase();
+    if (!clean) return null;
+    return clients.find((c) => c.name.trim().toLowerCase() === clean) ?? null;
+  }, [clients, clientName]);
+
+  const availableAdvanceXof =
+    mode === 'buy' && matchedClientObj && matchedClientObj.balanceXof > 0
+      ? matchedClientObj.balanceXof
+      : 0;
+  const activeAdvanceDeductedXof =
+    deductAdvance && availableAdvanceXof > 0
+      ? Math.min(availableAdvanceXof, Math.round(activeTotalXof))
+      : 0;
+
+  const parsedPaid = parseLocaleNumber(paidInput);
+  const cashPaidToday = Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
+  const paidNum = payFull
+    ? activeTotalXof
+    : Math.min(activeTotalXof, activeAdvanceDeductedXof + cashPaidToday);
+  const remaining = Math.max(0, activeTotalXof - paidNum);
+
+  const activeExchangeRateToXof =
+    currency === 'USD'
+      ? shop.usdToXof || 608
+      : currency === 'EUR'
+      ? shop.eurToXof || 655.957
+      : 1;
+
+  const handleDisconnectScale = async () => {
+    if (scaleHandleRef.current) {
+      await scaleHandleRef.current.disconnect();
+      scaleHandleRef.current = null;
+    }
+    setScaleConnected(false);
+  };
+
+  const handleConnectScale = async (kind: 'serial' | 'ble') => {
+    setScaleStatus(null);
+    if (scaleHandleRef.current) {
+      await scaleHandleRef.current.disconnect();
+      scaleHandleRef.current = null;
+      setScaleConnected(false);
+    }
+    try {
+      const onWeight = (grams: number) => {
+        setUnit('g');
+        setWeightInput(String(grams));
+      };
+      const handle =
+        kind === 'serial'
+          ? await connectSerialScale(onWeight, setScaleStatus)
+          : await connectBluetoothScale(onWeight, setScaleStatus);
+      scaleHandleRef.current = handle;
+      setScaleConnected(true);
+    } catch (err) {
+      setScaleConnected(false);
+      setScaleStatus(
+        err instanceof Error ? err.message : 'Impossible de connecter la balance.'
+      );
+    }
+  };
+
+  const handleClearAll = () => {
     baseEditedRef.current = false;
     setBaseInput('');
     setWeightInput('');
     setWaterInput('');
     setManualCaratInput('');
     setLossInput('');
+    setClientName('');
+    setDeductAdvance(false);
+    setPayFull(true);
+    setPaidInput('');
+    setAllowNegativeStock(false);
+    setSaveError(null);
+  };
+
+  const resetAfterLotSave = (clearMultiLots: boolean) => {
+    setWeightInput('');
+    setWaterInput('');
+    setManualCaratInput('');
+    setLossInput('');
+    setClientName('');
+    setDeductAdvance(false);
+    setPayFull(true);
+    setPaidInput('');
+    setAllowNegativeStock(false);
+    setSaveError(null);
+    if (clearMultiLots) {
+      clearWeighingRows();
+    }
+  };
+
+  const handleSaveAsTodayRate = () => {
+    if (!canEditRates || baseVal <= 0) return;
+    updateDailyRates({
+      buyPrice24kXof: mode === 'buy' ? baseVal : shop.buyPrice24kXof,
+      sellPrice24kXof: mode === 'sell' ? baseVal : shop.sellPrice24kXof,
+      worldGoldUsdOz: shop.worldGoldUsdOz,
+      usdToXof: shop.usdToXof,
+      eurToXof: shop.eurToXof,
+      marginPercent: shop.marginPercent,
+      alertThresholdXof: shop.alertThresholdXof,
+    });
+    setRateSavedFeedback(true);
+    if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
+    rateTimerRef.current = setTimeout(() => setRateSavedFeedback(false), 1800);
   };
 
   const handleAddToTable = () => {
@@ -136,13 +312,125 @@ export function CalculatorView() {
       lossPercent: lossVal,
       pureGrams: calc.pureGrams,
     });
+    // Clear lot weight/purity immediately so the user can weigh Lot N+1 right away
+    setWeightInput('');
+    setWaterInput('');
+    setManualCaratInput('');
+    setSaveError(null);
     setAddedFeedback(true);
     if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
     addedTimerRef.current = setTimeout(() => setAddedFeedback(false), 1200);
   };
 
-  const handleSaveAsTransaction = () => {
-    if (calc.weightGrams <= 0 || calc.carat <= 0) return;
+  const commitTransactionFromSnapshot = (snap: ConverterSnapshot, clearMultiLots: boolean) => {
+    setSaveError(null);
+    const trimmedInputName = clientName.trim();
+    if (!payFull && !trimmedInputName) {
+      setSaveError('Entrez le nom du client pour enregistrer un paiement partiel / crédit.');
+      return;
+    }
+    const effectiveName = trimmedInputName || 'Client comptoir';
+    const matchedClient = clients.find(
+      (c) => c.name.toLowerCase() === effectiveName.toLowerCase()
+    );
+
+    const effectiveTotal = Math.round(snap.totalXof);
+    const advanceDeductedXof =
+      mode === 'buy' && deductAdvance && matchedClient && matchedClient.balanceXof > 0
+        ? Math.min(matchedClient.balanceXof, effectiveTotal)
+        : 0;
+    const effectivePaid = payFull
+      ? effectiveTotal
+      : Math.min(
+          effectiveTotal,
+          advanceDeductedXof + Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0)
+        );
+
+    if (effectivePaid > effectiveTotal) {
+      setSaveError('Le montant payé ne peut pas dépasser le montant total.');
+      return;
+    }
+
+    if (mode === 'sell' && snap.netPureGrams > availablePureForForm + 0.001 && !allowNegativeStock) {
+      setSaveError(t(lang, 'insufficientStockWarn'));
+      return;
+    }
+
+    const originalTotalAmount =
+      currency === 'XOF'
+        ? effectiveTotal
+        : Number((effectiveTotal / activeExchangeRateToXof).toFixed(2));
+    const originalPaidAmount =
+      currency === 'XOF'
+        ? effectivePaid
+        : Number((effectivePaid / activeExchangeRateToXof).toFixed(2));
+
+    const parsed = TransactionInputSchema.safeParse({
+      type: mode,
+      clientId: matchedClient?.id,
+      clientName: effectiveName,
+      goldForm: snap.goldForm || goldForm,
+      grossWeightGrams: snap.grossGrams,
+      purityThousandths: snap.purityThousandths,
+      lossPercent: snap.lossPercent,
+      unitPriceXof: snap.pricePerGram24kXof,
+      totalXof: effectiveTotal,
+      paidXof: effectivePaid,
+      paymentMethod,
+      currency,
+      exchangeRateToXof: activeExchangeRateToXof,
+      originalTotalAmount,
+      originalPaidAmount,
+      advanceDeductedXof,
+      txDate: new Date().toISOString(),
+      notes: snap.notesHint,
+    });
+
+    if (!parsed.success) {
+      setSaveError(parsed.error.issues[0]?.message || 'Vérifiez les champs saisis.');
+      return;
+    }
+
+    addConverterSnapshot(snap);
+    const snapCarat = snap.carat ?? (snap.purityThousandths / 1000) * 24;
+    const tx = createTransaction({
+      type: mode,
+      clientId: matchedClient?.id,
+      clientName: effectiveName,
+      goldForm: snap.goldForm || goldForm,
+      grossWeightGrams: snap.grossGrams,
+      waterWeightGrams: snap.waterGrams,
+      density: snap.density,
+      carat: Number(snapCarat.toFixed(2)),
+      purityThousandths: snap.purityThousandths,
+      pureWeightGrams: snap.grossGrams * (snapCarat / 24),
+      lossPercent: snap.lossPercent,
+      netPureWeightGrams: snap.netPureGrams,
+      unitPriceXof: snap.pricePerGram24kXof,
+      totalXof: effectiveTotal,
+      paidXof: effectivePaid,
+      remainingXof: Math.max(0, effectiveTotal - effectivePaid),
+      paymentMethod,
+      currency,
+      exchangeRateToXof: activeExchangeRateToXof,
+      originalTotalAmount,
+      originalPaidAmount,
+      advanceDeductedXof: advanceDeductedXof > 0 ? advanceDeductedXof : undefined,
+      txDate: new Date().toISOString(),
+      notes: snap.notesHint,
+    });
+
+    setLastSavedTx(tx);
+    resetAfterLotSave(clearMultiLots);
+    triggerDirectPrint(tx);
+  };
+
+  const handleSaveDirect = () => {
+    if (isMultiLotReadyOnly) {
+      handleSaveAllTableDirect();
+      return;
+    }
+    if (calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0 || isCaratOutOfRange) return;
     const snap: ConverterSnapshot = {
       id: generateSafeId('conv'),
       timestamp: new Date().toISOString(),
@@ -163,12 +451,10 @@ export function CalculatorView() {
       totalUsd,
       totalEur,
     };
-    addConverterSnapshot(snap);
-    setPrefillTransaction(snap);
-    setNewTransactionModalOpen(true, mode);
+    commitTransactionFromSnapshot(snap, false);
   };
 
-  const handleSaveAllTableAsTransaction = () => {
+  const handleSaveAllTableDirect = () => {
     if (weighingRows.length === 0) return;
     const agg = aggregateWeighingLots(weighingRows, baseVal);
     const snap: ConverterSnapshot = {
@@ -192,31 +478,87 @@ export function CalculatorView() {
       totalEur: agg.totalAmountXof / (shop.eurToXof || 655.957),
       notesHint: agg.notesHint,
     };
-    addConverterSnapshot(snap);
-    setPrefillTransaction(snap);
-    setNewTransactionModalOpen(true, mode);
+    commitTransactionFromSnapshot(snap, true);
   };
 
-  const tableTotalWeight = weighingRows.reduce((s, r) => s + r.weightGrams, 0);
-  const tableTotalAmount = weighingRows.reduce((s, r) => s + r.totalXof, 0);
+  const clientQuery = clientName.trim().toLowerCase();
+  const exactClientMatch = clients.some((c) => c.name.toLowerCase() === clientQuery);
+  const preferredKind = mode === 'sell' ? 'buyer' : 'seller';
+  const clientSuggestions =
+    !exactClientMatch && clients.length > 0
+      ? [...clients]
+          .sort((a, b) => {
+            const aScore = a.kind === preferredKind || a.kind === 'both' ? 0 : 1;
+            const bScore = b.kind === preferredKind || b.kind === 'both' ? 0 : 1;
+            return aScore - bScore;
+          })
+          .filter((c) => !clientQuery || c.name.toLowerCase().includes(clientQuery))
+          .slice(0, 3)
+      : [];
+
+  const sortedHistoryTxs = useMemo(
+    () =>
+      [...transactions].sort(
+        (a, b) => new Date(b.txDate).getTime() - new Date(a.txDate).getTime()
+      ),
+    [transactions]
+  );
+
+  const canSaveSingle =
+    calc.weightGrams > 0 && baseVal > 0 && calc.carat > 0 && !isCaratOutOfRange;
+  const canSaveAction = isMultiLotReadyOnly ? weighingRows.length > 0 : canSaveSingle;
 
   const nextStepHint =
-    baseVal <= 0
-      ? 'Étape 1 : Entrez votre prix du 24K.'
+    isMultiLotReadyOnly
+      ? `${weighingRows.length} lot${weighingRows.length > 1 ? 's' : ''} prêt${weighingRows.length > 1 ? 's' : ''} à valider ci-dessous.`
+      : baseVal <= 0
+      ? '1. Entrez le prix du 24K'
       : rawWeightVal <= 0
-      ? 'Étape 2 : Entrez le poids pesé.'
+      ? '2. Entrez le poids pesé'
       : isCaratOutOfRange
-      ? 'Étape 3 : Le carat doit être compris entre 1 et 24.'
+      ? '3. Carat invalide (1 à 24)'
       : calc.carat <= 0
-      ? purityMode === 'water'
-        ? "Étape 3 : Entrez le poids dans l'eau pour trouver le carat."
-        : 'Étape 3 : Choisissez un carat (24K, 22K, 18K...).'
+      ? "3. Entrez le poids dans l'eau ou choisissez le carat"
       : null;
+
+  const visibleLastSavedTx =
+    lastSavedTx && transactions.some((tx) => tx.id === lastSavedTx.id) ? lastSavedTx : null;
 
   return (
     <div className="space-y-3">
+      {visibleLastSavedTx && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">
+            <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <span>
+              {visibleLastSavedTx.type === 'buy' ? 'Achat' : 'Vente'}{' '}
+              {visibleLastSavedTx.receiptNumber} enregistré ·{' '}
+              <span className="font-mono">{formatXof(visibleLastSavedTx.totalXof)}</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => triggerDirectPrint(visibleLastSavedTx)}
+              className="min-h-[34px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Réimprimer
+            </button>
+            <button
+              type="button"
+              onClick={() => generateReceiptPdf(visibleLastSavedTx, shop, lang, 'a4')}
+              className="min-h-[34px] px-2.5 rounded-lg border border-emerald-400 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 text-xs font-bold flex items-center gap-1"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              PDF
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        {/* Left: Guided 3-Step Input Form */}
+        {/* Left: Direct 3-Step Weighing Form (no hidden accordions) */}
         <div className="lg:col-span-7 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
           <div className="space-y-3">
             {/* Operation Type + Reset */}
@@ -248,12 +590,52 @@ export function CalculatorView() {
 
               <button
                 type="button"
-                onClick={handleClear}
+                onClick={handleClearAll}
                 className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
               >
                 <Eraser className="w-4 h-4" />
                 <span>{t(lang, 'clear')}</span>
               </button>
+            </div>
+
+            {/* Direct Gold Form + Optional Loss % (1-tap, no Options accordion needed) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex-1 grid grid-cols-4 gap-1.5 min-w-[230px]">
+                {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setGoldForm(f)}
+                    className={`min-h-[36px] px-2 rounded-xl border text-xs font-semibold truncate transition-colors ${
+                      goldForm === f
+                        ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 font-bold'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                    }`}
+                  >
+                    {labelGoldForm(f, lang)}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <label
+                  htmlFor="calc-loss-input"
+                  className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap"
+                >
+                  Perte %
+                </label>
+                <input
+                  id="calc-loss-input"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  min="0"
+                  max="50"
+                  value={lossInput}
+                  onChange={(e) => setLossInput(e.target.value)}
+                  placeholder="0"
+                  className="w-16 min-h-[36px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 font-mono text-xs sm:text-sm font-bold text-center text-slate-950 dark:text-white"
+                />
+              </div>
             </div>
 
             {/* Step 1 & Step 2: Price 24K + Weight */}
@@ -263,7 +645,7 @@ export function CalculatorView() {
                   <label className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
                     1. Prix du 24K (FCFA / g)
                   </label>
-                  {savedModeRate > 0 && baseVal !== savedModeRate && (
+                  {savedModeRate > 0 && baseVal !== savedModeRate ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -274,6 +656,18 @@ export function CalculatorView() {
                     >
                       Tarif jour : {formatXof(savedModeRate)}
                     </button>
+                  ) : (
+                    canEditRates &&
+                    baseVal > 0 &&
+                    baseVal !== savedModeRate && (
+                      <button
+                        type="button"
+                        onClick={handleSaveAsTodayRate}
+                        className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline whitespace-nowrap"
+                      >
+                        {rateSavedFeedback ? 'Tarif mémorisé' : 'Fixer tarif jour'}
+                      </button>
+                    )
                   )}
                 </div>
                 <input
@@ -296,18 +690,55 @@ export function CalculatorView() {
                   <label className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
                     2. Poids pesé
                   </label>
-                  <select
-                    aria-label={t(lang, 'unitLabel')}
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value as GoldUnit)}
-                    className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700"
-                  >
-                    {UNIT_OPTIONS.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-1">
+                    {(scaleCapabilities.serial || scaleCapabilities.bluetooth) &&
+                      (scaleConnected ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDisconnectScale()}
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
+                        >
+                          {t(lang, 'scaleDisconnect')}
+                        </button>
+                      ) : (
+                        <>
+                          {scaleCapabilities.serial && (
+                            <button
+                              type="button"
+                              onClick={() => void handleConnectScale('serial')}
+                              title={t(lang, 'scaleConnectUsb')}
+                              className="text-[11px] font-bold px-1.5 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1"
+                            >
+                              <Usb className="w-3 h-3" />
+                              <span className="hidden sm:inline">USB</span>
+                            </button>
+                          )}
+                          {scaleCapabilities.bluetooth && (
+                            <button
+                              type="button"
+                              onClick={() => void handleConnectScale('ble')}
+                              title={t(lang, 'scaleConnectBle')}
+                              className="text-[11px] font-bold px-1.5 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1"
+                            >
+                              <Bluetooth className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                              <span className="hidden sm:inline">BLE</span>
+                            </button>
+                          )}
+                        </>
+                      ))}
+                    <select
+                      aria-label={t(lang, 'unitLabel')}
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value as GoldUnit)}
+                      className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700"
+                    >
+                      {UNIT_OPTIONS.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <input
                   type="number"
@@ -319,46 +750,91 @@ export function CalculatorView() {
                   placeholder="0,00"
                   className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                 />
+                {scaleStatus && (
+                  <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 mt-1">
+                    {scaleStatus}
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Step 3: Clear Choice Between Known Carat OR Water Weighing */}
+            {/* Direct Water Weighing Row right below Price 24K & Weight */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  aria-label="Poids dans l'eau (g)"
+                  value={waterInput}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setWaterInput(val);
+                    if (val.trim() !== '') setManualCaratInput('');
+                  }}
+                  placeholder="Poids dans l'eau (g) — Ex : 1,25"
+                  className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
+                />
+
+                <div className="min-h-[42px] px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+                    Carat détecté
+                  </span>
+                  <span className="font-mono text-sm font-bold text-amber-800 dark:text-amber-400 tabular-nums">
+                    {calc.density > 0
+                      ? `${calc.carat.toFixed(1).replace('.', ',')} K (${calc.density.toFixed(2).replace('.', ',')})`
+                      : 'En attente...'}
+                  </span>
+                </div>
+              </div>
+              {calc.density > 0 && (
+                <div className="flex items-center justify-end gap-1.5 text-xs">
+                  <span className="text-slate-500">Lecture :</span>
+                  <button
+                    type="button"
+                    onClick={() => setUseStandardDesignation(false)}
+                    className={`min-h-[28px] px-2.5 rounded-lg font-semibold ${
+                      !useStandardDesignation
+                        ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Exact (0,1K)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseStandardDesignation(true)}
+                    className={`min-h-[28px] px-2.5 rounded-lg font-semibold ${
+                      useStandardDesignation
+                        ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Standard ({calc.standardDesignation ? calc.standardDesignation.label : '—'})
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Step 3: Direct Carat Presets or Exact Carat Input */}
             <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-                  3. Comment mesurer la pureté ?
+                  3. Ou choisissez le carat direct
                 </span>
-                <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setPurityMode('carat')}
-                    className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                      purityMode === 'carat'
-                        ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    <Scale className="w-3.5 h-3.5" />
-                    <span>Je connais le carat</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPurityMode('water')}
-                    className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                      purityMode === 'water'
-                        ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    <Droplets className="w-3.5 h-3.5" />
-                    <span>Peser dans l&apos;eau</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBareme(!showBareme)}
+                  className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+                >
+                  {showBareme ? 'Masquer barème' : 'Barème 24–10K'}
+                </button>
               </div>
 
-              {purityMode === 'carat' ? (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-5 gap-1.5">
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                  <div className="sm:col-span-7 grid grid-cols-5 gap-1.5">
                     {[24, 22, 21, 18, 14].map((c) => {
                       const isSelected =
                         manualCaratInput.trim() !== '' &&
@@ -368,7 +844,10 @@ export function CalculatorView() {
                         <button
                           key={c}
                           type="button"
-                          onClick={() => setManualCaratInput(String(c))}
+                          onClick={() => {
+                            setWaterInput('');
+                            setManualCaratInput(String(c));
+                          }}
                           className={`min-h-[40px] rounded-xl border font-mono text-sm font-bold transition-colors ${
                             isSelected
                               ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
@@ -381,167 +860,66 @@ export function CalculatorView() {
                     })}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Ou entrez un carat exact (entre 1 et 24)
-                    </label>
+                  <div className="sm:col-span-5">
                     <input
                       type="number"
                       inputMode="decimal"
                       step="any"
                       min="1"
                       max="24"
+                      aria-label="Carat exact entre 1 et 24"
                       value={manualCaratInput}
-                      onChange={(e) => setManualCaratInput(e.target.value)}
-                      placeholder="Ex : 22 ou 21,5"
-                      className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setManualCaratInput(val);
+                        if (val.trim() !== '') setWaterInput('');
+                      }}
+                      placeholder="Carat exact (1–24)"
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
                     />
-                    {isCaratOutOfRange && (
-                      <p className="text-xs font-semibold text-red-700 dark:text-red-400 mt-1">
-                        Le carat doit être compris entre 1 et 24.
-                      </p>
-                    )}
                   </div>
                 </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Entrez le poids mesuré dans l&apos;eau (g) pour calculer automatiquement le carat.
+                {isCaratOutOfRange && (
+                  <p className="text-xs font-semibold text-red-700 dark:text-red-400 mt-1">
+                    Le carat doit être compris entre 1 et 24.
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
-                      value={waterInput}
-                      onChange={(e) => setWaterInput(e.target.value)}
-                      placeholder="Poids dans l'eau (g) — Ex : 1,25"
-                      className="w-full min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
-                    />
-
-                    <div className="min-h-[40px] px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-amber-950 dark:text-amber-200">
-                        Carat détecté
-                      </span>
-                      <span className="font-mono text-sm font-bold text-amber-800 dark:text-amber-400 tabular-nums">
-                        {calc.density > 0
-                          ? `${calc.carat.toFixed(1).replace('.', ',')} K (dens. ${calc.density.toFixed(2).replace('.', ',')})`
-                          : 'En attente...'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Collapsible Advanced Options */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setShowOptions(!showOptions)}
-                className="min-h-[32px] flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
-              >
-                {showOptions ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                <span>
-                  Options ({labelGoldForm(goldForm, lang)} · Perte {lossVal}%)
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowBareme(!showBareme)}
-                className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
-              >
-                {showBareme ? 'Masquer barème' : 'Voir barème 24–10K'}
-              </button>
-            </div>
-
-            {showOptions && (
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-2.5">
-                <div>
-                  <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    Forme de l&apos;or
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setGoldForm(f)}
-                        className={`min-h-[36px] px-3 rounded-lg border text-xs font-semibold ${
-                          goldForm === f
-                            ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 font-bold'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {labelGoldForm(f, lang)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      Perte à la fonte (%)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      max="50"
-                      value={lossInput}
-                      onChange={(e) => setLossInput(e.target.value)}
-                      placeholder="0"
-                      className="w-20 min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold"
-                    />
-                  </div>
-
-                  {purityMode === 'water' && calc.density > 0 && (
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span className="text-slate-500">Barème :</span>
-                      <button
-                        type="button"
-                        onClick={() => setUseStandardDesignation(false)}
-                        className={`min-h-[32px] px-2.5 rounded-lg font-semibold ${
-                          !useStandardDesignation
-                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Exact (0,1K)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUseStandardDesignation(true)}
-                        className={`min-h-[32px] px-2.5 rounded-lg font-semibold ${
-                          useStandardDesignation
-                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Standard ({calc.standardDesignation ? calc.standardDesignation.label : '—'})
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+          {/* Multi-lot button right under the inputs */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {weighingRows.length > 0
+                ? `${weighingRows.length} lot${weighingRows.length > 1 ? 's' : ''} en attente (${formatXof(tableTotalAmount)})`
+                : 'Plusieurs lots pour un même client ?'}
+            </span>
+            <button
+              type="button"
+              onClick={handleAddToTable}
+              disabled={!canSaveSingle}
+              className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700"
+            >
+              {addedFeedback ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{addedFeedback ? t(lang, 'rowAdded') : 'Ajouter au lot'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Right: Result Summary & Actions */}
+        {/* Right: Result + Direct 1-Screen Validation (Zero Modal Va-et-Vient) */}
         <div className="lg:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white flex flex-col justify-between gap-3">
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div>
               <p className="text-xs font-medium text-slate-400">
                 {mode === 'buy' ? 'Montant à payer (Achat)' : 'Montant à encaisser (Vente)'}
               </p>
-              <p className="text-3xl sm:text-4xl font-bold font-mono tracking-tight mt-0.5 text-white tabular-nums leading-tight">
-                {Math.round(calc.totalXof).toLocaleString('fr-FR')}
+              <p className="text-3xl font-bold font-mono tracking-tight mt-0.5 text-white tabular-nums leading-tight">
+                {Math.round(activeTotalXof).toLocaleString('fr-FR')}
                 <span className="text-base font-semibold text-amber-400 ml-2">FCFA</span>
               </p>
               <p className="text-xs font-mono text-slate-400 tabular-nums mt-0.5">
@@ -555,74 +933,240 @@ export function CalculatorView() {
               </p>
             </div>
 
-            <div className="divide-y divide-slate-800 border-y border-slate-800 text-sm">
-              <div className="py-2 flex items-center justify-between gap-2">
-                <span className="text-slate-400">Carat &amp; Pureté</span>
-                <span className="font-mono font-bold text-amber-400 tabular-nums">
-                  {calc.carat > 0
-                    ? `${calc.carat.toFixed(1).replace('.', ',')} K · ${Math.round(calc.purityThousandths)}‰`
+            <div className="grid grid-cols-3 gap-2 py-2 border-y border-slate-800 text-xs">
+              <div>
+                <p className="text-slate-400">Carat</p>
+                <p className="font-mono font-bold text-amber-400 tabular-nums mt-0.5">
+                  {isMultiLotReadyOnly && multiLotAgg
+                    ? `${multiLotAgg.weightedCarat.toFixed(1).replace('.', ',')} K`
+                    : calc.carat > 0
+                    ? `${calc.carat.toFixed(1).replace('.', ',')} K`
                     : '—'}
-                </span>
+                </p>
               </div>
-              <div className="py-2 flex items-center justify-between gap-2">
-                <span className="text-slate-400">Prix pour 1 gramme</span>
-                <span className="font-mono font-bold text-emerald-400 tabular-nums">
+              <div>
+                <p className="text-slate-400">Prix / g</p>
+                <p className="font-mono font-bold text-emerald-400 tabular-nums mt-0.5">
                   {calc.unitPriceForCaratXof > 0
-                    ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA/g`
+                    ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')}`
                     : '—'}
-                </span>
+                </p>
               </div>
-              <div className="py-2 flex items-center justify-between gap-2">
-                <span className="text-slate-400">Poids pesé · Or fin</span>
-                <span className="font-mono font-semibold text-white tabular-nums">
-                  {formatGrams(calc.weightGrams, 2)} ·{' '}
-                  <span className="text-amber-300">{formatGrams(calc.pureGrams, 2)}</span>
-                </span>
+              <div>
+                <p className="text-slate-400">Or fin</p>
+                <p className="font-mono font-bold text-white tabular-nums mt-0.5">
+                  {formatGrams(activePureGrams, 2)}
+                </p>
               </div>
-              {calc.density > 0 && (
-                <div className="py-2 flex items-center justify-between gap-2">
-                  <span className="text-slate-400">Densité mesurée</span>
-                  <span className="font-mono font-semibold text-white tabular-nums">
-                    {calc.density.toFixed(3).replace('.', ',')}
-                  </span>
+            </div>
+
+            {/* Direct Client & Payment on the same screen */}
+            <div className="space-y-2 pt-0.5">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="calc-client-name"
+                    className="text-xs font-semibold text-slate-300"
+                  >
+                    {mode === 'sell' ? t(lang, 'clientOrBuyer') : t(lang, 'supplierOrMiner')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setClientName('Client comptoir')}
+                    className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline"
+                  >
+                    Client comptoir
+                  </button>
+                </div>
+                <input
+                  id="calc-client-name"
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => {
+                    setSaveError(null);
+                    setClientName(e.target.value);
+                  }}
+                  placeholder="Nom (ou vide = Client comptoir)"
+                  className="w-full min-h-[38px] px-3 rounded-xl border border-slate-700 bg-slate-900 text-xs sm:text-sm font-semibold text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                />
+                {clientSuggestions.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {clientSuggestions.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setClientName(c.name)}
+                        className="min-h-[26px] px-2 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-medium text-slate-200 hover:border-amber-500"
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Currency + Payment Method */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-400">
+                  {t(lang, 'currencyLabel')}
+                </span>
+                <div className="flex items-center gap-1">
+                  {(['XOF', 'USD', 'EUR'] as CurrencyCode[]).map((cur) => (
+                    <button
+                      key={cur}
+                      type="button"
+                      onClick={() => setCurrency(cur)}
+                      className={`min-h-[26px] px-2 rounded-md text-[11px] font-bold transition-colors ${
+                        currency === cur
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-900 border border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {cur === 'XOF' ? 'FCFA' : cur}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {currency !== 'XOF' && activeTotalXof > 0 && (
+                <p className="text-[11px] font-mono text-amber-300 text-right">
+                  {formatCurrency(activeTotalXof / activeExchangeRateToXof, currency)} (1 {currency} ={' '}
+                  {Math.round(activeExchangeRateToXof)} F)
+                </p>
+              )}
+
+              {availableAdvanceXof > 0 && (
+                <div className="p-2 rounded-xl bg-amber-950/60 border border-amber-700 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-amber-200">
+                      Avance terrain : {formatXof(availableAdvanceXof)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDeductAdvance((v) => !v)}
+                      className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
+                        deductAdvance
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'border border-amber-500 text-amber-300'
+                      }`}
+                    >
+                      {deductAdvance ? 'Déduite ✓' : t(lang, 'advanceDeductBtn')}
+                    </button>
+                  </div>
+                  {deductAdvance && activeTotalXof > 0 && (
+                    <p className="text-[11px] font-mono text-emerald-300">
+                      Net à verser en caisse :{' '}
+                      {formatXof(Math.max(0, paidNum - activeAdvanceDeductedXof))}
+                    </p>
+                  )}
                 </div>
               )}
-            </div>
-          </div>
 
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={handleSaveAsTransaction}
-              disabled={calc.weightGrams <= 0 || calc.carat <= 0 || isCaratOutOfRange}
-              className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.99] transition-all"
-            >
-              <Receipt className="w-4 h-4 shrink-0" />
-              <span>
-                {mode === 'buy'
-                  ? 'Enregistrer l’achat & Imprimer'
-                  : 'Enregistrer la vente & Imprimer'}
-              </span>
-            </button>
+              <div className="grid grid-cols-4 gap-1">
+                {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => {
+                  const shortLabel =
+                    m === 'cash'
+                      ? 'Espèces'
+                      : m === 'orange_money'
+                      ? 'Orange'
+                      : m === 'moov_money'
+                      ? 'Moov'
+                      : 'Banque';
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setPaymentMethod(m)}
+                      className={`min-h-[34px] px-1.5 rounded-lg border text-[11px] font-bold truncate transition-colors ${
+                        paymentMethod === m
+                          ? 'bg-amber-500 text-slate-950 border-amber-500'
+                          : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <button
-              type="button"
-              onClick={handleAddToTable}
-              disabled={calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0 || isCaratOutOfRange}
-              className="w-full min-h-[40px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm px-4 flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 transition-colors"
-            >
-              {addedFeedback ? (
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-              ) : (
-                <Plus className="w-4 h-4 shrink-0" />
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaveError(null);
+                    setPayFull(!payFull);
+                  }}
+                  className="text-amber-400 hover:text-amber-300 font-semibold underline"
+                >
+                  {payFull ? 'Paiement partiel / crédit ?' : 'Tout solder'}
+                </button>
+                <span className="font-mono text-slate-300">
+                  {payFull ? 'Soldé' : `Reste : ${formatXof(remaining)}`}
+                </span>
+              </div>
+
+              {!payFull && (
+                <input
+                  type="number"
+                  min="0"
+                  max={Math.max(0, Math.round(activeTotalXof - activeAdvanceDeductedXof))}
+                  value={paidInput}
+                  onChange={(e) => {
+                    setSaveError(null);
+                    setPaidInput(e.target.value);
+                  }}
+                  placeholder={
+                    activeAdvanceDeductedXof > 0
+                      ? 'Espèces en plus de l’avance (FCFA)'
+                      : "Montant payé aujourd'hui (FCFA)"
+                  }
+                  className="w-full min-h-[38px] px-3 rounded-xl border border-slate-700 bg-slate-900 font-mono text-sm font-bold text-white placeholder:text-slate-500"
+                />
               )}
-              <span>
-                {addedFeedback
-                  ? t(lang, 'rowAdded')
-                  : 'Ajouter ce lot à une pesée multiple'}
-              </span>
-            </button>
+            </div>
+
+            {isInsufficientStock && (
+              <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-700 space-y-1">
+                <div className="flex items-start gap-1.5 text-xs font-semibold text-red-200">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>
+                    Stock {labelGoldForm(activeGoldForm, lang)} insuffisant ({formatGrams(availablePureForForm)} disp.)
+                  </span>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-red-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowNegativeStock}
+                    onChange={(e) => setAllowNegativeStock(e.target.checked)}
+                    className="rounded border-red-400"
+                  />
+                  <span>{t(lang, 'confirmNegativeStock')}</span>
+                </label>
+              </div>
+            )}
+
+            {saveError && (
+              <p className="text-xs font-bold text-red-300 bg-red-950/60 border border-red-800 rounded-lg px-2.5 py-1.5">
+                {saveError}
+              </p>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={handleSaveDirect}
+            disabled={!canSaveAction || (isInsufficientStock && !allowNegativeStock)}
+            className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.99] transition-all"
+          >
+            <Receipt className="w-4 h-4 shrink-0" />
+            <span>
+              {isMultiLotReadyOnly
+                ? `Valider ${weighingRows.length} lot${weighingRows.length > 1 ? 's' : ''} & Imprimer`
+                : mode === 'buy'
+                ? 'Enregistrer achat & Imprimer'
+                : 'Enregistrer vente & Imprimer'}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -709,7 +1253,7 @@ export function CalculatorView() {
                             key={step.carat}
                             type="button"
                             onClick={() => {
-                              setPurityMode('carat');
+                              setWaterInput('');
                               setManualCaratInput(step.carat.toFixed(1));
                             }}
                             title={`Appliquer ${step.carat.toFixed(2).replace('.', ',')} carats`}
@@ -763,7 +1307,7 @@ export function CalculatorView() {
                 Pesée multiple ({weighingRows.length} lot{weighingRows.length > 1 ? 's' : ''})
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Total groupé pour un même client
+                Total groupé · utilisez le client et paiement ci-dessus puis validez.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -776,8 +1320,9 @@ export function CalculatorView() {
               </button>
               <button
                 type="button"
-                onClick={handleSaveAllTableAsTransaction}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold whitespace-nowrap"
+                onClick={handleSaveAllTableDirect}
+                disabled={isInsufficientStock && !allowNegativeStock}
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold whitespace-nowrap disabled:opacity-40"
               >
                 Valider tout ({formatXof(tableTotalAmount)})
               </button>
@@ -849,6 +1394,17 @@ export function CalculatorView() {
           </div>
         </div>
       )}
+
+      {/* Collapsible History List Button (view, reprint, or delete operations) */}
+      <QuickHistoryPanel
+        transactions={sortedHistoryTxs}
+        lang={lang}
+        canDelete={canDeleteRecords}
+        onPrint={(tx) => triggerDirectPrint(tx)}
+        onDeleteOne={deleteTransaction}
+        onDeleteAll={deleteTransactionsBulk}
+        onOpenFullHistory={() => setActiveTab('history')}
+      />
     </div>
   );
 }
