@@ -60,7 +60,6 @@ export function StockView() {
     jewelry: String(shop.minStockThresholds?.jewelry ?? ''),
   });
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
-  const [movementType, setMovementType] = useState<'adjustment' | 'smelting'>('adjustment');
   const [grossDelta, setGrossDelta] = useState('');
   const [pureDelta, setPureDelta] = useState('');
   const [reason, setReason] = useState('');
@@ -148,7 +147,7 @@ export function StockView() {
     }
     const parsed = StockAdjustmentSchema.safeParse({
       goldForm,
-      movementType,
+      movementType: 'adjustment',
       grossDeltaGrams: gNum,
       pureDeltaGrams: pNum,
       reason,
@@ -1102,7 +1101,7 @@ export function StockView() {
 
           {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <select
               disabled={!canAdjustStock}
               value={goldForm}
@@ -1114,15 +1113,6 @@ export function StockView() {
                   {labelGoldForm(f, lang)}
                 </option>
               ))}
-            </select>
-            <select
-              disabled={!canAdjustStock}
-              value={movementType}
-              onChange={(e) => setMovementType(e.target.value as 'adjustment' | 'smelting')}
-              className="min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-            >
-              <option value="adjustment">Ajustement inventaire</option>
-              <option value="smelting">Fonte / Transformation</option>
             </select>
             <input
               type="number"

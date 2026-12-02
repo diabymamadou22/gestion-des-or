@@ -1,4 +1,10 @@
-import type { GoldForm, Language, PaymentMethod, SupplyCategory } from '../types/domain';
+import type {
+  ExpenseCategory,
+  GoldForm,
+  Language,
+  PaymentMethod,
+  SupplyCategory,
+} from '../types/domain';
 
 export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   fr: {
@@ -110,9 +116,18 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     backupJson: 'Exporter sauvegarde (JSON)',
     restoreJson: 'Importer sauvegarde',
     installApp: 'Installer',
-    installIosTitle: "Installer SanuGold sur l'iPhone",
+    installAppShort: 'App',
+    installIosTitle: "Installer l'application sur iPhone / iPad",
     installIosStep1: "Appuyez sur le bouton Partager en bas ou en haut de Safari.",
-    installIosStep2: "Sélectionnez « Sur l'écran d'accueil » puis validez.",
+    installIosStep2: "Sélectionnez « Sur l'écran d'accueil » puis « Ajouter ».",
+    installIosStep3: "Ouvrez SanuGold depuis l'écran d'accueil : l'app démarre en plein écran sans barre web.",
+    installIosOpenInSafari: "Astuce iPhone : ouvrez d'abord ce lien dans Safari pour voir l'option « Sur l'écran d'accueil ».",
+    installAndroidTitle: "Installer l'application sur Android",
+    installAndroidStep1: "Appuyez sur le menu ⋮ en haut à droite de Chrome (ou ≡ dans Samsung Internet).",
+    installAndroidStep2: "Choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil ».",
+    installAndroidStep3: "Validez : SanuGold s'ouvre comme une vraie application Android, même hors ligne.",
+    installDirectBtn: "Lancer l'installation",
+    appInstalledStatus: "Mode application actif",
     understood: 'Compris',
     vaultStockTab: "Stock d'or",
     vaultCashTab: 'Caisse',
@@ -299,9 +314,18 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     backupJson: 'A mara (JSON)',
     restoreJson: 'A segin (JSON)',
     installApp: 'A bila telefon na',
-    installIosTitle: 'SanuGold bila iPhone kan',
+    installAppShort: 'App',
+    installIosTitle: 'SanuGold bila iPhone / iPad kan',
     installIosStep1: 'Safari duguma walima sanfɛ, i ka « Partager » digi.',
     installIosStep2: "« Sur l'écran d'accueil » sugandi ka sɔrɔ k'a labɛn.",
+    installIosStep3: "A dayɛlɛ i ka ekran kan: a bɛ kɛ i n'a fɔ aplikasion kɛnɛ.",
+    installIosOpenInSafari: "iPhone la: Safari kɔnɔ de i bɛ se k'a bila ekran kan.",
+    installAndroidTitle: 'SanuGold bila Android kan',
+    installAndroidStep1: 'Chrome sanfɛ kininbolo la, i ka « ⋮ » digi.',
+    installAndroidStep2: "« Installer l'application » walima « Ajouter à l'écran d'accueil » sugandi.",
+    installAndroidStep3: "A bɛɛ kɛra! A bɛ baara kɛ i n'a fɔ aplikasion yɛrɛ, hali rezo tɛ.",
+    installDirectBtn: 'A bila sisan',
+    appInstalledStatus: 'Aplikasion cogoya bɛ baara la',
     understood: 'N y’a faamu',
     vaultStockTab: 'Sanu Marayɔrɔ',
     vaultCashTab: 'Wari Kɛsu',
@@ -488,9 +512,18 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     backupJson: 'Export JSON',
     restoreJson: 'Restore JSON',
     installApp: 'Install App',
-    installIosTitle: 'Install SanuGold on iPhone',
-    installIosStep1: 'Tap the Share button in Safari toolbar.',
-    installIosStep2: 'Choose "Add to Home Screen" and confirm.',
+    installAppShort: 'App',
+    installIosTitle: 'Install App on iPhone / iPad',
+    installIosStep1: 'Tap the Share button in the Safari toolbar.',
+    installIosStep2: 'Choose "Add to Home Screen" and confirm "Add".',
+    installIosStep3: 'Launch SanuGold from your Home Screen to open in full-screen standalone mode.',
+    installIosOpenInSafari: 'iPhone tip: open this link in Apple Safari first to add it to your Home Screen.',
+    installAndroidTitle: 'Install App on Android',
+    installAndroidStep1: 'Tap the ⋮ menu in the top-right corner of Chrome (or ≡ in Samsung Internet).',
+    installAndroidStep2: 'Select "Install app" or "Add to Home screen".',
+    installAndroidStep3: 'Confirm: SanuGold opens like a native Android app and works offline.',
+    installDirectBtn: 'Install Now',
+    appInstalledStatus: 'Standalone app active',
     understood: 'Got it',
     vaultStockTab: 'Gold Stock',
     vaultCashTab: 'Cashbox',
@@ -745,3 +778,19 @@ export function labelClientKind(kind: 'seller' | 'buyer' | 'both', lang: Languag
   };
   return map[lang]?.[kind] ?? map.fr[kind];
 }
+
+export const EXPENSE_CATEGORY_LABELS_FR: Record<ExpenseCategory, string> = {
+  transport: 'Transport / Convoi',
+  salary: 'Salaires',
+  rent: 'Loyer comptoir',
+  security: 'Sécurité',
+  equipment: 'Matériel / Acide / Balance',
+  other: 'Autre dépense',
+};
+
+export const PAYMENT_CHANNEL_LABELS_FR: Record<PaymentMethod, string> = {
+  cash: 'Espèces (FCFA)',
+  orange_money: 'Orange Money',
+  moov_money: 'Moov Money',
+  bank: 'Banque',
+};

@@ -27,11 +27,37 @@ export default defineConfig(() => {
           theme_color: '#0f172a',
           background_color: '#0f172a',
           display: 'standalone',
-          orientation: 'portrait-primary',
+          display_override: ['standalone', 'minimal-ui'],
+          orientation: 'any',
+          prefer_related_applications: false,
+          categories: ['business', 'finance'],
           start_url: '/',
           scope: '/',
           id: '/',
           lang: 'fr',
+          shortcuts: [
+            {
+              name: 'Nouvel achat',
+              short_name: 'Achat',
+              description: "Enregistrer un achat d'or rapidement",
+              url: '/?action=buy',
+              icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Nouvelle vente',
+              short_name: 'Vente',
+              description: "Enregistrer une vente d'or rapidement",
+              url: '/?action=sell',
+              icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Caisse & Bilan',
+              short_name: 'Caisse',
+              description: 'Consulter la caisse et le bilan financier',
+              url: '/?tab=cash',
+              icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: 'pwa-192x192.png',

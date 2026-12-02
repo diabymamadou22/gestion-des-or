@@ -41,6 +41,7 @@ import { auth, testConnection } from '../services/firebaseClient';
 import { fetchLiveMarketRates, type FetchedMarketRates } from '../services/marketRateService';
 import { hashPinSalted, verifyPinHash } from '../utils/cryptoPin';
 import { computeClientSettlementPlan } from '../utils/financeMath';
+import { getAppleStatusBarStyle, getThemeColorHex } from '../utils/pwaHelpers';
 import {
   canAccessTab,
   getRoleLabel,
@@ -61,11 +62,10 @@ interface AppState extends LocalDatabaseSnapshot {
   lastSyncError: string | null;
   conflictsResolvedCount: number;
   storageQuotaWarning: boolean;
-  prefillTransactionFromConverter: ConverterSnapshot | null;
   editingTransaction: GoldTransaction | null;
   newTransactionModalOpen: boolean;
   roleModalOpen: boolean;
-  defaultTransactionType: TransactionType;
+  calculatorLaunchMode: TransactionType | null;
   printTransaction: GoldTransaction | null;
   printFormat: PrintFormat;
   weighingRows: WeighingLotRow[];
@@ -75,9 +75,9 @@ interface AppState extends LocalDatabaseSnapshot {
 
   // Navigation & UI
   setActiveTab: (tab: NavTab) => void;
-  setNewTransactionModalOpen: (open: boolean, defaultType?: TransactionType) => void;
+  setNewTransactionModalOpen: (open: boolean) => void;
   setRoleModalOpen: (open: boolean) => void;
-  setPrefillTransaction: (snap: ConverterSnapshot | null) => void;
+  setCalculatorLaunchMode: (mode: TransactionType | null) => void;
   setEditingTransaction: (tx: GoldTransaction | null) => void;
   triggerDirectPrint: (tx: GoldTransaction, format?: PrintFormat) => void;
   setPrintFormat: (format: PrintFormat) => void;
@@ -102,7 +102,6 @@ interface AppState extends LocalDatabaseSnapshot {
   verifyAdminPin: (pin: string) => boolean;
 
   // Business Mutations (Offline-first + Queue)
-  addConverterSnapshot: (snap: ConverterSnapshot) => void;
   updateShopSettings: (partial: Partial<ShopConfig>) => void;
   updateDailyRates: (params: {
     buyPrice24kXof: number;
@@ -278,6 +277,17 @@ const initialLocal = localRepo.load();
 function applyThemeToDom(theme: ThemeMode) {
   if (typeof document !== 'undefined') {
     document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', getThemeColorHex(theme));
+    }
+    const appleStatusMeta = document.querySelector(
+      'meta[name="apple-mobile-web-app-status-bar-style"]'
+    );
+    if (appleStatusMeta) {
+      appleStatusMeta.setAttribute('content', getAppleStatusBarStyle(theme));
+    }
   }
 }
 
@@ -327,11 +337,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   lastSyncError: null,
   conflictsResolvedCount: 0,
   storageQuotaWarning: false,
-  prefillTransactionFromConverter: null,
   editingTransaction: null,
   newTransactionModalOpen: false,
   roleModalOpen: false,
-  defaultTransactionType: 'buy',
+  calculatorLaunchMode: null,
   printTransaction: null,
   printFormat: initialLocal.shop.printFormat || 'a4',
 
@@ -339,19 +348,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => ({
       activeTab: canAccessTab(s.profile.role, activeTab) ? activeTab : 'calculator',
     })),
-  setNewTransactionModalOpen: (newTransactionModalOpen, defaultType) =>
+  setNewTransactionModalOpen: (newTransactionModalOpen) =>
     set((s) => ({
       newTransactionModalOpen,
-      defaultTransactionType: defaultType ?? s.defaultTransactionType,
       editingTransaction: newTransactionModalOpen ? s.editingTransaction : null,
     })),
   setRoleModalOpen: (roleModalOpen) => set({ roleModalOpen }),
-  setPrefillTransaction: (prefillTransactionFromConverter) =>
-    set({ prefillTransactionFromConverter, editingTransaction: null }),
+  setCalculatorLaunchMode: (calculatorLaunchMode) => set({ calculatorLaunchMode }),
   setEditingTransaction: (editingTransaction) =>
     set({
       editingTransaction,
-      prefillTransactionFromConverter: null,
       newTransactionModalOpen: Boolean(editingTransaction),
     }),
   triggerDirectPrint: (tx, format) => {
@@ -665,17 +671,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get();
     if (!state.adminPinHash) return true;
     return verifyPinHash(pin, state.adminPinHash);
-  },
-
-  addConverterSnapshot: (snap) => {
-    set((state) => {
-      const next = {
-        ...state,
-        converterHistory: [snap, ...state.converterHistory].slice(0, 20),
-      };
-      persistState(next);
-      return next;
-    });
   },
 
   updateShopSettings: (partial) => {
@@ -1066,7 +1061,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         clients: updatedClients,
         auditLogs: [audit, ...curr.auditLogs].slice(0, 200),
         syncQueue: queue,
-        prefillTransactionFromConverter: null,
       };
       const quotaWarn = persistState(next);
       return { ...next, storageQuotaWarning: quotaWarn };

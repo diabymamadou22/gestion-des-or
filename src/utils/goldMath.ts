@@ -8,30 +8,9 @@ export const UNIT_TO_GRAMS: Record<GoldUnit, number> = {
   mithqal: 4.25,
 };
 
-export interface CaratPreset {
-  label: string;
-  carat: number;
-  thousandths: number;
-  percent: number;
-}
-
-export const CARAT_PRESETS: CaratPreset[] = [
-  { label: '24K', carat: 24, thousandths: 999, percent: 99.9 },
-  { label: '22K', carat: 22, thousandths: 916, percent: 91.6 },
-  { label: '21K', carat: 21, thousandths: 875, percent: 87.5 },
-  { label: '18K', carat: 18, thousandths: 750, percent: 75.0 },
-  { label: '14K', carat: 14, thousandths: 585, percent: 58.5 },
-  { label: '10K', carat: 10, thousandths: 417, percent: 41.7 },
-];
-
 export function convertWeightToGrams(value: number, unit: GoldUnit): number {
   if (!Number.isFinite(value) || value < 0) return 0;
   return value * UNIT_TO_GRAMS[unit];
-}
-
-export function convertGramsToUnit(grams: number, unit: GoldUnit): number {
-  if (!Number.isFinite(grams) || grams < 0) return 0;
-  return grams / UNIT_TO_GRAMS[unit];
 }
 
 export function purityToCarats(thousandths: number): number {
@@ -40,66 +19,6 @@ export function purityToCarats(thousandths: number): number {
 
 export function caratsToPurity(carats: number): number {
   return Math.min(1000, Math.max(0, (carats / 24) * 1000));
-}
-
-export interface GoldCalculationInput {
-  weight: number;
-  unit: GoldUnit;
-  purityThousandths: number;
-  lossPercent: number;
-  pricePerGram24kXof: number;
-  usdToXof: number;
-  eurToXof: number;
-}
-
-export interface GoldCalculationResult {
-  grossGrams: number;
-  pureGrams: number;
-  lossGrams: number;
-  netPureGrams: number;
-  effectivePricePerGrossGramXof: number;
-  totalXof: number;
-  totalUsd: number;
-  totalEur: number;
-  equivalentCarats: number;
-  allUnits: Record<GoldUnit, number>;
-}
-
-export function calculateGoldValuation(input: GoldCalculationInput): GoldCalculationResult {
-  const grossGrams = convertWeightToGrams(input.weight, input.unit);
-  const clampedPurity = Math.min(1000, Math.max(0, input.purityThousandths));
-  const clampedLoss = Math.min(50, Math.max(0, input.lossPercent));
-
-  const pureGrams = grossGrams * (clampedPurity / 1000);
-  const lossGrams = pureGrams * (clampedLoss / 100);
-  const netPureGrams = Math.max(0, pureGrams - lossGrams);
-
-  const safePrice24k = Math.max(0, input.pricePerGram24kXof);
-  const totalXof = Math.round(netPureGrams * safePrice24k);
-  const effectivePricePerGrossGramXof =
-    grossGrams > 0 ? Math.round(totalXof / grossGrams) : 0;
-
-  const usdRate = input.usdToXof > 0 ? input.usdToXof : 615;
-  const eurRate = input.eurToXof > 0 ? input.eurToXof : 655.957;
-
-  return {
-    grossGrams,
-    pureGrams,
-    lossGrams,
-    netPureGrams,
-    effectivePricePerGrossGramXof,
-    totalXof,
-    totalUsd: totalXof / usdRate,
-    totalEur: totalXof / eurRate,
-    equivalentCarats: purityToCarats(clampedPurity),
-    allUnits: {
-      g: grossGrams,
-      kg: convertGramsToUnit(grossGrams, 'kg'),
-      oz: convertGramsToUnit(grossGrams, 'oz'),
-      tola: convertGramsToUnit(grossGrams, 'tola'),
-      mithqal: convertGramsToUnit(grossGrams, 'mithqal'),
-    },
-  };
 }
 
 export function formatXof(amount: number): string {

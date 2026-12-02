@@ -24,7 +24,6 @@ import { formatCurrency, formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelPaymentMethod, labelTransactionType, t } from '../../utils/i18n';
 import {
   buildWhatsappShareUrl,
-  exportTransactionsCsv,
   generateReceiptPdf,
 } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
@@ -332,14 +331,6 @@ export function HistoryView() {
                 <span>{t(lang, 'resetFilters')}</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => exportTransactionsCsv(filtered, [], shop.name)}
-              className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              Export CSV
-            </button>
 
             {canDeleteRecords && filtered.length > 0 && (
               <button

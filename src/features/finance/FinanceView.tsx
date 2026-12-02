@@ -14,20 +14,11 @@ import {
   getLocalDateKey,
 } from '../../utils/financeMath';
 import { formatCurrency, formatXof } from '../../utils/goldMath';
-import { t } from '../../utils/i18n';
+import { EXPENSE_CATEGORY_LABELS_FR as EXPENSE_LABELS, t } from '../../utils/i18n';
 import { exportTransactionsCsv, generateFinancialReportPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
 import { CashAdjustmentSchema, ExpenseInputSchema, parseLocaleNumber } from '../../utils/validation';
 import { SalesPerformanceChart } from './SalesPerformanceChart';
-
-const EXPENSE_LABELS: Record<ExpenseCategory, string> = {
-  transport: 'Transport / Convoi',
-  salary: 'Salaires',
-  rent: 'Loyer comptoir',
-  security: 'Sécurité',
-  equipment: 'Matériel / Acide / Balance',
-  other: 'Autre dépense',
-};
 
 export function FinanceView() {
   const transactions = useAppStore((s) => s.transactions);
@@ -728,7 +719,6 @@ export function FinanceView() {
         open={showBilanPreview}
         onClose={() => setShowBilanPreview(false)}
         shop={shop}
-        period={period}
         periodLabel={periodLabel}
         operatorName={operatorName}
         bilan={bilanMetrics}

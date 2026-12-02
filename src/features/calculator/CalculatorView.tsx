@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bluetooth,
   Check,
   Eraser,
   FileDown,
@@ -9,9 +8,7 @@ import {
   Printer,
   Receipt,
   Trash2,
-  Usb,
 } from 'lucide-react';
-import { QuickHistoryPanel } from '../../components/QuickHistoryPanel';
 import { useAppStore } from '../../store/useAppStore';
 import type {
   ConverterSnapshot,
@@ -31,12 +28,6 @@ import {
   formatXof,
   GOLD_BAREME_COLUMNS,
 } from '../../utils/goldMath';
-import {
-  connectBluetoothScale,
-  connectSerialScale,
-  getScaleHardwareCapabilities,
-  type ScaleConnectionHandle,
-} from '../../utils/hardwareScale';
 import { labelGoldForm, t } from '../../utils/i18n';
 import { generateReceiptPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
@@ -61,16 +52,13 @@ export function CalculatorView() {
   const addWeighingRow = useAppStore((s) => s.addWeighingRow);
   const removeWeighingRow = useAppStore((s) => s.removeWeighingRow);
   const clearWeighingRows = useAppStore((s) => s.clearWeighingRows);
-  const addConverterSnapshot = useAppStore((s) => s.addConverterSnapshot);
   const createTransaction = useAppStore((s) => s.createTransaction);
   const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
-  const deleteTransaction = useAppStore((s) => s.deleteTransaction);
-  const deleteTransactionsBulk = useAppStore((s) => s.deleteTransactionsBulk);
   const updateDailyRates = useAppStore((s) => s.updateDailyRates);
-  const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const calculatorLaunchMode = useAppStore((s) => s.calculatorLaunchMode);
+  const setCalculatorLaunchMode = useAppStore((s) => s.setCalculatorLaunchMode);
 
   const canEditRates = hasPermission(role, 'canEditRates');
-  const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
 
   const [mode, setMode] = useState<TransactionType>('buy');
   const [unit, setUnit] = useState<GoldUnit>(shop.defaultUnit || 'g');
@@ -96,12 +84,6 @@ export function CalculatorView() {
   const [lastSavedTx, setLastSavedTx] = useState<GoldTransaction | null>(null);
   const [rateSavedFeedback, setRateSavedFeedback] = useState<boolean>(false);
 
-  // Hardware scale state
-  const scaleCapabilities = useMemo(() => getScaleHardwareCapabilities(), []);
-  const scaleHandleRef = useRef<ScaleConnectionHandle | null>(null);
-  const [scaleConnected, setScaleConnected] = useState<boolean>(false);
-  const [scaleStatus, setScaleStatus] = useState<string | null>(null);
-
   const [showBareme, setShowBareme] = useState<boolean>(false);
   const [baremeRange, setBaremeRange] = useState<'low' | 'high'>('low');
   const [addedFeedback, setAddedFeedback] = useState<boolean>(false);
@@ -112,11 +94,15 @@ export function CalculatorView() {
     return () => {
       if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
       if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
-      if (scaleHandleRef.current) {
-        void scaleHandleRef.current.disconnect();
-      }
     };
   }, []);
+
+  useEffect(() => {
+    if (!calculatorLaunchMode) return;
+    setMode(calculatorLaunchMode);
+    baseEditedRef.current = false;
+    setCalculatorLaunchMode(null);
+  }, [calculatorLaunchMode, setCalculatorLaunchMode]);
 
   useEffect(() => {
     if (!baseEditedRef.current) {
@@ -214,40 +200,6 @@ export function CalculatorView() {
       : currency === 'EUR'
       ? shop.eurToXof || 655.957
       : 1;
-
-  const handleDisconnectScale = async () => {
-    if (scaleHandleRef.current) {
-      await scaleHandleRef.current.disconnect();
-      scaleHandleRef.current = null;
-    }
-    setScaleConnected(false);
-  };
-
-  const handleConnectScale = async (kind: 'serial' | 'ble') => {
-    setScaleStatus(null);
-    if (scaleHandleRef.current) {
-      await scaleHandleRef.current.disconnect();
-      scaleHandleRef.current = null;
-      setScaleConnected(false);
-    }
-    try {
-      const onWeight = (grams: number) => {
-        setUnit('g');
-        setWeightInput(String(grams));
-      };
-      const handle =
-        kind === 'serial'
-          ? await connectSerialScale(onWeight, setScaleStatus)
-          : await connectBluetoothScale(onWeight, setScaleStatus);
-      scaleHandleRef.current = handle;
-      setScaleConnected(true);
-    } catch (err) {
-      setScaleConnected(false);
-      setScaleStatus(
-        err instanceof Error ? err.message : 'Impossible de connecter la balance.'
-      );
-    }
-  };
 
   const handleClearAll = () => {
     baseEditedRef.current = false;
@@ -391,7 +343,6 @@ export function CalculatorView() {
       return;
     }
 
-    addConverterSnapshot(snap);
     const snapCarat = snap.carat ?? (snap.purityThousandths / 1000) * 24;
     const tx = createTransaction({
       type: mode,
@@ -496,14 +447,6 @@ export function CalculatorView() {
           .slice(0, 3)
       : [];
 
-  const sortedHistoryTxs = useMemo(
-    () =>
-      [...transactions].sort(
-        (a, b) => new Date(b.txDate).getTime() - new Date(a.txDate).getTime()
-      ),
-    [transactions]
-  );
-
   const canSaveSingle =
     calc.weightGrams > 0 && baseVal > 0 && calc.carat > 0 && !isCaratOutOfRange;
   const canSaveAction = isMultiLotReadyOnly ? weighingRows.length > 0 : canSaveSingle;
@@ -599,14 +542,14 @@ export function CalculatorView() {
             </div>
 
             {/* Direct Gold Form + Optional Loss % (1-tap, no Options accordion needed) */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div className="flex-1 grid grid-cols-4 gap-1.5 min-w-[230px]">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="w-full sm:flex-1 grid grid-cols-4 gap-1.5">
                 {(['nuggets', 'powder', 'ingot', 'jewelry'] as GoldForm[]).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setGoldForm(f)}
-                    className={`min-h-[36px] px-2 rounded-xl border text-xs font-semibold truncate transition-colors ${
+                    className={`min-h-[38px] px-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
                       goldForm === f
                         ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 font-bold'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
@@ -616,7 +559,7 @@ export function CalculatorView() {
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
                 <label
                   htmlFor="calc-loss-input"
                   className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap"
@@ -690,55 +633,18 @@ export function CalculatorView() {
                   <label className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
                     2. Poids pesé
                   </label>
-                  <div className="flex items-center gap-1">
-                    {(scaleCapabilities.serial || scaleCapabilities.bluetooth) &&
-                      (scaleConnected ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleDisconnectScale()}
-                          className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
-                        >
-                          {t(lang, 'scaleDisconnect')}
-                        </button>
-                      ) : (
-                        <>
-                          {scaleCapabilities.serial && (
-                            <button
-                              type="button"
-                              onClick={() => void handleConnectScale('serial')}
-                              title={t(lang, 'scaleConnectUsb')}
-                              className="text-[11px] font-bold px-1.5 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1"
-                            >
-                              <Usb className="w-3 h-3" />
-                              <span className="hidden sm:inline">USB</span>
-                            </button>
-                          )}
-                          {scaleCapabilities.bluetooth && (
-                            <button
-                              type="button"
-                              onClick={() => void handleConnectScale('ble')}
-                              title={t(lang, 'scaleConnectBle')}
-                              className="text-[11px] font-bold px-1.5 py-0.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1"
-                            >
-                              <Bluetooth className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-                              <span className="hidden sm:inline">BLE</span>
-                            </button>
-                          )}
-                        </>
-                      ))}
-                    <select
-                      aria-label={t(lang, 'unitLabel')}
-                      value={unit}
-                      onChange={(e) => setUnit(e.target.value as GoldUnit)}
-                      className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700"
-                    >
-                      {UNIT_OPTIONS.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    aria-label={t(lang, 'unitLabel')}
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value as GoldUnit)}
+                    className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700"
+                  >
+                    {UNIT_OPTIONS.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <input
                   type="number"
@@ -750,11 +656,6 @@ export function CalculatorView() {
                   placeholder="0,00"
                   className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
                 />
-                {scaleStatus && (
-                  <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 mt-1">
-                    {scaleStatus}
-                  </p>
-                )}
               </div>
             </div>
 
@@ -1394,17 +1295,6 @@ export function CalculatorView() {
           </div>
         </div>
       )}
-
-      {/* Collapsible History List Button (view, reprint, or delete operations) */}
-      <QuickHistoryPanel
-        transactions={sortedHistoryTxs}
-        lang={lang}
-        canDelete={canDeleteRecords}
-        onPrint={(tx) => triggerDirectPrint(tx)}
-        onDeleteOne={deleteTransaction}
-        onDeleteAll={deleteTransactionsBulk}
-        onOpenFullHistory={() => setActiveTab('history')}
-      />
     </div>
   );
 }

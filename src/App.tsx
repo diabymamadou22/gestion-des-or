@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -8,7 +8,6 @@ import {
   History,
   Lock,
   Menu,
-  Plus,
   Scale,
   Settings,
   UserCheck,
@@ -21,7 +20,6 @@ import { CompanyLogo } from './components/CompanyLogo';
 import { NewTransactionModal } from './components/NewTransactionModal';
 import { PinLockOverlay } from './components/PinLockOverlay';
 import { PrintReceiptSheet } from './components/PrintReceiptSheet';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { RoleSwitcherModal } from './components/RoleSwitcherModal';
 import { CalculatorView } from './features/calculator/CalculatorView';
 import { ClientsView } from './features/clients/ClientsView';
@@ -36,6 +34,7 @@ import type { NavTab } from './types/domain';
 import { computeAppAlerts } from './utils/alerts';
 import { computeStockAlertSummary } from './utils/financeMath';
 import { t } from './utils/i18n';
+import { parseAppLaunchParams } from './utils/pwaHelpers';
 import { canAccessTab, getRoleLabel } from './utils/roles';
 
 interface NavItemDef {
@@ -77,11 +76,24 @@ export default function App() {
   const supplyItems = useAppStore((s) => s.supplyItems);
   const smeltingLots = useAppStore((s) => s.smeltingLots);
   const isOnline = useAppStore((s) => s.isOnline);
-  const setNewTransactionModalOpen = useAppStore((s) => s.setNewTransactionModalOpen);
+  const setCalculatorLaunchMode = useAppStore((s) => s.setCalculatorLaunchMode);
   const setRoleModalOpen = useAppStore((s) => s.setRoleModalOpen);
 
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+
+  useEffect(() => {
+    const launch = parseAppLaunchParams(window.location.search);
+    if (!launch.initialTab && !launch.initialTransactionType) return;
+    if (launch.initialTab) {
+      setActiveTab(launch.initialTab);
+    }
+    if (launch.initialTransactionType) {
+      setActiveTab('calculator');
+      setCalculatorLaunchMode(launch.initialTransactionType);
+    }
+    window.history.replaceState({}, '', window.location.pathname);
+  }, [setActiveTab, setCalculatorLaunchMode]);
 
   const visibleNavItems = useMemo(
     () => NAV_ITEMS.filter((item) => canAccessTab(role, item.id)),
@@ -200,7 +212,6 @@ export default function App() {
 
           {/* Desktop Sidebar Connected Role Footer */}
           <div className="p-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
-            <PWAInstallButton />
             <button
               type="button"
               onClick={() => setRoleModalOpen(true)}
@@ -225,8 +236,8 @@ export default function App() {
         {/* Main Column */}
         <div className="flex-1 lg:pl-56 flex flex-col min-h-dvh pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-4">
           {/* Clean Top Bar */}
-          <header className="sticky top-0 z-30 pt-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 no-print">
-            <div className="h-12 sm:h-13 max-w-6xl mx-auto px-3 sm:px-5 flex items-center justify-between gap-3">
+          <header className="sticky top-0 z-30 pt-safe px-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 no-print">
+            <div className="h-12 sm:h-13 max-w-6xl mx-auto px-3 sm:px-5 flex items-center justify-between gap-2.5">
               <div className="min-w-0 flex items-center gap-2.5">
                 <span className="lg:hidden shrink-0">
                   <CompanyLogo name={shopName} logoDataUrl={logoDataUrl} size="sm" />
@@ -236,7 +247,7 @@ export default function App() {
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0 relative">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
                 <button
                   type="button"
                   onClick={() => setAlertsOpen((prev) => !prev)}
@@ -263,15 +274,6 @@ export default function App() {
                     <Lock className="w-4 h-4" />
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setNewTransactionModalOpen(true, 'sell')}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>{t(lang, 'newSale')}</span>
-                </button>
 
                 {alertsOpen && (
                   <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-11 w-[calc(100vw-1.5rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 space-y-2 z-50">
@@ -334,7 +336,7 @@ export default function App() {
           </header>
 
           {/* Workspace Viewport */}
-          <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-2.5 sm:py-3">
+          <main className="flex-1 w-full max-w-6xl mx-auto px-safe px-3 sm:px-5 py-2.5 sm:py-3">
             {!isOnline && (
               <div className="mb-2.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs font-medium flex items-center gap-2 no-print">
                 <WifiOff className="w-4 h-4 shrink-0 text-amber-700 dark:text-amber-400" />
@@ -354,7 +356,7 @@ export default function App() {
         </div>
 
         {/* Mobile Bottom Tab Bar (5 Comfortable Thumb Targets) */}
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 no-print">
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe px-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 no-print">
           <div className="h-[56px] grid grid-cols-5 items-center">
             {mobilePrimaryItems.map((item) => {
               const Icon = item.icon;
@@ -476,7 +478,6 @@ export default function App() {
                   <UserCheck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
                   <span>{t(lang, 'switchRoleBtn')}</span>
                 </button>
-                <PWAInstallButton />
               </div>
             </div>
           </div>

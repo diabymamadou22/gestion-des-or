@@ -4,10 +4,8 @@ import type {
   CashAdjustment,
   CashExpense,
   ClientContact,
-  ExpenseCategory,
   GoldTransaction,
   Language,
-  PaymentMethod,
   PrintFormat,
   ShopConfig,
 } from '../types/domain';
@@ -17,26 +15,16 @@ import {
   type ReportPeriod,
 } from './financeMath';
 import { amountToFrenchWords, formatCurrency, formatGrams, formatXof } from './goldMath';
-import { labelClientKind, labelGoldForm, labelPaymentMethod } from './i18n';
+import {
+  EXPENSE_CATEGORY_LABELS_FR as EXPENSE_CATEGORY_FR,
+  labelClientKind,
+  labelGoldForm,
+  labelPaymentMethod,
+  PAYMENT_CHANNEL_LABELS_FR as CHANNEL_LABEL_FR,
+} from './i18n';
 import { generateReceiptQrDataUrl } from './qrCode';
 
 const pdfSafe = (text: string): string => String(text ?? '').replace(/[\u202f\u00a0]/g, ' ');
-
-const EXPENSE_CATEGORY_FR: Record<ExpenseCategory, string> = {
-  transport: 'Transport / Convoi',
-  salary: 'Salaires',
-  rent: 'Loyer comptoir',
-  security: 'Sécurité',
-  equipment: 'Matériel / Acide / Balance',
-  other: 'Autre dépense',
-};
-
-const CHANNEL_LABEL_FR: Record<PaymentMethod, string> = {
-  cash: 'Espèces (FCFA)',
-  orange_money: 'Orange Money',
-  moov_money: 'Moov Money',
-  bank: 'Banque',
-};
 
 export async function generateReceiptPdf(
   tx: GoldTransaction,

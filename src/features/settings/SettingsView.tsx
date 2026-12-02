@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Lock, Moon, Sun, Trash2 } from 'lucide-react';
 import { CompanyLogo } from '../../components/CompanyLogo';
-import { DatabaseManagerCard } from '../../components/DatabaseManagerCard';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { SyncSecurityView } from '../sync/SyncSecurityView';
 import { useAppStore } from '../../store/useAppStore';
@@ -415,12 +414,10 @@ export function SettingsView() {
                 Fonctionne même sans connexion internet
               </p>
             </div>
-            <PWAInstallButton compact />
+            <PWAInstallButton showInstalledStatus />
           </div>
         </div>
       </div>
-
-      <DatabaseManagerCard />
         </>
       )}
     </div>

@@ -1,15 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  Bluetooth,
   Camera,
   ChevronDown,
   ChevronUp,
   Droplets,
-  Pencil,
   Scale,
   Trash2,
-  Usb,
   X,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
@@ -20,28 +17,18 @@ import {
   formatGrams,
   formatXof,
 } from '../utils/goldMath';
-import {
-  connectBluetoothScale,
-  connectSerialScale,
-  getScaleHardwareCapabilities,
-  type ScaleConnectionHandle,
-} from '../utils/hardwareScale';
 import { labelGoldForm, labelPaymentMethod, t } from '../utils/i18n';
 import { compressImageFile, parseLocaleNumber, TransactionInputSchema } from '../utils/validation';
 
 export function NewTransactionModal() {
   const open = useAppStore((s) => s.newTransactionModalOpen);
   const setOpen = useAppStore((s) => s.setNewTransactionModalOpen);
-  const defaultType = useAppStore((s) => s.defaultTransactionType);
-  const prefill = useAppStore((s) => s.prefillTransactionFromConverter);
-  const setPrefill = useAppStore((s) => s.setPrefillTransaction);
   const editingTx = useAppStore((s) => s.editingTransaction);
   const setEditingTx = useAppStore((s) => s.setEditingTransaction);
   const shop = useAppStore((s) => s.shop);
   const clients = useAppStore((s) => s.clients);
   const stockMovements = useAppStore((s) => s.stockMovements);
   const lang = useAppStore((s) => s.profile.preferredLang);
-  const createTransaction = useAppStore((s) => s.createTransaction);
   const updateTransaction = useAppStore((s) => s.updateTransaction);
   const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
 
@@ -58,7 +45,6 @@ export function NewTransactionModal() {
   const [payFull, setPayFull] = useState<boolean>(true);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [currency, setCurrency] = useState<CurrencyCode>('XOF');
-  const [deductAdvance, setDeductAdvance] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
   const [showGoldFields, setShowGoldFields] = useState<boolean>(true);
@@ -67,94 +53,39 @@ export function NewTransactionModal() {
   const [caratManuallyEdited, setCaratManuallyEdited] = useState<boolean>(false);
   const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const scaleCapabilities = useMemo(() => getScaleHardwareCapabilities(), []);
-  const scaleHandleRef = useRef<ScaleConnectionHandle | null>(null);
-  const [scaleConnected, setScaleConnected] = useState<boolean>(false);
-  const [scaleStatus, setScaleStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    return () => {
-      if (scaleHandleRef.current) {
-        void scaleHandleRef.current.disconnect();
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
+    if (!open || !editingTx) return;
     setErrorMsg(null);
     setGoldFieldsEdited(false);
     setCaratManuallyEdited(false);
     setAllowNegativeStock(false);
 
-    if (editingTx) {
-      setType(editingTx.type);
-      setClientName(editingTx.clientName);
-      setGoldForm(editingTx.goldForm);
-      setGrossWeight(String(Number(editingTx.grossWeightGrams.toFixed(2))));
-      const hasWater = Boolean(editingTx.waterWeightGrams && editingTx.waterWeightGrams > 0);
-      setPurityMode(hasWater ? 'water' : 'carat');
-      setWaterWeight(hasWater ? String(Number(editingTx.waterWeightGrams!.toFixed(2))) : '');
-      const c = editingTx.carat ?? (editingTx.purityThousandths / 1000) * 24;
-      setCaratInput(String(Number(c.toFixed(2))));
-      setLossPercent(String(Number(editingTx.lossPercent.toFixed(2))));
-      setUnitPrice(String(Math.round(editingTx.unitPriceXof)));
-      setPaymentMethod(editingTx.paymentMethod);
-      setCurrency(editingTx.currency || 'XOF');
-      setDeductAdvance(false);
-      setPayFull(editingTx.remainingXof <= 0);
-      setPaidInput(editingTx.remainingXof > 0 ? String(editingTx.paidXof) : '');
-      setNotes(editingTx.notes || '');
-      setPhotoDataUrl(editingTx.photoDataUrl);
-      setShowGoldFields(true);
-      setShowExtraOptions(
-        Boolean(editingTx.lossPercent > 0 || editingTx.notes || editingTx.photoDataUrl)
-      );
-      setCaratManuallyEdited(!hasWater);
-      return;
-    }
+    setType(editingTx.type);
+    setClientName(editingTx.clientName);
+    setGoldForm(editingTx.goldForm);
+    setGrossWeight(String(Number(editingTx.grossWeightGrams.toFixed(2))));
+    const hasWater = Boolean(editingTx.waterWeightGrams && editingTx.waterWeightGrams > 0);
+    setPurityMode(hasWater ? 'water' : 'carat');
+    setWaterWeight(hasWater ? String(Number(editingTx.waterWeightGrams!.toFixed(2))) : '');
+    const c = editingTx.carat ?? (editingTx.purityThousandths / 1000) * 24;
+    setCaratInput(String(Number(c.toFixed(2))));
+    setLossPercent(String(Number(editingTx.lossPercent.toFixed(2))));
+    setUnitPrice(String(Math.round(editingTx.unitPriceXof)));
+    setPaymentMethod(editingTx.paymentMethod);
+    setCurrency(editingTx.currency || 'XOF');
+    setPayFull(editingTx.remainingXof <= 0);
+    setPaidInput(editingTx.remainingXof > 0 ? String(editingTx.paidXof) : '');
+    setNotes(editingTx.notes || '');
+    setPhotoDataUrl(editingTx.photoDataUrl);
+    setShowGoldFields(true);
+    setShowExtraOptions(
+      Boolean(editingTx.lossPercent > 0 || editingTx.notes || editingTx.photoDataUrl)
+    );
+    setCaratManuallyEdited(!hasWater);
+  }, [open, editingTx]);
 
-    setPayFull(true);
-    setPaidInput('');
-    setCurrency('XOF');
-    setDeductAdvance(false);
-    setPhotoDataUrl(undefined);
-
-    if (prefill) {
-      setType(prefill.mode);
-      if (prefill.goldForm) setGoldForm(prefill.goldForm);
-      setGrossWeight(String(Number(prefill.grossGrams.toFixed(2))));
-      const hasWater = Boolean(prefill.waterGrams && prefill.waterGrams > 0);
-      setPurityMode(hasWater ? 'water' : 'carat');
-      setWaterWeight(hasWater ? String(Number(prefill.waterGrams!.toFixed(2))) : '');
-      const c = prefill.carat ?? (prefill.purityThousandths / 1000) * 24;
-      setCaratInput(String(Number(c.toFixed(2))));
-      setLossPercent(String(Number(prefill.lossPercent.toFixed(2))));
-      setUnitPrice(
-        prefill.pricePerGram24kXof > 0 ? String(Math.round(prefill.pricePerGram24kXof)) : ''
-      );
-      setNotes(prefill.notesHint || '');
-      setShowGoldFields(prefill.pricePerGram24kXof <= 0);
-      setShowExtraOptions(Boolean(prefill.lossPercent > 0 || prefill.notesHint));
-      setCaratManuallyEdited(!hasWater && Boolean(prefill.carat));
-    } else {
-      const initialType = defaultType || 'sell';
-      setType(initialType);
-      setClientName('');
-      setGoldForm('nuggets');
-      setGrossWeight('');
-      setPurityMode('carat');
-      setWaterWeight('');
-      setCaratInput('');
-      setUnitPrice('');
-      setLossPercent('');
-      setNotes('');
-      setShowGoldFields(true);
-      setShowExtraOptions(false);
-    }
-  }, [open, prefill, editingTx, defaultType]);
-
-  if (!open) return null;
+  if (!open || !editingTx) return null;
 
   const parsedGross = parseLocaleNumber(grossWeight);
   const grossNum = Number.isFinite(parsedGross) ? parsedGross : 0;
@@ -182,56 +113,24 @@ export function NewTransactionModal() {
     lossPercent: lossNum,
   });
 
-  // Preserve exact total for multi-lot snapshots or edits without re-editing gold fields
-  const useExactPrefillTotal = Boolean(prefill?.exactTotalXof && !goldFieldsEdited);
-  const useExactEditingTotal = Boolean(editingTx && !goldFieldsEdited);
-  const finalTotalXof = useExactPrefillTotal
-    ? prefill!.exactTotalXof!
-    : useExactEditingTotal
-    ? editingTx!.totalXof
-    : calc.totalXof;
-  const finalPureGrams = useExactPrefillTotal
-    ? prefill!.netPureGrams
-    : useExactEditingTotal
-    ? editingTx!.netPureWeightGrams
-    : calc.pureGrams;
-  const finalPurityThousandths = useExactPrefillTotal
-    ? prefill!.purityThousandths
-    : useExactEditingTotal
-    ? editingTx!.purityThousandths
+  // Preserve exact total for edits without re-editing gold fields
+  const useExactEditingTotal = !goldFieldsEdited;
+  const finalTotalXof = useExactEditingTotal ? editingTx.totalXof : calc.totalXof;
+  const finalPureGrams = useExactEditingTotal ? editingTx.netPureWeightGrams : calc.pureGrams;
+  const finalPurityThousandths = useExactEditingTotal
+    ? editingTx.purityThousandths
     : Math.round(calc.purityThousandths);
-  const finalCarat =
-    useExactPrefillTotal && prefill?.carat
-      ? prefill.carat
-      : useExactEditingTotal && editingTx?.carat
-      ? editingTx.carat
-      : calc.carat;
+  const finalCarat = useExactEditingTotal && editingTx.carat ? editingTx.carat : calc.carat;
 
   const availablePureForForm =
     stockMovements
       .filter((m) => m.goldForm === goldForm)
       .reduce((s, m) => s + m.pureDeltaGrams, 0) +
-    (editingTx && editingTx.type === 'sell' && editingTx.goldForm === goldForm
+    (editingTx.type === 'sell' && editingTx.goldForm === goldForm
       ? editingTx.netPureWeightGrams
       : 0);
   const isInsufficientStock =
     type === 'sell' && finalPureGrams > 0 && finalPureGrams > availablePureForForm + 0.001;
-
-  const matchedClientForAdvance = !editingTx
-    ? clients.find(
-        (c) =>
-          clientName.trim() !== '' &&
-          c.name.trim().toLowerCase() === clientName.trim().toLowerCase()
-      ) ?? null
-    : null;
-  const availableAdvanceXof =
-    type === 'buy' && matchedClientForAdvance && matchedClientForAdvance.balanceXof > 0
-      ? matchedClientForAdvance.balanceXof
-      : 0;
-  const activeAdvanceDeductedXof =
-    deductAdvance && availableAdvanceXof > 0
-      ? Math.min(availableAdvanceXof, Math.round(finalTotalXof))
-      : 0;
 
   const activeExchangeRateToXof =
     currency === 'USD'
@@ -242,45 +141,9 @@ export function NewTransactionModal() {
 
   const parsedPaid = parseLocaleNumber(paidInput);
   const cashPaidInput = Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
-  const paidNum = payFull
-    ? finalTotalXof
-    : Math.min(finalTotalXof, activeAdvanceDeductedXof + cashPaidInput);
+  const paidNum = payFull ? finalTotalXof : Math.min(finalTotalXof, cashPaidInput);
 
   const remaining = Math.max(0, finalTotalXof - paidNum);
-
-  const handleDisconnectScale = async () => {
-    if (scaleHandleRef.current) {
-      await scaleHandleRef.current.disconnect();
-      scaleHandleRef.current = null;
-    }
-    setScaleConnected(false);
-  };
-
-  const handleConnectScale = async (kind: 'serial' | 'ble') => {
-    setScaleStatus(null);
-    if (scaleHandleRef.current) {
-      await scaleHandleRef.current.disconnect();
-      scaleHandleRef.current = null;
-      setScaleConnected(false);
-    }
-    try {
-      const onWeight = (grams: number) => {
-        setGoldFieldsEdited(true);
-        setGrossWeight(String(grams));
-      };
-      const handle =
-        kind === 'serial'
-          ? await connectSerialScale(onWeight, setScaleStatus)
-          : await connectBluetoothScale(onWeight, setScaleStatus);
-      scaleHandleRef.current = handle;
-      setScaleConnected(true);
-    } catch (err) {
-      setScaleConnected(false);
-      setScaleStatus(
-        err instanceof Error ? err.message : 'Impossible de connecter la balance.'
-      );
-    }
-  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -319,15 +182,11 @@ export function NewTransactionModal() {
       (c) => c.name.toLowerCase() === trimmedName.toLowerCase()
     );
 
-    const effectiveGrossGrams = useExactPrefillTotal
-      ? prefill!.grossGrams
-      : useExactEditingTotal
-      ? editingTx!.grossWeightGrams
+    const effectiveGrossGrams = useExactEditingTotal
+      ? editingTx.grossWeightGrams
       : calc.weightGrams;
-    const effectiveLossPercent = useExactPrefillTotal
-      ? prefill!.lossPercent
-      : useExactEditingTotal
-      ? editingTx!.lossPercent
+    const effectiveLossPercent = useExactEditingTotal
+      ? editingTx.lossPercent
       : lossNum;
 
     const originalTotalAmount =
@@ -355,8 +214,8 @@ export function NewTransactionModal() {
       exchangeRateToXof: activeExchangeRateToXof,
       originalTotalAmount,
       originalPaidAmount,
-      advanceDeductedXof: activeAdvanceDeductedXof,
-      txDate: editingTx ? editingTx.txDate : new Date().toISOString(),
+      advanceDeductedXof: editingTx.advanceDeductedXof,
+      txDate: editingTx.txDate,
       notes: notes.trim() || undefined,
     });
 
@@ -371,26 +230,20 @@ export function NewTransactionModal() {
       clientName: trimmedName,
       goldForm,
       grossWeightGrams: effectiveGrossGrams,
-      waterWeightGrams: useExactPrefillTotal
-        ? prefill!.waterGrams
-        : useExactEditingTotal
-        ? editingTx!.waterWeightGrams
+      waterWeightGrams: useExactEditingTotal
+        ? editingTx.waterWeightGrams
         : waterNum > 0
         ? waterNum
         : undefined,
-      density: useExactPrefillTotal
-        ? prefill!.density
-        : useExactEditingTotal
-        ? editingTx!.density
+      density: useExactEditingTotal
+        ? editingTx.density
         : calc.density > 0
         ? Number(calc.density.toFixed(4))
         : undefined,
       carat: Number(finalCarat.toFixed(2)),
       purityThousandths: finalPurityThousandths,
-      pureWeightGrams: useExactPrefillTotal
-        ? prefill!.grossGrams * (finalCarat / 24)
-        : useExactEditingTotal
-        ? editingTx!.pureWeightGrams
+      pureWeightGrams: useExactEditingTotal
+        ? editingTx.pureWeightGrams
         : calc.weightGrams * (finalCarat / 24),
       lossPercent: effectiveLossPercent,
       netPureWeightGrams: finalPureGrams,
@@ -403,15 +256,13 @@ export function NewTransactionModal() {
       exchangeRateToXof: activeExchangeRateToXof,
       originalTotalAmount,
       originalPaidAmount,
-      advanceDeductedXof: activeAdvanceDeductedXof > 0 ? activeAdvanceDeductedXof : undefined,
-      txDate: editingTx ? editingTx.txDate : new Date().toISOString(),
+      advanceDeductedXof: editingTx.advanceDeductedXof,
+      txDate: editingTx.txDate,
       notes: notes.trim() || undefined,
       photoDataUrl,
     };
 
-    const tx = editingTx
-      ? updateTransaction(editingTx.id, txPayload)
-      : createTransaction(txPayload);
+    const tx = updateTransaction(editingTx.id, txPayload);
 
     if (!tx) {
       setErrorMsg('Modification refusée : rôle autorisé requis ou opération annulée.');
@@ -424,7 +275,6 @@ export function NewTransactionModal() {
 
   const closeModal = () => {
     setOpen(false);
-    setPrefill(null);
     setEditingTx(null);
     setClientName('');
   };
@@ -436,11 +286,7 @@ export function NewTransactionModal() {
           <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-1.5 sm:hidden" />
           <div className="flex items-center justify-between px-4 py-3">
             <h2 className="text-base font-bold text-slate-950 dark:text-white truncate">
-              {editingTx
-                ? `Modifier ${editingTx.receiptNumber}`
-                : type === 'buy'
-                ? 'Enregistrer un achat'
-                : 'Enregistrer une vente'}
+              {`Modifier ${editingTx.receiptNumber}`}
             </h2>
             <button
               type="button"
@@ -460,34 +306,6 @@ export function NewTransactionModal() {
           {errorMsg && (
             <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs sm:text-sm font-medium text-red-800 dark:text-red-200">
               {errorMsg}
-            </div>
-          )}
-
-          {/* Switch between Sell and Buy when creating */}
-          {!editingTx && (
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setType('sell')}
-                className={`min-h-[38px] rounded-lg text-xs sm:text-sm font-bold transition-colors ${
-                  type === 'sell'
-                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Vente d&apos;or
-              </button>
-              <button
-                type="button"
-                onClick={() => setType('buy')}
-                className={`min-h-[38px] rounded-lg text-xs sm:text-sm font-bold transition-colors ${
-                  type === 'buy'
-                    ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Achat d&apos;or
-              </button>
             </div>
           )}
 
@@ -588,44 +406,9 @@ export function NewTransactionModal() {
                   />
                 </div>
                 <div>
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Poids pesé (g)
-                    </label>
-                    {(scaleCapabilities.serial || scaleCapabilities.bluetooth) &&
-                      (scaleConnected ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleDisconnectScale()}
-                          className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 underline"
-                        >
-                          Déconnecter
-                        </button>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          {scaleCapabilities.serial && (
-                            <button
-                              type="button"
-                              onClick={() => void handleConnectScale('serial')}
-                              title={t(lang, 'scaleConnectUsb')}
-                              className="p-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
-                            >
-                              <Usb className="w-3 h-3" />
-                            </button>
-                          )}
-                          {scaleCapabilities.bluetooth && (
-                            <button
-                              type="button"
-                              onClick={() => void handleConnectScale('ble')}
-                              title={t(lang, 'scaleConnectBle')}
-                              className="p-1 rounded border border-slate-300 dark:border-slate-700 text-blue-600 dark:text-blue-400"
-                            >
-                              <Bluetooth className="w-3 h-3" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                  </div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Poids pesé (g)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
@@ -639,11 +422,6 @@ export function NewTransactionModal() {
                     placeholder="0,00"
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
-                  {scaleStatus && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
-                      {scaleStatus}
-                    </p>
-                  )}
                 </div>
               </div>
 
@@ -804,34 +582,20 @@ export function NewTransactionModal() {
               const targetShopRate =
                 type === 'sell' ? shop.sellPrice24kXof : shop.buyPrice24kXof;
               const showRateShortcut = targetShopRate > 0 && priceNum !== targetShopRate;
-              if (!prefill && !showRateShortcut) return null;
+              if (!showRateShortcut) return null;
               return (
                 <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  {showRateShortcut ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGoldFieldsEdited(true);
-                        setUnitPrice(String(targetShopRate));
-                      }}
-                      className="text-amber-400 hover:text-amber-300 font-semibold underline"
-                    >
-                      Tarif {type === 'sell' ? 'vente' : 'achat'} du jour :{' '}
-                      {formatXof(targetShopRate)}
-                    </button>
-                  ) : (
-                    <span className="text-slate-400">{labelGoldForm(goldForm, lang)}</span>
-                  )}
-                  {prefill && (
-                    <button
-                      type="button"
-                      onClick={() => setShowGoldFields(!showGoldFields)}
-                      className="flex items-center gap-1 text-slate-300 hover:text-white font-semibold"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>{showGoldFields ? 'Masquer détails' : 'Modifier pesée'}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGoldFieldsEdited(true);
+                      setUnitPrice(String(targetShopRate));
+                    }}
+                    className="text-amber-400 hover:text-amber-300 font-semibold underline"
+                  >
+                    Tarif {type === 'sell' ? 'vente' : 'achat'} du jour :{' '}
+                    {formatXof(targetShopRate)}
+                  </button>
                 </div>
               );
             })()}
@@ -866,33 +630,6 @@ export function NewTransactionModal() {
                 Équivalent : {formatCurrency(finalTotalXof / activeExchangeRateToXof, currency)} (1{' '}
                 {currency} = {Math.round(activeExchangeRateToXof)} FCFA)
               </p>
-            )}
-
-            {availableAdvanceXof > 0 && (
-              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 space-y-1">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-amber-950 dark:text-amber-200">
-                    Avance terrain disponible : {formatXof(availableAdvanceXof)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDeductAdvance((v) => !v)}
-                    className={`px-2.5 py-1 rounded-lg font-bold text-xs ${
-                      deductAdvance
-                        ? 'bg-amber-700 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'border border-amber-400 text-amber-900 dark:text-amber-300 bg-white dark:bg-slate-900'
-                    }`}
-                  >
-                    {deductAdvance ? 'Avance déduite ✓' : t(lang, 'advanceDeductBtn')}
-                  </button>
-                </div>
-                {deductAdvance && finalTotalXof > 0 && (
-                  <p className="text-xs font-mono font-bold text-emerald-800 dark:text-emerald-300">
-                    Espèces à payer au comptoir :{' '}
-                    {formatXof(Math.max(0, paidNum - activeAdvanceDeductedXof))}
-                  </p>
-                )}
-              </div>
             )}
 
             <div>
@@ -941,14 +678,10 @@ export function NewTransactionModal() {
                 <input
                   type="number"
                   min="0"
-                  max={Math.max(0, Math.round(finalTotalXof - activeAdvanceDeductedXof))}
+                  max={Math.max(0, Math.round(finalTotalXof))}
                   value={paidInput}
                   onChange={(e) => setPaidInput(e.target.value)}
-                  placeholder={
-                    activeAdvanceDeductedXof > 0
-                      ? 'Espèces en plus de l’avance (FCFA)...'
-                      : "Montant payé aujourd'hui..."
-                  }
+                  placeholder="Montant payé aujourd'hui..."
                   className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                 />
               )}

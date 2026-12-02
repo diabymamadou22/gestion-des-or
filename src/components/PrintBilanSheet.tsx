@@ -1,27 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileDown, Printer, X } from 'lucide-react';
-import type { ExpenseCategory, PaymentMethod, ShopConfig } from '../types/domain';
-import type { BilanReportMetrics, ReportPeriod } from '../utils/financeMath';
+import { Printer, X } from 'lucide-react';
+import type { ShopConfig } from '../types/domain';
+import type { BilanReportMetrics } from '../utils/financeMath';
 import { formatGrams, formatXof } from '../utils/goldMath';
-import { generateFinancialReportPdf } from '../utils/pdfExport';
+import {
+  EXPENSE_CATEGORY_LABELS_FR as EXPENSE_LABELS,
+  PAYMENT_CHANNEL_LABELS_FR as CHANNEL_LABELS,
+} from '../utils/i18n';
 import { CompanyLogo } from './CompanyLogo';
-
-const EXPENSE_LABELS: Record<ExpenseCategory, string> = {
-  transport: 'Transport / Convoi',
-  salary: 'Salaires',
-  rent: 'Loyer comptoir',
-  security: 'Sécurité',
-  equipment: 'Matériel / Acide / Balance',
-  other: 'Autre dépense',
-};
-
-const CHANNEL_LABELS: Record<PaymentMethod, string> = {
-  cash: 'Espèces (FCFA)',
-  orange_money: 'Orange Money',
-  moov_money: 'Moov Money',
-  bank: 'Banque',
-};
 
 function formatFrDateKey(isoDateKey: string): string {
   const parts = isoDateKey.split('-');
@@ -33,7 +20,6 @@ export function PrintBilanSheet({
   open,
   onClose,
   shop,
-  period,
   periodLabel,
   operatorName,
   bilan,
@@ -41,7 +27,6 @@ export function PrintBilanSheet({
   open: boolean;
   onClose: () => void;
   shop: ShopConfig;
-  period: ReportPeriod;
   periodLabel: string;
   operatorName?: string;
   bilan: BilanReportMetrics;
@@ -132,22 +117,6 @@ export function PrintBilanSheet({
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                generateFinancialReportPdf(
-                  shop,
-                  summary.periodTx,
-                  summary.periodExp,
-                  periodLabel,
-                  { period, operatorName, bilan }
-                )
-              }
-              className="min-h-[32px] px-2.5 rounded-lg bg-slate-950 dark:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
-            >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Télécharger PDF</span>
             </button>
             <button
               type="button"

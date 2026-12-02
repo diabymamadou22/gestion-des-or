@@ -154,26 +154,16 @@ export function SyncSecurityView() {
       )}
 
       {needsBackupReminder && (
-        <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-bold text-amber-950 dark:text-amber-200 leading-tight">
-                {t(lang, 'backupReminderTitle')}
-              </p>
-              <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5 leading-snug">
-                {t(lang, 'backupReminderBody')}
-              </p>
-            </div>
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-xs sm:text-sm font-bold text-amber-950 dark:text-amber-200 leading-tight">
+              {t(lang, 'backupReminderTitle')}
+            </p>
+            <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5 leading-snug">
+              {t(lang, 'backupReminderBody')}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={handleDownloadBackup}
-            className="min-h-[38px] px-3.5 rounded-xl bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            {t(lang, 'backupJson')}
-          </button>
         </div>
       )}
 

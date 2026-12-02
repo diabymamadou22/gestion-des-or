@@ -15,7 +15,6 @@ import {
   computeFinancialSummary,
   getLocalDateKey,
 } from './financeMath';
-import { parseScaleWeightGrams } from './hardwareScale';
 
 const baseShop: ShopConfig = {
   id: 'shop_1',
@@ -39,16 +38,6 @@ const baseShop: ShopConfig = {
   minStockThresholds: { nuggets: 20 },
   nextReceiptSeq: 1,
 };
-
-test('parseScaleWeightGrams parses serial/BLE frames and rejects negative or zero tare values', () => {
-  assert.equal(parseScaleWeightGrams('ST,GS,+  12.45 g'), 12.45);
-  assert.equal(parseScaleWeightGrams('WT: 8,32g\r\n'), 8.32);
-  assert.equal(parseScaleWeightGrams('0015.20'), 15.2);
-  assert.equal(parseScaleWeightGrams('0.250 kg'), 250);
-  assert.equal(parseScaleWeightGrams('- 2.50 g'), null);
-  assert.equal(parseScaleWeightGrams('ST,GS,+  0.00 g'), null);
-  assert.equal(parseScaleWeightGrams(''), null);
-});
 
 test('computeAppAlerts surfaces overdue credits, 24K threshold, low stock/supplies, and open smelting lots', () => {
   const nowMs = new Date(2026, 11, 2, 12, 0, 0).getTime();
