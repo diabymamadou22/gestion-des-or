@@ -270,13 +270,13 @@ export function StockView() {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Total Valuation Strip */}
-      <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="px-3 py-2 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 items-center">
         <div>
-          <p className="text-xs text-slate-400">{t(lang, 'stockGross')}</p>
+          <p className="text-[11px] leading-tight text-slate-400">{t(lang, 'stockGross')}</p>
           <p
-            className={`text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 ${
+            className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight mt-0.5 ${
               totalGross < -0.001 ? 'text-red-400' : 'text-white'
             }`}
           >
@@ -284,18 +284,18 @@ export function StockView() {
           </p>
         </div>
         <div>
-          <p className="text-xs text-slate-400">{t(lang, 'stockPure24k')}</p>
+          <p className="text-[11px] leading-tight text-slate-400">{t(lang, 'stockPure24k')}</p>
           <p
-            className={`text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 ${
+            className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight mt-0.5 ${
               totalPure < -0.001 ? 'text-red-400' : 'text-amber-400'
             }`}
           >
             {formatGrams(totalPure)}
           </p>
         </div>
-        <div className="col-span-2 sm:col-span-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800 flex sm:block items-center justify-between">
-          <p className="text-xs text-slate-400">{t(lang, 'estimatedValue')}</p>
-          <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-400 sm:mt-0.5">
+        <div className="col-span-2 sm:col-span-1 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-800 flex sm:block items-center justify-between">
+          <p className="text-[11px] leading-tight text-slate-400">{t(lang, 'estimatedValue')}</p>
+          <p className="text-sm sm:text-base font-bold font-mono tabular-nums leading-tight text-emerald-400 sm:mt-0.5">
             {shop.buyPrice24kXof > 0
               ? totalPure < 0
                 ? formatXof(0)
@@ -305,86 +305,46 @@ export function StockView() {
         </div>
       </div>
 
-      {/* Stock Threshold Warning Notification Banner */}
+      {/* Compact Stock Threshold Warning Strip */}
       {alertSummary.totalAlertCount > 0 && (
         <div
           role="alert"
-          className="p-3 rounded-xl bg-red-50/80 dark:bg-red-950/30 border border-red-300 dark:border-red-800 space-y-2"
+          className="px-3 py-1.5 rounded-xl bg-red-50/80 dark:bg-red-950/30 border border-red-300 dark:border-red-800 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
-              <p className="text-xs sm:text-sm font-bold text-red-900 dark:text-red-200 truncate">
-                {t(lang, 'stockAlertBannerTitle')} ·{' '}
-                <span className="font-mono tabular-nums">{alertSummary.totalAlertCount}</span>{' '}
-                <span className="font-normal text-red-800 dark:text-red-300">
-                  {t(lang, 'stockAlertBannerDesc')}
-                </span>
-              </p>
-            </div>
-            {canManageEquipment && (
-              <button
-                type="button"
-                onClick={handleOpenThresholds}
-                className="min-h-[34px] px-3 rounded-xl border border-red-300 dark:border-red-700 bg-white dark:bg-slate-900 text-xs font-bold text-red-800 dark:text-red-300 hover:bg-red-100/70 dark:hover:bg-red-950/50 whitespace-nowrap shrink-0"
-              >
-                {t(lang, 'configureThresholds')}
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {alertSummary.goldAlerts.map((item) => (
-              <div
-                key={`alert-gold-${item.form}`}
-                className="px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-red-200 dark:border-red-900/70 flex items-center justify-between gap-2 text-xs sm:text-sm"
-              >
-                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {labelGoldForm(item.form, lang)}
-                </span>
-                <span className="font-mono tabular-nums font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0">
-                  {formatGrams(item.pureGrams)}
-                  {item.thresholdGrams > 0 ? ` / ${formatGrams(item.thresholdGrams)}` : ''}
-                </span>
-              </div>
-            ))}
-            {alertSummary.supplyAlerts.map((sup) => (
-              <div
-                key={`alert-sup-${sup.id}`}
-                className="px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-red-200 dark:border-red-900/70 flex items-center justify-between gap-2 text-xs sm:text-sm"
-              >
-                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {sup.name}
-                </span>
-                <span className="font-mono tabular-nums font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0">
-                  {sup.quantity} {sup.unit} / {sup.minThreshold}
-                </span>
-              </div>
-            ))}
-          </div>
+          <span className="inline-flex items-center gap-1.5 font-bold text-red-900 dark:text-red-200">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-700 dark:text-red-400 shrink-0" />
+            <span>
+              {t(lang, 'stockAlertBannerTitle')} ({alertSummary.totalAlertCount}) :
+            </span>
+          </span>
+          <span className="text-red-800 dark:text-red-300 font-mono tabular-nums">
+            {[
+              ...alertSummary.goldAlerts.map(
+                (item) =>
+                  `${labelGoldForm(item.form, lang)} ${formatGrams(item.pureGrams)}${
+                    item.thresholdGrams > 0 ? ` / ${formatGrams(item.thresholdGrams)}` : ''
+                  }`
+              ),
+              ...alertSummary.supplyAlerts.map(
+                (sup) => `${sup.name} ${sup.quantity} ${sup.unit} / ${sup.minThreshold}`
+              ),
+            ].join(' · ')}
+          </span>
         </div>
       )}
 
       {/* Gold Stock Header & Threshold Config Trigger */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            {t(lang, 'stockByCategory')}
-          </h2>
-          {alertSummary.goldAlerts.length > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-red-600 text-white text-xs font-bold font-mono tabular-nums">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              {alertSummary.goldAlerts.length} {t(lang, 'lowStockBadge').toLowerCase()}
-            </span>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+          {t(lang, 'stockByCategory')}
+        </h2>
         {canManageEquipment && (
           <button
             type="button"
             onClick={handleOpenThresholds}
-            className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
           >
-            <SlidersHorizontal className="w-4 h-4" />
+            <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>{t(lang, 'alertThresholdLabel')}</span>
           </button>
         )}
@@ -394,22 +354,22 @@ export function StockView() {
       {canManageEquipment && showThresholds && (
         <form
           onSubmit={handleSaveThresholds}
-          className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
+          className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
-              Seuil d&apos;alerte minimum par catégorie (en grammes d&apos;or fin · vide = désactivé)
+              Seuil d&apos;alerte minimum par catégorie (g d&apos;or fin · vide = désactivé)
             </p>
             <button
               type="button"
               onClick={() => setShowThresholds(false)}
-              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               aria-label="Fermer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {FORMS.map((f) => (
               <div key={f}>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -425,7 +385,7 @@ export function StockView() {
                     setThresholdDraft((prev) => ({ ...prev, [f]: e.target.value }))
                   }
                   placeholder="Ex : 50"
-                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold tabular-nums"
+                  className="w-full min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold tabular-nums"
                 />
               </div>
             ))}
@@ -433,7 +393,7 @@ export function StockView() {
           <div className="flex justify-end">
             <button
               type="submit"
-              className="min-h-[38px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold"
+              className="min-h-[34px] px-3.5 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold"
             >
               {t(lang, 'saveThresholds')}
             </button>
@@ -442,42 +402,42 @@ export function StockView() {
       )}
 
       {/* Gold Category Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {alertSummary.byForm.map((item) => {
           const isAlert = item.isDeficit || item.isLow;
           return (
             <div
               key={item.form}
-              className={`p-3 rounded-xl border space-y-1 ${
+              className={`px-2.5 py-2 rounded-xl border space-y-0.5 ${
                 isAlert
                   ? 'bg-red-50/40 dark:bg-red-950/20 border-red-400 dark:border-red-700'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
               }`}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <h3 className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 truncate">
+                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate leading-tight">
                   {labelGoldForm(item.form, lang)}
                 </h3>
                 {item.isDeficit ? (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-red-700 text-white text-[10px] font-bold shrink-0">
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0 leading-tight">
                     <AlertTriangle className="w-3 h-3" />
                     {t(lang, 'deficitStockBadge')}
                   </span>
                 ) : item.isLow ? (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold shrink-0">
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0 leading-tight">
                     <AlertTriangle className="w-3 h-3" />
                     {t(lang, 'lowStockBadge')}
                   </span>
                 ) : (
                   item.grossGrams !== 0 && (
-                    <span className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0 leading-tight">
                       Brut {formatGrams(item.grossGrams)}
                     </span>
                   )
                 )}
               </div>
               <p
-                className={`text-base sm:text-lg font-bold font-mono tabular-nums ${
+                className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight ${
                   isAlert
                     ? 'text-red-700 dark:text-red-400'
                     : item.pureGrams > 0
@@ -489,7 +449,7 @@ export function StockView() {
               </p>
               {item.thresholdGrams > 0 && (
                 <p
-                  className={`text-xs font-mono tabular-nums ${
+                  className={`text-[11px] font-mono tabular-nums leading-tight ${
                     isAlert
                       ? 'text-red-700 dark:text-red-400 font-semibold'
                       : 'text-slate-400'
@@ -504,16 +464,17 @@ export function StockView() {
       </div>
 
       {/* Smelting & Refining Batches Section */}
-      <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
             <Flame className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
             <h3 className="text-sm font-bold text-slate-950 dark:text-white truncate">
               {t(lang, 'smeltingTitle')}
             </h3>
             {smeltingLots.some((l) => l.status === 'in_progress') && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 text-[11px] font-bold font-mono tabular-nums">
-                {smeltingLots.filter((l) => l.status === 'in_progress').length} {t(lang, 'smeltingInProgress').toLowerCase()}
+              <span className="text-xs font-bold font-mono tabular-nums text-amber-800 dark:text-amber-300 shrink-0">
+                · {smeltingLots.filter((l) => l.status === 'in_progress').length}{' '}
+                {t(lang, 'smeltingInProgress').toLowerCase()}
               </span>
             )}
           </div>
@@ -524,9 +485,9 @@ export function StockView() {
                 setSmeltError(null);
                 setShowSmeltForm((prev) => !prev);
               }}
-              className="min-h-[38px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[34px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              {showSmeltForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              {showSmeltForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
               <span>{showSmeltForm ? t(lang, 'close') : t(lang, 'newSmeltingLot')}</span>
             </button>
           )}
@@ -629,13 +590,13 @@ export function StockView() {
         )}
 
         {smeltingLots.length === 0 ? (
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-3 text-center">
+          <p className="text-xs text-slate-500 dark:text-slate-400 py-0.5">
             Aucun lot de fonte enregistré. Suivez ici la perte réelle entre l&apos;or brut et les lingots fondus.
           </p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {smeltingLots.map((lot) => (
-              <div key={lot.id} className="py-2.5 space-y-2 text-sm">
+              <div key={lot.id} className="py-1.5 space-y-1.5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -818,17 +779,16 @@ export function StockView() {
       </div>
 
       {/* Equipment & Materials Inventory Section */}
-      <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
             <Package className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
             <h3 className="text-sm font-bold text-slate-950 dark:text-white truncate">
               {t(lang, 'equipmentStockTitle')}
             </h3>
             {alertSummary.supplyAlerts.length > 0 && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-red-600 text-white text-xs font-bold font-mono tabular-nums shrink-0">
-                <AlertTriangle className="w-3 h-3" />
-                {alertSummary.supplyAlerts.length}
+              <span className="inline-flex items-center gap-0.5 text-xs font-bold font-mono tabular-nums text-red-700 dark:text-red-400 shrink-0">
+                · {alertSummary.supplyAlerts.length} bas
               </span>
             )}
           </div>
@@ -836,9 +796,9 @@ export function StockView() {
             <button
               type="button"
               onClick={openAddSupplyForm}
-              className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>{t(lang, 'addEquipment')}</span>
             </button>
           )}
@@ -956,7 +916,7 @@ export function StockView() {
         )}
 
         {supplyItems.length === 0 ? (
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-4 text-center">
+          <p className="text-xs text-slate-500 dark:text-slate-400 py-0.5">
             {t(lang, 'noEquipmentYet')}
           </p>
         ) : (
@@ -966,7 +926,7 @@ export function StockView() {
               return (
                 <div
                   key={sup.id}
-                  className={`py-2 px-2 -mx-2 rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 text-sm ${
+                  className={`py-1.5 px-2 -mx-2 rounded-lg flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-sm ${
                     isLow ? 'bg-red-50/50 dark:bg-red-950/20' : ''
                   }`}
                 >
@@ -1083,7 +1043,7 @@ export function StockView() {
       {showAdjust && (
         <form
           onSubmit={handleAdjust}
-          className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3"
+          className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-950 dark:text-white">
@@ -1155,22 +1115,22 @@ export function StockView() {
       )}
 
       {/* Movements Log */}
-      <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+      <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-950 dark:text-white truncate">
             {t(lang, 'recentMovements')}
           </h3>
           {canAdjustStock ? (
             <button
               type="button"
               onClick={() => setShowAdjust(!showAdjust)}
-              className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>{t(lang, 'adjustStock')}</span>
             </button>
           ) : (
-            <span className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-400 shrink-0">
               <Lock className="w-3.5 h-3.5" />
               {t(lang, 'roleElevatedRequired')}
             </span>
@@ -1178,13 +1138,13 @@ export function StockView() {
         </div>
 
         {stockMovements.length === 0 ? (
-          <p className="text-xs sm:text-sm text-slate-500 py-3 text-center">
+          <p className="text-xs text-slate-500 py-0.5">
             {t(lang, 'noStockMovements')}
           </p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto">
             {stockMovements.slice(0, 30).map((m) => (
-              <div key={m.id} className="py-2 flex items-center justify-between gap-2 text-sm">
+              <div key={m.id} className="py-1.5 flex items-center justify-between gap-2 text-sm">
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-900 dark:text-white truncate">
                     {m.reason}
