@@ -118,8 +118,8 @@ export function SettingsView() {
           onClick={() => setSectionTab('general')}
           className={`flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
             sectionTab === 'general'
-              ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300'
+              ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
           }`}
         >
           {t(lang, 'settingsTabGeneral')}
@@ -129,17 +129,18 @@ export function SettingsView() {
           onClick={() => setSectionTab('sync')}
           className={`flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${
             sectionTab === 'sync'
-              ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300'
+              ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
           }`}
         >
           {t(lang, 'settingsTabSync')}
         </button>
       </div>
 
-      {sectionTab === 'sync' ? (
-        <SyncSecurityView />
-      ) : (
+      <div key={sectionTab} className="animate-page-enter">
+        {sectionTab === 'sync' ? (
+          <SyncSecurityView />
+        ) : (
         <>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Shop Info */}
@@ -158,7 +159,7 @@ export function SettingsView() {
               </span>
             ) : (
               saved && (
-                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                <span className="animate-pop-in text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                   Enregistré
                 </span>
               )
@@ -199,7 +200,7 @@ export function SettingsView() {
                     : 'opacity-50 pointer-events-none'
                 }`}
               >
-                <ImagePlus className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                <ImagePlus className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
                 <span>{shop.logoDataUrl ? 'Changer' : 'Importer logo'}</span>
                 <input
                   type="file"
@@ -345,7 +346,7 @@ export function SettingsView() {
           {isAdmin && (
             <button
               type="submit"
-              className="w-full min-h-[44px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold text-sm whitespace-nowrap"
+              className="w-full min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-sm whitespace-nowrap shadow-xs transition-colors"
             >
               Enregistrer les informations
             </button>
@@ -366,10 +367,10 @@ export function SettingsView() {
               <button
                 type="button"
                 onClick={() => setTheme('daylight')}
-                className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap ${
+                className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-[0.97] ${
                   profile.theme === 'daylight'
-                    ? 'bg-slate-950 text-white border-slate-950'
-                    : 'border-slate-300 dark:border-slate-700'
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <Sun className="w-4 h-4" />
@@ -378,10 +379,10 @@ export function SettingsView() {
               <button
                 type="button"
                 onClick={() => setTheme('dark')}
-                className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap ${
+                className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-[0.97] ${
                   profile.theme === 'dark'
-                    ? 'bg-amber-500 text-slate-950 border-amber-500'
-                    : 'border-slate-300 dark:border-slate-700'
+                    ? 'bg-amber-400 text-slate-950 border-amber-400 shadow-sm'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <Moon className="w-4 h-4" />
@@ -419,7 +420,8 @@ export function SettingsView() {
         </div>
       </div>
         </>
-      )}
+        )}
+      </div>
     </div>
   );
 }

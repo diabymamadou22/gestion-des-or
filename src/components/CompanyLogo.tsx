@@ -77,17 +77,17 @@ export function getDefaultLogoPngDataUrl(shopName: string): string | null {
       return canvas.toDataURL('image/png');
     }
 
-    // Fallback: dark navy rounded card with initials
-    ctx.fillStyle = '#0F172A';
+    // Fallback: deep royal midnight rounded card with initials
+    ctx.fillStyle = '#0F172B';
     ctx.beginPath();
     ctx.roundRect(0, 0, 180, 180, 28);
     ctx.fill();
 
-    // Outer gold hexagon
+    // Outer radiant 24K gold hexagon
     const grad = ctx.createLinearGradient(20, 20, 160, 160);
-    grad.addColorStop(0, '#FDE68A');
-    grad.addColorStop(0.5, '#D97706');
-    grad.addColorStop(1, '#92400E');
+    grad.addColorStop(0, '#FDF1CF');
+    grad.addColorStop(0.5, '#F4B728');
+    grad.addColorStop(1, '#C27D06');
 
     const drawHex = (radius: number, lineWidth: number, strokeStyle: string | CanvasGradient) => {
       ctx.beginPath();
@@ -105,9 +105,9 @@ export function getDefaultLogoPngDataUrl(shopName: string): string | null {
     };
 
     drawHex(68, 6, grad);
-    drawHex(54, 2, 'rgba(245, 158, 11, 0.45)');
+    drawHex(54, 2, 'rgba(244, 183, 40, 0.45)');
 
-    ctx.fillStyle = '#FCD34D';
+    ctx.fillStyle = '#F7CD5D';
     ctx.font = 'bold 54px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

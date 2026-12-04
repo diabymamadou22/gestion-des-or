@@ -21,6 +21,7 @@ export interface PlatformInfo {
 }
 
 const VALID_TABS: ReadonlySet<NavTab> = new Set([
+  'dashboard',
   'calculator',
   'history',
   'stock',
@@ -91,7 +92,7 @@ export function parseAppLaunchParams(search: string): AppLaunchParams {
 }
 
 export function getThemeColorHex(theme: ThemeMode): string {
-  return theme === 'dark' ? '#0f172a' : '#ffffff';
+  return theme === 'dark' ? '#0f172b' : '#ffffff';
 }
 
 export function getAppleStatusBarStyle(theme: ThemeMode): 'default' | 'black-translucent' {

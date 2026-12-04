@@ -94,7 +94,7 @@ test('parseAppLaunchParams extracts valid PWA shortcut tabs and actions safely',
 
 test('theme color helpers return header-matched hex codes and iOS bar styles', () => {
   assert.equal(getThemeColorHex('daylight'), '#ffffff');
-  assert.equal(getThemeColorHex('dark'), '#0f172a');
+  assert.equal(getThemeColorHex('dark'), '#0f172b');
   assert.equal(getAppleStatusBarStyle('daylight'), 'default');
   assert.equal(getAppleStatusBarStyle('dark'), 'black-translucent');
 });

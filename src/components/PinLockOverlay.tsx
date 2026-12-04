@@ -55,10 +55,10 @@ export function PinLockOverlay() {
   if (!isLocked) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-2.5 pb-safe pt-safe">
-      <div className="w-full max-w-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 space-y-2.5">
+    <div className="animate-backdrop-fade fixed inset-0 z-50 bg-[#070b18]/92 backdrop-blur-sm flex items-center justify-center p-2.5 pb-safe pt-safe">
+      <div className="animate-modal-panel w-full max-w-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 space-y-2.5 shadow-xl">
         <div className="text-center space-y-1">
-          <div className="w-9 h-9 mx-auto rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400 flex items-center justify-center">
+          <div className="w-9 h-9 mx-auto rounded-lg bg-indigo-50 dark:bg-amber-400/20 text-indigo-600 dark:text-amber-400 flex items-center justify-center">
             <Lock className="w-4 h-4" />
           </div>
           <h2 className="text-base font-bold text-slate-950 dark:text-white leading-tight">{shopName}</h2>
@@ -66,18 +66,21 @@ export function PinLockOverlay() {
         </div>
 
         <div className="flex justify-center gap-3 py-0.5">
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className={`w-3 h-3 rounded-full border-2 transition-colors ${
-                pin.length > i
-                  ? error
-                    ? 'bg-red-600 border-red-600'
-                    : 'bg-amber-600 border-amber-600 dark:bg-amber-400 dark:border-amber-400'
-                  : 'border-slate-300 dark:border-slate-700'
-              }`}
-            />
-          ))}
+          {[0, 1, 2, 3].map((i) => {
+            const filled = pin.length > i;
+            return (
+              <div
+                key={filled ? `filled-${i}` : `empty-${i}`}
+                className={`w-3 h-3 rounded-full border-2 transition-colors ${
+                  filled
+                    ? error
+                      ? 'animate-pop-in bg-red-600 border-red-600'
+                      : 'animate-pop-in bg-indigo-600 border-indigo-600 dark:bg-amber-400 dark:border-amber-400'
+                    : 'border-slate-300 dark:border-slate-700'
+                }`}
+              />
+            );
+          })}
         </div>
 
         {error && (

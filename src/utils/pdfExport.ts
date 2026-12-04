@@ -766,13 +766,63 @@ function formatIsoDateFr(isoDateKey: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-export function generateFinancialReportPdf(
+async function resolvePdfLogoPngDataUrl(shop: ShopConfig): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+
+  const rasterizeToPng = (src: string, size = 240): Promise<string | null> =>
+    new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const w = img.naturalWidth || size;
+            const h = img.naturalHeight || size;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(null);
+              return;
+            }
+            const scale = Math.min(size / w, size / h);
+            const drawW = w * scale;
+            const drawH = h * scale;
+            const dx = (size - drawW) / 2;
+            const dy = (size - drawH) / 2;
+            ctx.clearRect(0, 0, size, size);
+            ctx.drawImage(img, dx, dy, drawW, drawH);
+            resolve(canvas.toDataURL('image/png'));
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = src;
+      } catch {
+        resolve(null);
+      }
+    });
+
+  if (shop.logoDataUrl) {
+    const customPng = await rasterizeToPng(shop.logoDataUrl);
+    if (customPng) return customPng;
+  }
+
+  const appIconPng = await rasterizeToPng('/pwa-192x192.png');
+  if (appIconPng) return appIconPng;
+
+  return getDefaultLogoPngDataUrl(shop.name);
+}
+
+export async function generateFinancialReportPdf(
   shop: ShopConfig,
   transactions: GoldTransaction[],
   expenses: CashExpense[],
   periodLabel: string,
   options?: FinancialReportPdfOptions
-): void {
+): Promise<void> {
   const bilan =
     options?.bilan ??
     computeBilanMetrics({
@@ -795,6 +845,14 @@ export function generateFinancialReportPdf(
   const periodCashAdjustments = [...bilan.periodCashAdjustments].sort((a, b) =>
     b.entryDate.localeCompare(a.entryDate)
   );
+
+  const isDailyReport = options?.period === 'day' || periodLabel.trim().toLowerCase() === 'jour';
+  const docTitleBadge = isDailyReport ? 'BILAN DE LA JOURNÉE' : 'BILAN FINANCIER';
+  const dateRangeLabel = isDailyReport
+    ? `Journée du ${formatIsoDateFr(bilan.periodEndKey)}`
+    : `Du ${formatIsoDateFr(bilan.periodStartKey)} au ${formatIsoDateFr(bilan.periodEndKey)}`;
+
+  const logoPng = await resolvePdfLogoPngDataUrl(shop);
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = 210;
@@ -822,23 +880,31 @@ export function generateFinancialReportPdf(
       return 22;
     }
 
+    let contTextX = leftX;
+    if (logoPng) {
+      try {
+        doc.addImage(logoPng, 'PNG', leftX, 18.8, 6.2, 6.2);
+        contTextX = leftX + 8.5;
+      } catch {
+        // ignore logo error on continuation header
+      }
+    }
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setTextColor(15, 23, 42);
-    doc.text(pdfSafe(`${shop.name.toUpperCase()} — BILAN FINANCIER (${periodLabel.toUpperCase()})`), leftX, 23);
+    const contTitle = isDailyReport
+      ? `${shop.name.toUpperCase()} — BILAN DE LA JOURNÉE`
+      : `${shop.name.toUpperCase()} — BILAN FINANCIER (${periodLabel.toUpperCase()})`;
+    doc.text(pdfSafe(contTitle), contTextX, 23);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
     doc.setTextColor(100, 116, 139);
-    doc.text(
-      pdfSafe(`Du ${formatIsoDateFr(bilan.periodStartKey)} au ${formatIsoDateFr(bilan.periodEndKey)}`),
-      rightX,
-      23,
-      { align: 'right' }
-    );
+    doc.text(pdfSafe(dateRangeLabel), rightX, 23, { align: 'right' });
     doc.setDrawColor(180, 83, 9);
     doc.setLineWidth(0.4);
-    doc.line(leftX, 25.5, rightX, 25.5);
-    return 31;
+    doc.line(leftX, 26.2, rightX, 26.2);
+    return 31.5;
   };
 
   const ensureSpace = (currentY: number, neededHeight: number): number => {
@@ -849,19 +915,21 @@ export function generateFinancialReportPdf(
 
   let y = drawPageShell(true);
 
-  // Page 1 Header: Logo + Shop Info + Document Identity Card
-  const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
-  if (logoSrc) {
+  // Page 1 Header: Framed Company Logo + Shop Info + Document Identity Card
+  if (logoPng) {
     try {
-      const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-      doc.addImage(logoSrc, fmt, leftX, y, 18, 18);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(217, 119, 6);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(leftX, y - 0.5, 20, 20, 2.2, 2.2, 'FD');
+      doc.addImage(logoPng, 'PNG', leftX + 1.5, y + 1, 17, 17);
     } catch {
       // Skip malformed image silently
     }
   }
 
-  const headerTextX = logoSrc ? leftX + 22 : leftX;
-  const shopTextMaxW = 84;
+  const headerTextX = logoPng ? leftX + 24 : leftX;
+  const shopTextMaxW = 82;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.4);
   doc.setTextColor(180, 83, 9);
@@ -887,30 +955,27 @@ export function generateFinancialReportPdf(
   }
 
   // Right Identity Card
-  const badgeW = 56;
+  const badgeW = 58;
   const badgeX = rightX - badgeW;
   doc.setFillColor(15, 23, 42);
   doc.setDrawColor(15, 23, 42);
   doc.roundedRect(badgeX, y - 1, badgeW, 8, 1.5, 1.5, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.6);
+  doc.setFontSize(8.4);
   doc.setTextColor(252, 211, 77);
-  doc.text('BILAN FINANCIER', rightX - badgeW / 2, y + 4.3, { align: 'center' });
+  doc.text(docTitleBadge, rightX - badgeW / 2, y + 4.3, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(pdfSafe(`Période : ${periodLabel}`), rightX, y + 12.2, { align: 'right' });
+  doc.text(pdfSafe(isDailyReport ? 'Synthèse quotidienne' : `Période : ${periodLabel}`), rightX, y + 12.2, {
+    align: 'right',
+  });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text(
-    pdfSafe(`Du ${formatIsoDateFr(bilan.periodStartKey)} au ${formatIsoDateFr(bilan.periodEndKey)}`),
-    rightX,
-    y + 16.6,
-    { align: 'right' }
-  );
+  doc.text(pdfSafe(dateRangeLabel), rightX, y + 16.6, { align: 'right' });
   doc.text(
     pdfSafe(
       `Établi le ${new Date().toLocaleString('fr-FR', {
@@ -939,8 +1004,8 @@ export function generateFinancialReportPdf(
   doc.setLineWidth(0.25);
   doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
 
-  // Section 1: 4 Executive KPI Cards
-  y = headerBottomY + 5;
+  // Section 1: 4 Executive KPI Cards (with explicit Buy/Sell weights & settled amounts)
+  y = headerBottomY + 4.5;
   const kpiGap = 3;
   const kpiW = (innerW - kpiGap * 3) / 4; // 39.75mm
   const profitPositive = summary.estimatedNetProfit >= 0;
@@ -948,24 +1013,27 @@ export function generateFinancialReportPdf(
     title: string;
     value: string;
     sub: string;
+    sub2: string;
     bg: [number, number, number];
     border: [number, number, number];
     titleColor: [number, number, number];
     valColor: [number, number, number];
   }> = [
     {
-      title: "ACHATS D'OR",
+      title: "TOTAUX ACHATS D'OR",
       value: pdfSafe(formatXof(summary.totalBuyPeriod)),
-      sub: pdfSafe(`${bilan.buyCount} op. · ${formatGrams(bilan.buyPureGrams, 2)} pur`),
+      sub: pdfSafe(`${bilan.buyCount} op. · ${bilan.buyGrossGrams.toFixed(1)}g (${bilan.buyPureGrams.toFixed(1)}g pur)`),
+      sub2: pdfSafe(`Versé : ${formatXof(bilan.buyPaidPeriod)}`),
       bg: [255, 251, 235],
       border: [245, 158, 11],
       titleColor: [146, 64, 14],
       valColor: [120, 53, 15],
     },
     {
-      title: "VENTES D'OR",
+      title: "TOTAUX VENTES D'OR",
       value: pdfSafe(formatXof(summary.totalSellPeriod)),
-      sub: pdfSafe(`${bilan.sellCount} op. · ${formatGrams(bilan.sellPureGrams, 2)} pur`),
+      sub: pdfSafe(`${bilan.sellCount} op. · ${bilan.sellGrossGrams.toFixed(1)}g (${bilan.sellPureGrams.toFixed(1)}g pur)`),
+      sub2: pdfSafe(`Encaissé : ${formatXof(bilan.sellPaidPeriod)}`),
       bg: [236, 253, 245],
       border: [16, 185, 129],
       titleColor: [6, 95, 70],
@@ -975,6 +1043,7 @@ export function generateFinancialReportPdf(
       title: 'DÉPENSES',
       value: pdfSafe(formatXof(summary.totalExpPeriod)),
       sub: pdfSafe(`${bilan.expCount} note(s) de frais`),
+      sub2: pdfSafe(`Flux net : ${formatXof(summary.cashflowNetPeriod)}`),
       bg: [248, 250, 252],
       border: [203, 213, 225],
       titleColor: [71, 85, 105],
@@ -984,6 +1053,7 @@ export function generateFinancialReportPdf(
       title: 'RÉSULTAT NET (COGS)',
       value: pdfSafe(formatXof(summary.estimatedNetProfit)),
       sub: pdfSafe(`Marge brute : ${bilan.marginPercent.toFixed(1).replace('.', ',')} %`),
+      sub2: pdfSafe(`${bilan.buyCount + bilan.sellCount} opération(s) or`),
       bg: profitPositive ? [15, 23, 42] : [127, 29, 29],
       border: profitPositive ? [15, 23, 42] : [153, 27, 27],
       titleColor: profitPositive ? [251, 191, 36] : [254, 202, 202],
@@ -996,26 +1066,28 @@ export function generateFinancialReportPdf(
     doc.setFillColor(...card.bg);
     doc.setDrawColor(...card.border);
     doc.setLineWidth(0.35);
-    doc.roundedRect(cx, y, kpiW, 20, 1.8, 1.8, 'FD');
+    doc.roundedRect(cx, y, kpiW, 22.5, 1.8, 1.8, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.6);
+    doc.setFontSize(6.3);
     doc.setTextColor(...card.titleColor);
-    doc.text(card.title, cx + 2.8, y + 5.2);
+    doc.text(card.title, cx + 2.6, y + 4.8);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(card.value.length > 14 ? 8.2 : 9.4);
+    doc.setFontSize(card.value.length > 14 ? 8 : 9.2);
     doc.setTextColor(...card.valColor);
-    doc.text(card.value, cx + 2.8, y + 11.8);
+    doc.text(card.value, cx + 2.6, y + 11.2);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
-    doc.setTextColor(idx === 3 ? 203 : 100, idx === 3 ? 213 : 116, idx === 3 ? 225 : 139);
-    doc.text(card.sub, cx + 2.8, y + 17);
+    doc.setFontSize(6.4);
+    doc.setTextColor(idx === 3 ? 203 : 71, idx === 3 ? 213 : 85, idx === 3 ? 225 : 105);
+    doc.text(card.sub, cx + 2.6, y + 16.2);
+    doc.setFont('helvetica', 'bold');
+    doc.text(card.sub2, cx + 2.6, y + 20.2);
   });
 
   // Section 2: Side-by-Side Income Statement & Treasury/Stock/Clients Cards
-  y += 23.5;
+  y += 26;
   const panelGap = 5;
   const panelW = (innerW - panelGap) / 2; // 81.5mm
   const leftPanelX = leftX;
@@ -1321,7 +1393,51 @@ export function generateFinancialReportPdf(
 
       y += 7;
     });
-    y += 5;
+
+    // Dedicated Purchase & Sale Subtotal Summary Rows
+    y = ensureSpace(y, 17);
+    doc.setFillColor(255, 251, 235);
+    doc.setDrawColor(245, 158, 11);
+    doc.setLineWidth(0.3);
+    doc.rect(leftX, y, innerW, 7.2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.4);
+    doc.setTextColor(146, 64, 14);
+    doc.text(
+      pdfSafe(`TOTAL ACHATS D'OR (${bilan.buyCount} op. · Versé : ${formatXof(bilan.buyPaidPeriod)})`),
+      leftX + 2.5,
+      y + 4.9
+    );
+    doc.text(
+      pdfSafe(`${bilan.buyGrossGrams.toFixed(2)}g / ${bilan.buyPureGrams.toFixed(2)}g`),
+      leftX + 131,
+      y + 4.9,
+      { align: 'right' }
+    );
+    doc.setTextColor(120, 53, 15);
+    doc.text(pdfSafe(formatXof(summary.totalBuyPeriod)), rightX - 2.5, y + 4.9, { align: 'right' });
+    y += 7.2;
+
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(16, 185, 129);
+    doc.rect(leftX, y, innerW, 7.2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.4);
+    doc.setTextColor(6, 95, 70);
+    doc.text(
+      pdfSafe(`TOTAL VENTES D'OR (${bilan.sellCount} op. · Encaissé : ${formatXof(bilan.sellPaidPeriod)})`),
+      leftX + 2.5,
+      y + 4.9
+    );
+    doc.text(
+      pdfSafe(`${bilan.sellGrossGrams.toFixed(2)}g / ${bilan.sellPureGrams.toFixed(2)}g`),
+      leftX + 131,
+      y + 4.9,
+      { align: 'right' }
+    );
+    doc.setTextColor(4, 120, 87);
+    doc.text(pdfSafe(formatXof(summary.totalSellPeriod)), rightX - 2.5, y + 4.9, { align: 'right' });
+    y += 11.5;
   }
 
   // Section 5: Expenses & Cash Movements Detail (if present in period)
@@ -1505,19 +1621,61 @@ export function generateFinancialReportPdf(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.4);
     doc.setTextColor(100, 116, 139);
+    const footerDocLabel = isDailyReport
+      ? `Bilan de la journée (${formatIsoDateFr(bilan.periodEndKey)})`
+      : `Bilan Financier (${periodLabel})`;
     const fLeft = (
       doc.splitTextToSize(
-        pdfSafe(`${shop.name}${shop.phone ? ` · ${shop.phone}` : ''} · Bilan Financier (${periodLabel})`),
+        pdfSafe(`${shop.name}${shop.phone ? ` · ${shop.phone}` : ''} · ${footerDocLabel}`),
         105
       ) as string[]
     )[0];
     doc.text(fLeft ?? '', leftX, 276.5);
-    doc.text(pdfSafe(`Page ${p} / ${totalPages} · Document comptable interne`), rightX, 276.5, {
+    doc.text(pdfSafe(`Page ${p} / ${totalPages} · Document officiel · Présentation client`), rightX, 276.5, {
       align: 'right',
     });
   }
 
-  doc.save(`Bilan_${shop.name.replace(/[^a-zA-Z0-9]/g, '_')}_${periodLabel}.pdf`);
+  const safeShopName = shop.name.replace(/[^a-zA-Z0-9]/g, '_');
+  const fileName = isDailyReport
+    ? `Bilan_Journee_${safeShopName}_${bilan.periodEndKey}.pdf`
+    : `Bilan_${safeShopName}_${periodLabel}_${bilan.periodEndKey}.pdf`;
+  doc.save(fileName);
+}
+
+export async function generateDailyReportPdf(params: {
+  shop: ShopConfig;
+  transactions: GoldTransaction[];
+  expenses: CashExpense[];
+  cashAdjustments: CashAdjustment[];
+  clients: ClientContact[];
+  stockMovements: import('../types/domain').StockMovement[];
+  operatorName?: string;
+  bilan?: BilanReportMetrics;
+}): Promise<void> {
+  const dailyBilan =
+    params.bilan ??
+    computeBilanMetrics({
+      transactions: params.transactions,
+      expenses: params.expenses,
+      cashAdjustments: params.cashAdjustments,
+      clients: params.clients,
+      stockMovements: params.stockMovements,
+      buyPrice24kXof: params.shop.buyPrice24kXof,
+      period: 'day',
+    });
+
+  await generateFinancialReportPdf(
+    params.shop,
+    dailyBilan.summary.periodTx,
+    dailyBilan.summary.periodExp,
+    'Jour',
+    {
+      period: 'day',
+      operatorName: params.operatorName,
+      bilan: dailyBilan,
+    }
+  );
 }
 
 export function buildClientStatementWhatsappUrl(

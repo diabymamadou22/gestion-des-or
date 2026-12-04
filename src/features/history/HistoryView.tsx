@@ -185,7 +185,10 @@ export function HistoryView() {
     <div className="space-y-3">
       {/* Filtered Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div
+          style={{ '--sg-stagger': 0 } as React.CSSProperties}
+          className="animate-stagger-item card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Opérations affichées
           </p>
@@ -193,7 +196,10 @@ export function HistoryView() {
             {stats.count}
           </p>
         </div>
-        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div
+          style={{ '--sg-stagger': 1 } as React.CSSProperties}
+          className="animate-stagger-item card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total ventes
           </p>
@@ -201,7 +207,10 @@ export function HistoryView() {
             {formatXof(stats.totalSalesXof)}
           </p>
         </div>
-        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div
+          style={{ '--sg-stagger': 2 } as React.CSSProperties}
+          className="animate-stagger-item card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total achats
           </p>
@@ -209,7 +218,10 @@ export function HistoryView() {
             {formatXof(stats.totalBuysXof)}
           </p>
         </div>
-        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div
+          style={{ '--sg-stagger': 3 } as React.CSSProperties}
+          className="animate-stagger-item card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {t(lang, 'remainingToSettle')}
           </p>
@@ -239,7 +251,7 @@ export function HistoryView() {
                 setPage(1);
               }}
               placeholder="Client, N° reçu ou scan code QR..."
-              className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white"
+              className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20"
             />
           </div>
 
@@ -262,8 +274,8 @@ export function HistoryView() {
                   }}
                   className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                     typeFilter === tab
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {label}
@@ -276,7 +288,7 @@ export function HistoryView() {
               onClick={() => setShowMoreFilters(!showMoreFilters)}
               className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 hasExtraFilters || showMoreFilters
-                  ? 'border-amber-600 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300'
+                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 dark:border-amber-400 text-indigo-800 dark:text-amber-300'
                   : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
@@ -319,7 +331,7 @@ export function HistoryView() {
 
         {/* Collapsible Extra Filters (Status + Date Range) */}
         {(showMoreFilters || hasExtraFilters) && (
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
+          <div className="animate-page-enter pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
             <div className="lg:col-span-6 flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
               {(
                 [
@@ -338,8 +350,8 @@ export function HistoryView() {
                   }}
                   className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     statusFilter === tab
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   {label}
@@ -401,7 +413,7 @@ export function HistoryView() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[40px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-sm font-semibold whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-sm font-semibold whitespace-nowrap transition-colors"
               >
                 Afficher tout l&apos;historique
               </button>
@@ -411,12 +423,13 @@ export function HistoryView() {
           <>
             {/* Mobile Card List */}
             <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-              {paginatedRows.map((tx) => {
+              {paginatedRows.map((tx, idx) => {
                 const caratVal = tx.carat ?? (tx.purityThousandths / 1000) * 24;
                 return (
                   <div
                     key={tx.id}
-                    className={`p-3.5 space-y-2.5 ${
+                    style={{ '--sg-stagger': Math.min(idx, 7) } as React.CSSProperties}
+                    className={`animate-stagger-item p-3.5 space-y-2.5 ${
                       tx.status === 'cancelled' ? 'opacity-60' : ''
                     }`}
                   >
@@ -490,7 +503,7 @@ export function HistoryView() {
                         <button
                           type="button"
                           onClick={() => triggerDirectPrint(tx)}
-                          className="min-h-[38px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                          className="min-h-[38px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-all active:scale-[0.96]"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>{t(lang, 'reprint')}</span>
@@ -566,12 +579,13 @@ export function HistoryView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {paginatedRows.map((tx) => {
+                  {paginatedRows.map((tx, idx) => {
                     const caratVal = tx.carat ?? (tx.purityThousandths / 1000) * 24;
                     return (
                       <tr
                         key={tx.id}
-                        className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                        style={{ '--sg-stagger': Math.min(idx, 7) } as React.CSSProperties}
+                        className={`animate-stagger-item transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
                           tx.status === 'cancelled' ? 'opacity-60' : ''
                         }`}
                       >
@@ -658,7 +672,7 @@ export function HistoryView() {
                               type="button"
                               onClick={() => triggerDirectPrint(tx)}
                               title="Réimprimer la facture en un clic"
-                              className="min-h-[34px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                              className="min-h-[34px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shadow-xs transition-all active:scale-[0.96]"
                             >
                               <Printer className="w-3.5 h-3.5" />
                               <span>{t(lang, 'reprint')}</span>
@@ -782,7 +796,7 @@ export function HistoryView() {
                         onClick={() => setPage(item)}
                         className={`min-h-[34px] min-w-[34px] px-2 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
                           item === currentPage
-                            ? 'bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950'
+                            ? 'bg-indigo-600 text-white dark:bg-amber-400 dark:text-slate-950 shadow-xs'
                             : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -829,8 +843,8 @@ export function HistoryView() {
       )}
       {/* Bulk Delete History Confirmation Modal */}
       {showBulkDeleteConfirm && canDeleteRecords && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3">
+        <div className="animate-backdrop-fade fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="animate-sheet-up sm:animate-modal-panel w-full sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3">
             <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
             <h3 className="text-base font-bold text-slate-950 dark:text-white">
               {hasActiveFilters
@@ -871,11 +885,11 @@ export function HistoryView() {
       {/* Full-size Photo Lightbox */}
       {photoPreviewUrl && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="animate-backdrop-fade fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPhotoPreviewUrl(null)}
         >
           <div
-            className="relative max-w-3xl max-h-[88dvh] flex flex-col items-end gap-2"
+            className="animate-modal-panel relative max-w-3xl max-h-[88dvh] flex flex-col items-end gap-2"
             onClick={(e) => e.stopPropagation()}
           >
             <button

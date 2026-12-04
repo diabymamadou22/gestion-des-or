@@ -126,7 +126,7 @@ interface AppState extends LocalDatabaseSnapshot {
       | 'createdByName'
       | 'status'
       | 'localUpdatedAt'
-    >
+    > & { clientPhone?: string }
   ) => GoldTransaction;
   updateTransaction: (
     txId: string,
@@ -141,7 +141,7 @@ interface AppState extends LocalDatabaseSnapshot {
       | 'createdByName'
       | 'status'
       | 'localUpdatedAt'
-    >
+    > & { clientPhone?: string }
   ) => GoldTransaction | null;
   cancelTransaction: (txId: string, reason: string) => void;
   deleteTransaction: (txId: string) => void;
@@ -898,7 +898,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     return fetched;
   },
 
-  createTransaction: (input) => {
+  createTransaction: (rawInput) => {
+    const { clientPhone, ...input } = rawInput;
     const state = get();
     const seq = state.shop.nextReceiptSeq;
     const year = new Date().getFullYear();
@@ -908,6 +909,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const remainingXof = Math.max(0, input.totalXof - clampedPaidXof);
 
     const trimmedClientName = input.clientName.trim();
+    const isWalkInCounter = trimmedClientName.toLowerCase() === 'client comptoir';
+    const cleanPhone = !isWalkInCounter ? (clientPhone || '').trim() : '';
     const existingClient = state.clients.find(
       (c) =>
         (input.clientId && c.id === input.clientId) ||
@@ -917,6 +920,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     let resolvedClientId = existingClient?.id;
     let resolvedClientName = existingClient ? existingClient.name : trimmedClientName;
     let updatedClients: ClientContact[];
+    let existingClientPhoneChanged = false;
 
     const advanceDeducted =
       input.type === 'buy' && input.advanceDeductedXof && input.advanceDeductedXof > 0
@@ -928,10 +932,14 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (c.id !== existingClient.id) return c;
         const creditDelta = remainingXof > 0 ? (input.type === 'sell' ? remainingXof : -remainingXof) : 0;
         const totalDelta = creditDelta - advanceDeducted;
-        if (totalDelta === 0) return c;
+        const nextPhone = cleanPhone || c.phone;
+        const phoneChanged = Boolean(cleanPhone && cleanPhone !== (c.phone || ''));
+        if (phoneChanged) existingClientPhoneChanged = true;
+        if (totalDelta === 0 && !phoneChanged) return c;
         return {
           ...c,
           balanceXof: c.balanceXof + totalDelta,
+          ...(nextPhone ? { phone: nextPhone } : {}),
           localUpdatedAt: nowMs,
         };
       });
@@ -944,6 +952,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ownerId: state.shop.ownerId,
         memberUids: state.shop.memberUids,
         name: trimmedClientName,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
         kind: input.type === 'sell' ? 'buyer' : 'seller',
         balanceXof: initialBalance,
         localUpdatedAt: nowMs,
@@ -1027,7 +1036,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     );
     if (resolvedClientId) {
       const changedClient = updatedClients.find((c) => c.id === resolvedClientId);
-      if (changedClient && (!existingClient || remainingXof > 0 || advanceDeducted > 0)) {
+      if (
+        changedClient &&
+        (!existingClient || remainingXof > 0 || advanceDeducted > 0 || existingClientPhoneChanged)
+      ) {
         queue = enqueueSync(
           queue,
           'clients',
@@ -1069,7 +1081,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     return newTx;
   },
 
-  updateTransaction: (txId, patch) => {
+  updateTransaction: (txId, rawPatch) => {
+    const { clientPhone, ...patch } = rawPatch;
     const state = get();
     if (!hasPermission(state.profile.role, 'canEditOrCancelTx')) return null;
     const oldTx = state.transactions.find((t) => t.id === txId);
@@ -1080,6 +1093,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const remainingXof = Math.max(0, patch.totalXof - clampedPaidXof);
 
     const trimmedClientName = patch.clientName.trim();
+    const isWalkInCounter = trimmedClientName.toLowerCase() === 'client comptoir';
+    const cleanPhone = !isWalkInCounter ? (clientPhone || '').trim() : '';
     const matchedClient = state.clients.find(
       (c) =>
         (patch.clientId && c.id === patch.clientId) ||
@@ -1098,6 +1113,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ownerId: state.shop.ownerId,
         memberUids: state.shop.memberUids,
         name: trimmedClientName,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
         kind: patch.type === 'sell' ? 'buyer' : 'seller',
         balanceXof: 0,
         localUpdatedAt: nowMs,
@@ -1128,9 +1144,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (updatedTx.clientId === c.id && updatedTx.remainingXof > 0) {
         delta += updatedTx.type === 'sell' ? updatedTx.remainingXof : -updatedTx.remainingXof;
       }
-      if (delta === 0) return c;
+      const phoneChanged =
+        updatedTx.clientId === c.id && Boolean(cleanPhone && cleanPhone !== (c.phone || ''));
+      if (delta === 0 && !phoneChanged) return c;
       touchedClientIds.add(c.id);
-      return { ...c, balanceXof: c.balanceXof + delta, localUpdatedAt: nowMs };
+      return {
+        ...c,
+        balanceXof: c.balanceXof + delta,
+        ...(phoneChanged ? { phone: cleanPhone } : {}),
+        localUpdatedAt: nowMs,
+      };
     });
 
     const overpaymentRefundXof =

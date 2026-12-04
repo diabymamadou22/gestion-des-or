@@ -581,4 +581,22 @@ export function amountToFrenchWords(amount: number): string {
   return amount < 0 ? `Moins ${capitalized.toLowerCase()}` : capitalized;
 }
 
+export function computeGoldStockDeltas(params: {
+  direction: 'in' | 'out';
+  grossGrams: number;
+  carat: number;
+  pureGramsOverride?: number;
+}): { grossDeltaGrams: number; pureDeltaGrams: number } {
+  const sign = params.direction === 'out' ? -1 : 1;
+  const absGross = Math.max(0, params.grossGrams);
+  const clampedCarat = Math.min(24, Math.max(0.1, params.carat));
+  const rawPure =
+    params.pureGramsOverride !== undefined && Number.isFinite(params.pureGramsOverride)
+      ? Math.max(0, params.pureGramsOverride)
+      : absGross * (clampedCarat / 24);
 
+  return {
+    grossDeltaGrams: Math.round(absGross * 1000) / 1000 * sign,
+    pureDeltaGrams: Math.round(rawPure * 1000) / 1000 * sign,
+  };
+}

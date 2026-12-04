@@ -171,11 +171,11 @@ export function SyncSecurityView() {
       <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0">
               {isCloudConnected ? (
                 <Cloud className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
               ) : (
-                <CloudOff className="w-5 h-5 text-slate-500" />
+                <CloudOff className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
               )}
             </div>
             <div className="min-w-0">
@@ -226,7 +226,7 @@ export function SyncSecurityView() {
                   type="button"
                   disabled={!isOnline || connectingCloud}
                   onClick={handleConnectGoogle}
-                  className="min-h-[40px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+                  className="min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap transition-colors"
                 >
                   <LogIn className="w-4 h-4" />
                   {connectingCloud ? 'Connexion...' : 'Connecter Google'}
@@ -246,7 +246,7 @@ export function SyncSecurityView() {
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+              <Users className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
               <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                 {t(lang, 'cloudTeamTitle')}
               </h3>
@@ -314,7 +314,7 @@ export function SyncSecurityView() {
           </div>
 
           {showJoinShop && isCloudConnected && (
-            <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+            <div className="animate-page-enter p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
               <p className="text-xs text-amber-900 dark:text-amber-200">
                 Demandez d&apos;abord au Patron d&apos;ajouter votre UID ci-dessus dans ses membres autorisés, puis collez son <strong>Code Comptoir</strong> :
               </p>
@@ -342,7 +342,7 @@ export function SyncSecurityView() {
                       setJoinShopIdInput('');
                     }
                   }}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold whitespace-nowrap disabled:opacity-50"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-bold whitespace-nowrap disabled:opacity-50 transition-colors"
                 >
                   {joiningShop ? 'Connexion...' : 'Rejoindre'}
                 </button>
@@ -372,7 +372,7 @@ export function SyncSecurityView() {
                     setNotice('Appareil autorisé et propagation cloud programmée.');
                     setNewMemberUid('');
                   }}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>Autoriser</span>
@@ -433,7 +433,7 @@ export function SyncSecurityView() {
         </div>
 
         {notice && (
-          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+          <div className="animate-pop-in p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-200">
             {notice}
           </div>
         )}
@@ -442,7 +442,7 @@ export function SyncSecurityView() {
           <button
             type="button"
             onClick={handleDownloadBackup}
-            className="min-h-[40px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap"
+            className="min-h-[40px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <Download className="w-4 h-4" />
             Enregistrer une sauvegarde
@@ -463,7 +463,7 @@ export function SyncSecurityView() {
                 loadMaliDemoData();
                 setNotice('Jeu de démonstration Mali chargé.');
               }}
-              className="min-h-[40px] px-3.5 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap hover:bg-amber-50 dark:hover:bg-amber-950/30"
+              className="min-h-[40px] px-3.5 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/50 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap hover:bg-indigo-100/70 dark:hover:bg-amber-400/20"
             >
               <Database className="w-4 h-4" />
               Charger des exemples
@@ -513,14 +513,14 @@ export function SyncSecurityView() {
           onClick={() => setShowAudit(!showAudit)}
           className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-200 whitespace-nowrap"
         >
-          <Shield className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+          <Shield className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
           <span>Historique des actions ({auditLogs.length})</span>
           {showAudit ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
       </div>
 
       {showAudit && (
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+        <div className="animate-page-enter p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <h3 className="text-sm font-bold text-slate-950 dark:text-white">
             Journal d&apos;activité sur cet appareil
           </h3>

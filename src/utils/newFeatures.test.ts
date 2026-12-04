@@ -15,6 +15,8 @@ import {
   computeFinancialSummary,
   getLocalDateKey,
 } from './financeMath';
+import { computeGoldStockDeltas } from './goldMath';
+import { evaluatePartialPayment } from './validation';
 
 const baseShop: ShopConfig = {
   id: 'shop_1',
@@ -285,4 +287,84 @@ test('computeFinancialSummary and computeCurrencyBreakdown do not double-count d
   assert.equal(usdRow.net, 2000);
   assert.equal(eurRow.outflow, 50);
   assert.equal(eurRow.net, -50);
+});
+
+test('evaluatePartialPayment blocks amounts exceeding total and calculates remaining credit accurately', () => {
+  // Normal partial payment
+  const partial = evaluatePartialPayment({
+    payFull: false,
+    totalXof: 1000000,
+    paidInput: '350000',
+  });
+  assert.equal(partial.valid, true);
+  assert.equal(partial.totalPaidXof, 350000);
+  assert.equal(partial.remainingXof, 650000);
+  assert.equal(partial.exceedsTotal, false);
+
+  // Empty input => 0 paid today (full credit)
+  const fullCredit = evaluatePartialPayment({
+    payFull: false,
+    totalXof: 1000000,
+    paidInput: '',
+  });
+  assert.equal(fullCredit.valid, true);
+  assert.equal(fullCredit.totalPaidXof, 0);
+  assert.equal(fullCredit.remainingXof, 1000000);
+
+  // Exceeding total => rejected
+  const overTotal = evaluatePartialPayment({
+    payFull: false,
+    totalXof: 1000000,
+    paidInput: '1200000',
+  });
+  assert.equal(overTotal.valid, false);
+  assert.equal(overTotal.exceedsTotal, true);
+  assert.equal(overTotal.maxCashAllowedXof, 1000000);
+
+  // Advance deduction reduces max cash allowed
+  const withAdvance = evaluatePartialPayment({
+    payFull: false,
+    totalXof: 1000000,
+    paidInput: '850000',
+    advanceDeductedXof: 200000,
+  });
+  assert.equal(withAdvance.valid, false);
+  assert.equal(withAdvance.exceedsTotal, true);
+  assert.equal(withAdvance.maxCashAllowedXof, 800000);
+
+  // Negative amount => rejected
+  const negative = evaluatePartialPayment({
+    payFull: false,
+    totalXof: 1000000,
+    paidInput: '-5000',
+  });
+  assert.equal(negative.valid, false);
+  assert.equal(negative.isNegativeOrInvalid, true);
+});
+
+test('computeGoldStockDeltas converts gross weight and carat into signed stock deltas', () => {
+  const incoming22k = computeGoldStockDeltas({
+    direction: 'in',
+    grossGrams: 24,
+    carat: 22,
+  });
+  assert.equal(incoming22k.grossDeltaGrams, 24);
+  assert.equal(incoming22k.pureDeltaGrams, 22);
+
+  const outgoing18k = computeGoldStockDeltas({
+    direction: 'out',
+    grossGrams: 10,
+    carat: 18,
+  });
+  assert.equal(outgoing18k.grossDeltaGrams, -10);
+  assert.equal(outgoing18k.pureDeltaGrams, -7.5);
+
+  const customOverride = computeGoldStockDeltas({
+    direction: 'in',
+    grossGrams: 50,
+    carat: 22,
+    pureGramsOverride: 44.125,
+  });
+  assert.equal(customOverride.grossDeltaGrams, 50);
+  assert.equal(customOverride.pureDeltaGrams, 44.125);
 });

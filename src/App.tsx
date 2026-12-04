@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Coins,
   History,
+  LayoutDashboard,
   Lock,
   Menu,
   Scale,
@@ -23,6 +24,7 @@ import { PrintReceiptSheet } from './components/PrintReceiptSheet';
 import { RoleSwitcherModal } from './components/RoleSwitcherModal';
 import { CalculatorView } from './features/calculator/CalculatorView';
 import { ClientsView } from './features/clients/ClientsView';
+import { DashboardView } from './features/dashboard/DashboardView';
 import { FinanceView } from './features/finance/FinanceView';
 import { HistoryView } from './features/history/HistoryView';
 import { RatesView } from './features/rates/RatesView';
@@ -46,6 +48,7 @@ interface NavItemDef {
 }
 
 const NAV_ITEMS: NavItemDef[] = [
+  { id: 'dashboard', labelKey: 'navDashboard', icon: LayoutDashboard, group: 'operations' },
   { id: 'calculator', labelKey: 'navCalculator', icon: Calculator, group: 'operations' },
   { id: 'history', labelKey: 'navHistory', shortKey: 'navHistoryShort', icon: History, group: 'operations' },
   { id: 'stock', labelKey: 'navStock', shortKey: 'navStockShort', icon: Scale, group: 'operations' },
@@ -155,18 +158,18 @@ export default function App() {
         key={item.id}
         type="button"
         onClick={() => setActiveTab(item.id)}
-        className={`w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+        className={`w-full min-h-[40px] px-3 rounded-xl flex items-center gap-2.5 text-sm font-semibold transition-all active:scale-[0.98] whitespace-nowrap ${
           active
-            ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950 font-bold'
-            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20 dark:bg-amber-400 dark:text-slate-950 dark:shadow-amber-400/15 font-bold'
+            : 'text-slate-600 dark:text-slate-300 hover:bg-indigo-50/70 hover:text-indigo-700 dark:hover:bg-slate-800/80 dark:hover:text-amber-300'
         }`}
       >
-        <Icon className="w-4 h-4 shrink-0" />
+        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-amber-300 dark:text-slate-950' : ''}`} />
         <span className="truncate">{t(lang, item.labelKey)}</span>
         {showBadge && (
           <span
             title={`${stockAlertCount} ${t(lang, 'stockAlertBannerDesc')}`}
-            className="ml-auto min-w-[20px] h-[20px] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-mono tabular-nums font-bold inline-flex items-center justify-center shrink-0"
+            className="animate-pop-in ml-auto min-w-[20px] h-[20px] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-mono tabular-nums font-bold inline-flex items-center justify-center shrink-0"
           >
             {stockAlertCount}
           </span>
@@ -215,13 +218,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => setRoleModalOpen(true)}
-              className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-left transition-colors"
+              className="w-full p-2.5 rounded-xl border border-indigo-100 dark:border-slate-800 bg-indigo-50/50 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-slate-800 text-left transition-colors"
             >
               <div className="flex items-center justify-between gap-1.5">
-                <span className="text-xs font-bold text-amber-800 dark:text-amber-400 truncate">
+                <span className="text-xs font-bold text-indigo-700 dark:text-amber-400 truncate">
                   {getRoleLabel(role, lang, true)}
                 </span>
-                <UserCheck className="w-4 h-4 text-slate-500 shrink-0" />
+                <UserCheck className="w-4 h-4 text-indigo-500 dark:text-amber-400/80 shrink-0" />
               </div>
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mt-0.5 leading-tight">
                 {displayName}
@@ -236,7 +239,7 @@ export default function App() {
         {/* Main Column */}
         <div className="flex-1 lg:pl-56 flex flex-col min-h-dvh pb-[calc(3.75rem+env(safe-area-inset-bottom))] lg:pb-4">
           {/* Clean Top Bar */}
-          <header className="sticky top-0 z-30 pt-safe px-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 no-print">
+          <header className="sticky top-0 z-30 pt-safe px-safe bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 no-print">
             <div className="h-12 sm:h-13 max-w-6xl mx-auto px-3 sm:px-5 flex items-center justify-between gap-2.5">
               <div className="min-w-0 flex items-center gap-2.5">
                 <span className="lg:hidden shrink-0">
@@ -253,7 +256,7 @@ export default function App() {
                   onClick={() => setAlertsOpen((prev) => !prev)}
                   title={t(lang, 'alertsTitle')}
                   aria-label={t(lang, 'alertsTitle')}
-                  className="relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all"
+                  className="relative min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 dark:hover:bg-slate-800 dark:hover:text-amber-400 active:scale-95 transition-all"
                 >
                   <Bell className="w-4 h-4" />
                   {appAlerts.length > 0 && (
@@ -269,14 +272,14 @@ export default function App() {
                     onClick={lockApp}
                     title={t(lang, 'lockApp')}
                     aria-label={t(lang, 'lockApp')}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition-all"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 dark:hover:bg-slate-800 dark:hover:text-amber-400 active:scale-95 transition-all"
                   >
                     <Lock className="w-4 h-4" />
                   </button>
                 )}
 
                 {alertsOpen && (
-                  <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-11 w-[calc(100vw-1.5rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 space-y-2 z-50">
+                  <div className="animate-modal-panel origin-top-right fixed sm:absolute right-3 sm:right-0 top-14 sm:top-11 w-[calc(100vw-1.5rem)] sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-3 space-y-2 z-50">
                     <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
                       <span className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white flex items-center gap-1.5">
                         <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400" />
@@ -345,18 +348,21 @@ export default function App() {
                 </span>
               </div>
             )}
-            {activeTab === 'calculator' && <CalculatorView />}
-            {activeTab === 'history' && <HistoryView />}
-            {activeTab === 'stock' && <StockView />}
-            {activeTab === 'cash' && canAccessTab(role, 'cash') && <FinanceView />}
-            {activeTab === 'rates' && <RatesView />}
-            {activeTab === 'clients' && <ClientsView />}
-            {activeTab === 'settings' && <SettingsView />}
+            <div key={activeTab} className="animate-page-enter">
+              {activeTab === 'dashboard' && <DashboardView />}
+              {activeTab === 'calculator' && <CalculatorView />}
+              {activeTab === 'history' && <HistoryView />}
+              {activeTab === 'stock' && <StockView />}
+              {activeTab === 'cash' && canAccessTab(role, 'cash') && <FinanceView />}
+              {activeTab === 'rates' && <RatesView />}
+              {activeTab === 'clients' && <ClientsView />}
+              {activeTab === 'settings' && <SettingsView />}
+            </div>
           </main>
         </div>
 
         {/* Mobile Bottom Tab Bar (5 Comfortable Thumb Targets) */}
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe px-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 no-print">
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe px-safe bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800 no-print">
           <div className="h-[56px] grid grid-cols-5 items-center">
             {mobilePrimaryItems.map((item) => {
               const Icon = item.icon;
@@ -370,16 +376,16 @@ export default function App() {
                     setMoreMenuOpen(false);
                     setActiveTab(item.id);
                   }}
-                  className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform ${
+                  className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all ${
                     active
-                      ? 'text-amber-700 dark:text-amber-400 font-bold'
-                      : 'text-slate-600 dark:text-slate-400 font-medium'
+                      ? 'text-indigo-600 dark:text-amber-400 font-bold'
+                      : 'text-slate-500 dark:text-slate-400 font-medium'
                   }`}
                 >
-                  <span className="relative inline-flex items-center justify-center">
+                  <span className={`relative inline-flex items-center justify-center px-3 py-0.5 rounded-full transition-all duration-200 ${active ? 'bg-indigo-50 dark:bg-amber-400/15 scale-105' : ''}`}>
                     <Icon className="w-5 h-5" />
                     {showBadge && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
+                      <span className="animate-pop-in absolute -top-1 right-0 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
                         {stockAlertCount}
                       </span>
                     )}
@@ -394,13 +400,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMoreMenuOpen((prev) => !prev)}
-              className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform ${
+              className={`h-full px-1 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-all ${
                 moreMenuOpen || isSecondaryTabActive
-                  ? 'text-amber-700 dark:text-amber-400 font-bold'
-                  : 'text-slate-600 dark:text-slate-400 font-medium'
+                  ? 'text-indigo-600 dark:text-amber-400 font-bold'
+                  : 'text-slate-500 dark:text-slate-400 font-medium'
               }`}
             >
-              <Menu className="w-5 h-5" />
+              <span className={`inline-flex items-center justify-center px-3 py-0.5 rounded-full transition-all duration-200 ${moreMenuOpen || isSecondaryTabActive ? 'bg-indigo-50 dark:bg-amber-400/15 scale-105' : ''}`}>
+                <Menu className="w-5 h-5" />
+              </span>
               <span className="text-[11px] leading-tight tracking-tight truncate max-w-[72px]">
                 {t(lang, 'navMore')}
               </span>
@@ -411,11 +419,11 @@ export default function App() {
         {/* Mobile "Plus" Menu Sheet */}
         {moreMenuOpen && (
           <div
-            className="lg:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end justify-center no-print"
+            className="animate-backdrop-fade lg:hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end justify-center no-print"
             onClick={() => setMoreMenuOpen(false)}
           >
             <div
-              className="w-full bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3"
+              className="animate-sheet-up w-full bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="w-10 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto" />
@@ -452,7 +460,7 @@ export default function App() {
                       }}
                       className={`min-h-[48px] px-3.5 rounded-xl border flex items-center justify-between gap-3 text-sm font-semibold transition-colors ${
                         active
-                          ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500 font-bold'
+                          ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400 font-bold'
                           : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100'
                       }`}
                     >
@@ -475,7 +483,7 @@ export default function App() {
                   }}
                   className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center justify-center gap-2"
                 >
-                  <UserCheck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                  <UserCheck className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
                   <span>{t(lang, 'switchRoleBtn')}</span>
                 </button>
               </div>

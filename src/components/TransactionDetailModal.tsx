@@ -106,11 +106,23 @@ export function TransactionDetailModal({
     ? [matchedClient.phone, matchedClient.address].filter(Boolean).join(' · ')
     : '';
 
+  const parsedPayAmount = parseLocaleNumber(payAmount);
+  const isPayOverRemaining =
+    payAmount.trim() !== '' &&
+    Number.isFinite(parsedPayAmount) &&
+    parsedPayAmount > tx.remainingXof;
+
   const handlePaymentSubmit = (overrideAmount?: number) => {
     setPayError(null);
     const val = overrideAmount ?? parseLocaleNumber(payAmount);
     if (!Number.isFinite(val) || val <= 0) {
       setPayError('Veuillez saisir un montant valide supérieur à 0.');
+      return;
+    }
+    if (val > tx.remainingXof) {
+      setPayError(
+        `Le montant saisi ne peut pas dépasser le reste dû (${formatXof(tx.remainingXof)}).`
+      );
       return;
     }
     onAddPayment(tx.id, val);
@@ -131,7 +143,7 @@ export function TransactionDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="animate-backdrop-fade fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -139,7 +151,7 @@ export function TransactionDetailModal({
         aria-modal="true"
         aria-labelledby="tx-detail-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-h-[92dvh] flex flex-col overflow-hidden"
+        className="animate-sheet-up sm:animate-modal-panel w-full sm:max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-h-[92dvh] flex flex-col overflow-hidden"
       >
         {/* Mobile grab handle */}
         <div className="pt-2.5 pb-1 sm:hidden shrink-0">
@@ -443,7 +455,7 @@ export function TransactionDetailModal({
               <button
                 type="button"
                 onClick={() => void generateReceiptPdf(tx, shop, lang, 'a4', matchedClient)}
-                className="min-h-[44px] px-3 rounded-xl bg-slate-950 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors shadow-xs"
               >
                 <FileDown className="w-4 h-4 shrink-0" />
                 <span>PDF</span>
@@ -451,7 +463,7 @@ export function TransactionDetailModal({
               <button
                 type="button"
                 onClick={() => onTriggerPrint(tx, 'a4')}
-                className="min-h-[44px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-slate-950 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="btn-gold-shine min-h-[44px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] shadow-xs"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span>{t(lang, 'printA4')}</span>
@@ -459,7 +471,7 @@ export function TransactionDetailModal({
               <button
                 type="button"
                 onClick={() => onTriggerPrint(tx, 'thermal')}
-                className="min-h-[44px] px-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-3 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/70 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 hover:bg-indigo-100/70 dark:hover:bg-amber-400/20 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <Printer className="w-4 h-4 shrink-0" />
                 <span>{t(lang, 'printThermal')}</span>
@@ -505,8 +517,25 @@ export function TransactionDetailModal({
                   Tout solder maintenant
                 </button>
               </div>
-              {payError && (
-                <p className="text-xs font-semibold text-red-700 dark:text-red-400">{payError}</p>
+              {(payError || isPayOverRemaining) && (
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-red-700 dark:text-red-400">
+                  <span>
+                    {payError ||
+                      `Le montant ne peut pas dépasser le reste dû (${formatXof(tx.remainingXof)}).`}
+                  </span>
+                  {isPayOverRemaining && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayError(null);
+                        setPayAmount(String(tx.remainingXof));
+                      }}
+                      className="underline text-emerald-700 dark:text-emerald-400 shrink-0"
+                    >
+                      Mettre max
+                    </button>
+                  )}
+                </div>
               )}
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
@@ -519,12 +548,17 @@ export function TransactionDetailModal({
                     setPayAmount(e.target.value);
                   }}
                   placeholder="Montant FCFA"
-                  className="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm text-slate-950 dark:text-white"
+                  className={`flex-1 min-h-[44px] px-3 rounded-xl border font-mono text-sm focus:outline-none transition-colors ${
+                    isPayOverRemaining
+                      ? 'border-red-500 bg-red-50/70 dark:bg-red-950/30 text-red-900 dark:text-red-200'
+                      : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-950 dark:text-white'
+                  }`}
                 />
                 <button
                   type="button"
+                  disabled={isPayOverRemaining}
                   onClick={() => handlePaymentSubmit()}
-                  className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Encaisser</span>

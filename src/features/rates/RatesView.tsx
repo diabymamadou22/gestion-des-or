@@ -14,6 +14,7 @@ export function RatesView() {
   const shop = useAppStore((s) => s.shop);
   const rateHistory = useAppStore((s) => s.rateHistory);
   const role = useAppStore((s) => s.profile.role);
+  const theme = useAppStore((s) => s.profile.theme);
   const isOnline = useAppStore((s) => s.isOnline);
   const updateDailyRates = useAppStore((s) => s.updateDailyRates);
   const deleteRateHistoryEntry = useAppStore((s) => s.deleteRateHistoryEntry);
@@ -178,7 +179,7 @@ export function RatesView() {
   return (
     <div className="space-y-3">
       {thresholdExceeded && (
-        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center gap-2.5">
+        <div className="animate-pop-in p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex items-center gap-2.5">
           <Bell className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
           <p className="text-xs sm:text-sm font-bold text-amber-950 dark:text-amber-200">
             {lang === 'bm'
@@ -219,7 +220,7 @@ export function RatesView() {
           )}
 
           {savedNotice && (
-            <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+            <div className="animate-pop-in px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-200">
               Prix du jour enregistrés.
             </div>
           )}
@@ -237,7 +238,7 @@ export function RatesView() {
                 value={buyPrice}
                 onChange={(e) => setBuyPrice(e.target.value)}
                 placeholder="Ex : 45000"
-                className="w-full min-h-[40px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-white dark:bg-slate-800 font-mono text-base font-bold text-amber-800 dark:text-amber-400 disabled:opacity-60 transition-colors"
               />
             </div>
             <div>
@@ -252,7 +253,7 @@ export function RatesView() {
                 value={sellPrice}
                 onChange={(e) => setSellPrice(e.target.value)}
                 placeholder="Ex : 47000"
-                className="w-full min-h-[40px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-white dark:bg-slate-800 font-mono text-base font-bold text-emerald-700 dark:text-emerald-400 disabled:opacity-60 transition-colors"
               />
             </div>
           </div>
@@ -276,7 +277,7 @@ export function RatesView() {
             </button>
 
             {showAdvanced && (
-              <div className="mt-2.5 space-y-2.5">
+              <div className="animate-page-enter mt-2.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
                     <Globe className="w-4 h-4 text-amber-700 dark:text-amber-400" />
@@ -382,7 +383,7 @@ export function RatesView() {
           {canEditRates && (
             <button
               type="submit"
-              className="w-full min-h-[42px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-sm"
+              className="w-full min-h-[42px] rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-sm shadow-xs transition-all active:scale-[0.98]"
             >
               Enregistrer les prix du jour
             </button>
@@ -391,7 +392,7 @@ export function RatesView() {
 
         {/* Right: Carat Reference Table + Evolution Chart */}
         <div className="lg:col-span-6 space-y-3">
-          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div className="card-hover-lift p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
             <h3 className="text-sm font-bold text-slate-950 dark:text-white mb-1.5">
               Grille par carat (selon vos prix du jour)
             </h3>
@@ -438,7 +439,7 @@ export function RatesView() {
             </div>
           </div>
 
-          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <div className="card-hover-lift p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-between mb-1.5">
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
                 Évolution du prix 24K
@@ -459,16 +460,18 @@ export function RatesView() {
                   {chartPoints.length > 1 && (
                     <>
                       <polyline
+                        className="animate-chart-stroke"
                         fill="none"
-                        stroke="#059669"
+                        stroke={theme === 'dark' ? '#2dd496' : '#059662'}
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         points={toCoords(chartPoints.map((c) => c.sellPrice24kXof))}
                       />
                       <polyline
+                        className="animate-chart-stroke"
                         fill="none"
-                        stroke="#b45309"
+                        stroke={theme === 'dark' ? '#f4b728' : '#c27d06'}
                         strokeWidth="3"
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -481,9 +484,9 @@ export function RatesView() {
                     const ySell = 140 - ((c.sellPrice24kXof - minP) / span) * 110;
                     const yBuy = 140 - ((c.buyPrice24kXof - minP) / span) * 110;
                     return (
-                      <g key={c.id}>
-                        <circle cx={x} cy={ySell} r="4" fill="#059669" />
-                        <circle cx={x} cy={yBuy} r="4" fill="#b45309" />
+                      <g key={c.id} className="animate-pop-in">
+                        <circle cx={x} cy={ySell} r="4" fill={theme === 'dark' ? '#2dd496' : '#059662'} />
+                        <circle cx={x} cy={yBuy} r="4" fill={theme === 'dark' ? '#f4b728' : '#c27d06'} />
                       </g>
                     );
                   })}

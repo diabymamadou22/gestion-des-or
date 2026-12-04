@@ -31,6 +31,7 @@ export interface SupplyStockItem {
 }
 
 export type NavTab =
+  | 'dashboard'
   | 'calculator'
   | 'history'
   | 'stock'

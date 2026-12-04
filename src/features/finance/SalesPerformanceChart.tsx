@@ -189,8 +189,8 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
 
     const isDark = theme === 'dark';
     const width = containerWidth;
-    const height = 185;
-    const margin = { top: 14, right: 10, bottom: 24, left: 46 };
+    const height = 150;
+    const margin = { top: 12, right: 8, bottom: 22, left: 44 };
     const innerWidth = Math.max(120, width - margin.left - margin.right);
     const innerHeight = height - margin.top - margin.bottom;
 
@@ -211,11 +211,11 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
 
     const y = d3.scaleLinear().domain([0, yMax]).nice(4).range([innerHeight, 0]);
 
-    const gridColor = isDark ? '#1e293b' : '#f1f5f9';
-    const axisTextColor = isDark ? '#94a3b8' : '#64748b';
-    const barColor = isDark ? '#10b981' : '#047857';
-    const barHoverColor = isDark ? '#34d399' : '#059669';
-    const emptyBarColor = isDark ? '#1e293b' : '#e2e8f0';
+    const gridColor = isDark ? '#1e2942' : '#e8ecf4';
+    const axisTextColor = isDark ? '#7e8ba6' : '#576582';
+    const barColor = isDark ? '#10b97a' : '#059662';
+    const barHoverColor = isDark ? '#2dd496' : '#10b97a';
+    const emptyBarColor = isDark ? '#18233d' : '#d5dce9';
 
     // Horizontal grid lines
     g.append('g')
@@ -260,7 +260,7 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
           .tickSize(0)
           .tickFormat((k) => labelByKey.get(String(k)) ?? String(k))
       )
-      .call((sel) => sel.select('.domain').attr('stroke', isDark ? '#334155' : '#cbd5e1'))
+      .call((sel) => sel.select('.domain').attr('stroke', isDark ? '#283552' : '#b8c3d9'))
       .call((sel) =>
         sel
           .selectAll('text')
@@ -286,7 +286,9 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
 
     bars
       .transition()
-      .duration(260)
+      .duration(360)
+      .delay((_, i) => i * 38)
+      .ease(d3.easeCubicOut)
       .attr('y', (d) => (d.totalXof > 0 ? y(d.totalXof) : innerHeight - 3))
       .attr('height', (d) => (d.totalXof > 0 ? Math.max(3, innerHeight - y(d.totalXof)) : 3));
 
@@ -299,11 +301,16 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
         .attr('x', (d) => (x(d.key) ?? 0) + x.bandwidth() / 2)
         .attr('y', (d) => Math.max(10, y(d.totalXof) - 4))
         .attr('text-anchor', 'middle')
-        .attr('fill', isDark ? '#cbd5e1' : '#334155')
+        .attr('fill', isDark ? '#b8c3d9' : '#283552')
         .attr('font-size', '9.5px')
         .attr('font-weight', '700')
         .attr('font-family', 'JetBrains Mono, ui-monospace, monospace')
-        .text((d) => formatShortXof(d.totalXof));
+        .text((d) => formatShortXof(d.totalXof))
+        .style('opacity', 0)
+        .transition()
+        .duration(320)
+        .delay((_, i) => 120 + i * 38)
+        .style('opacity', 1);
     }
 
     // Hover & touch interaction
@@ -326,12 +333,11 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
   }, [buckets, containerWidth, theme]);
 
   return (
-    <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-tight">
-            {t(lang, 'salesPerformance')} (
-            {granularity === 'week' ? t(lang, 'last8Weeks') : t(lang, 'last6Months')})
+            {t(lang, 'salesPerformance')}
           </h3>
           <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
             {windowSalesCount} {t(lang, 'salesLabel').toLowerCase()} ·{' '}
@@ -348,9 +354,9 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
               setGranularity('week');
               setHovered(null);
             }}
-            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
               granularity === 'week'
-                ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                ? 'bg-indigo-600 text-white dark:bg-amber-400 dark:text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -362,9 +368,9 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
               setGranularity('month');
               setHovered(null);
             }}
-            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap ${
+            className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
               granularity === 'month'
-                ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                ? 'bg-indigo-600 text-white dark:bg-amber-400 dark:text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
@@ -378,7 +384,7 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
           ref={svgRef}
           role="img"
           aria-label="Graphique des performances de vente"
-          className="w-full h-[185px] block select-none"
+          className="w-full h-[150px] block select-none"
         />
 
         {hovered && (
@@ -401,9 +407,6 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
           </div>
         )}
       </div>
-      <p className="text-[11px] text-slate-400 dark:text-slate-500">
-        Touchez une barre pour afficher le détail de la période.
-      </p>
     </div>
   );
 }

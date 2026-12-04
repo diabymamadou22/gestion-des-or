@@ -1,11 +1,83 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  /* Cool Platinum Pearl & Deep Royal Midnight Neutrals */
+  --color-slate-50: #f3f5fa;
+  --color-slate-100: #e8ecf4;
+  --color-slate-200: #d5dce9;
+  --color-slate-300: #b8c3d9;
+  --color-slate-400: #7e8ba6;
+  --color-slate-500: #576582;
+  --color-slate-600: #3d4a66;
+  --color-slate-700: #283552;
+  --color-slate-800: #18233d;
+  --color-slate-900: #0f172b;
+  --color-slate-950: #070b18;
+
+  /* Royal Sapphire Brand Accent */
+  --color-indigo-50: #eef4ff;
+  --color-indigo-100: #dce8ff;
+  --color-indigo-200: #bfd5ff;
+  --color-indigo-300: #93b8ff;
+  --color-indigo-400: #5b8fff;
+  --color-indigo-500: #3366ff;
+  --color-indigo-600: #1e4ed8;
+  --color-indigo-700: #173cb0;
+  --color-indigo-800: #16318c;
+  --color-indigo-900: #14286e;
+  --color-indigo-950: #0c1742;
+
+  /* Radiant 24K Bullion Gold */
+  --color-amber-50: #fefaf0;
+  --color-amber-100: #fdf1cf;
+  --color-amber-200: #fae098;
+  --color-amber-300: #f7cd5d;
+  --color-amber-400: #f4b728;
+  --color-amber-500: #e09c12;
+  --color-amber-600: #c27d06;
+  --color-amber-700: #9d6004;
+  --color-amber-800: #7a4906;
+  --color-amber-900: #5c3607;
+  --color-amber-950: #291804;
+
+  /* Luminous Mint-Jade Emerald */
+  --color-emerald-50: #ecfdf6;
+  --color-emerald-100: #d1fae8;
+  --color-emerald-200: #a5f3d3;
+  --color-emerald-300: #6ee7b7;
+  --color-emerald-400: #2dd496;
+  --color-emerald-500: #10b97a;
+  --color-emerald-600: #059662;
+  --color-emerald-700: #04784e;
+  --color-emerald-800: #065f40;
+  --color-emerald-900: #064e35;
+  --color-emerald-950: #032b1d;
+
+  /* Crisp Coral-Ruby Alert */
+  --color-red-50: #fff1f2;
+  --color-red-100: #ffe1e4;
+  --color-red-200: #fec6cc;
+  --color-red-300: #fca0ab;
+  --color-red-400: #f86c7e;
+  --color-red-500: #ef3e56;
+  --color-red-600: #dc223d;
+  --color-red-700: #b91831;
+  --color-red-800: #98162c;
+  --color-red-900: #7d1629;
+  --color-red-950: #340811;
+}
+
 @layer base {
   :root {
     --font-display: 'Outfit', system-ui, sans-serif;
     --font-sans: 'Public Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
   }
 
   html {
@@ -100,6 +172,249 @@
   scrollbar-width: none;
 }
 
+/* --- SanuGold Motion & Micro-Interaction System (Compositor-Only) --- */
+@keyframes sgPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sgModalIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sgSheetUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sgBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sgPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.018);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sgStaggerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sgGoldSweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+  }
+  28%,
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes sgAuroraDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(-14px, 10px, 0) scale(1.06);
+    opacity: 0.72;
+  }
+}
+
+@keyframes sgChartDraw {
+  from {
+    stroke-dashoffset: 1200;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sgBarFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-page-enter {
+  animation: sgPageEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-panel {
+  animation: sgModalIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-sheet-up {
+  animation: sgSheetUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-backdrop-fade {
+  animation: sgBackdropFade 180ms ease-out both;
+}
+
+.animate-pop-in {
+  animation: sgPopIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-stagger-item {
+  animation: sgStaggerIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--sg-stagger, 0) * 35ms);
+}
+
+.animate-chart-stroke {
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 1200;
+  animation: sgChartDraw 750ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-bar-fill {
+  transform-origin: left center;
+  animation: sgBarFill 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--sg-stagger, 0) * 55ms);
+}
+
+/* Luxury Royal Sapphire & Gold Ambient Hero Glow */
+.hero-vault-glow {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hero-vault-glow::before {
+  content: '';
+  position: absolute;
+  inset: -40% -25% auto auto;
+  width: 260px;
+  height: 260px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(244, 183, 40, 0.22) 0%,
+    rgba(51, 102, 255, 0.16) 45%,
+    transparent 72%
+  );
+  pointer-events: none;
+  z-index: 0;
+  animation: sgAuroraDrift 9s ease-in-out infinite;
+}
+
+.hero-vault-glow > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Radiant 24K Gold CTA Sheen */
+.btn-gold-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-gold-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  transform: translate3d(-140%, 0, 0) skewX(-22deg);
+  animation: sgGoldSweep 5.5s cubic-bezier(0.16, 1, 0.3, 1) 1.2s infinite;
+}
+
+.btn-gold-shine:disabled::after {
+  display: none;
+}
+
+/* Smooth Desktop Card Lift & Press */
+.card-hover-lift {
+  transition:
+    transform 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 190ms ease;
+}
+
+@media (hover: hover) {
+  .card-hover-lift:hover {
+    transform: translate3d(0, -2px, 0);
+    box-shadow: 0 8px 22px -10px rgba(15, 23, 43, 0.14);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-modal-panel,
+  .animate-sheet-up,
+  .animate-backdrop-fade,
+  .animate-pop-in,
+  .animate-stagger-item,
+  .animate-chart-stroke,
+  .animate-bar-fill,
+  .hero-vault-glow::before,
+  .btn-gold-shine::after {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+
+  .card-hover-lift,
+  .card-hover-lift:hover {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+
 @media print {
   @page {
     size: A4 portrait;
@@ -119,7 +434,9 @@
   }
 
   .no-print,
-  #app-shell {
+  #app-shell,
+  .hero-vault-glow::before,
+  .btn-gold-shine::after {
     display: none !important;
   }
 

@@ -119,6 +119,85 @@ export function parseLocaleNumber(raw: string): number {
   return Number.isFinite(num) ? num : Number.NaN;
 }
 
+export interface PartialPaymentCheckResult {
+  valid: boolean;
+  cashPaidXof: number;
+  totalPaidXof: number;
+  remainingXof: number;
+  maxCashAllowedXof: number;
+  exceedsTotal: boolean;
+  isNegativeOrInvalid: boolean;
+  errorMessage: string | null;
+}
+
+export function evaluatePartialPayment(params: {
+  payFull: boolean;
+  totalXof: number;
+  paidInput: string;
+  advanceDeductedXof?: number;
+}): PartialPaymentCheckResult {
+  const roundedTotal = Math.max(0, Math.round(params.totalXof));
+  const advanceDeducted = Math.min(
+    roundedTotal,
+    Math.max(0, Math.round(params.advanceDeductedXof ?? 0))
+  );
+  const maxCashAllowedXof = Math.max(0, roundedTotal - advanceDeducted);
+
+  if (params.payFull) {
+    return {
+      valid: true,
+      cashPaidXof: maxCashAllowedXof,
+      totalPaidXof: roundedTotal,
+      remainingXof: 0,
+      maxCashAllowedXof,
+      exceedsTotal: false,
+      isNegativeOrInvalid: false,
+      errorMessage: null,
+    };
+  }
+
+  const trimmed = params.paidInput.trim();
+  const parsed = trimmed === '' ? 0 : parseLocaleNumber(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return {
+      valid: false,
+      cashPaidXof: 0,
+      totalPaidXof: advanceDeducted,
+      remainingXof: Math.max(0, roundedTotal - advanceDeducted),
+      maxCashAllowedXof,
+      exceedsTotal: false,
+      isNegativeOrInvalid: true,
+      errorMessage: 'Veuillez saisir un montant payé valide (supérieur ou égal à 0).',
+    };
+  }
+
+  const cashPaidRounded = Math.round(parsed);
+  if (roundedTotal > 0 && (parsed > maxCashAllowedXof || cashPaidRounded > maxCashAllowedXof)) {
+    return {
+      valid: false,
+      cashPaidXof: cashPaidRounded,
+      totalPaidXof: advanceDeducted + cashPaidRounded,
+      remainingXof: 0,
+      maxCashAllowedXof,
+      exceedsTotal: true,
+      isNegativeOrInvalid: false,
+      errorMessage: `Le montant saisi ne peut pas dépasser le montant total (${maxCashAllowedXof.toLocaleString('fr-FR')} FCFA max).`,
+    };
+  }
+
+  const totalPaidXof = Math.min(roundedTotal, advanceDeducted + cashPaidRounded);
+  return {
+    valid: true,
+    cashPaidXof: cashPaidRounded,
+    totalPaidXof,
+    remainingXof: Math.max(0, roundedTotal - totalPaidXof),
+    maxCashAllowedXof,
+    exceedsTotal: false,
+    isNegativeOrInvalid: false,
+    errorMessage: null,
+  };
+}
+
 export async function compressImageFile(
   file: File,
   maxDim = 640,

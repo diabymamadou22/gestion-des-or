@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Flame,
   Lock,
@@ -12,10 +13,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldForm, SupplyCategory, SupplyStockItem } from '../../types/domain';
 import { computeStockAlertSummary } from '../../utils/financeMath';
-import { formatGrams, formatXof } from '../../utils/goldMath';
+import { computeGoldStockDeltas, formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelSupplyCategory, t } from '../../utils/i18n';
 import { hasPermission } from '../../utils/roles';
 import {
@@ -27,7 +29,30 @@ import {
 } from '../../utils/validation';
 
 const FORMS: GoldForm[] = ['nuggets', 'powder', 'ingot', 'jewelry'];
+const CARAT_PRESETS = [24, 22, 21, 18] as const;
 const SUPPLY_CATEGORIES: SupplyCategory[] = ['acid', 'scale', 'crucible', 'consumable', 'other'];
+
+const DEFAULT_UNIT_BY_CATEGORY: Record<SupplyCategory, string> = {
+  acid: 'flacons',
+  scale: 'unités',
+  crucible: 'pièces',
+  consumable: 'paquets',
+  other: 'unités',
+};
+
+const QUICK_SUPPLY_PRESETS: Array<{
+  label: string;
+  name: string;
+  category: SupplyCategory;
+  unit: string;
+  minThreshold: string;
+}> = [
+  { label: 'Acide 18K', name: 'Acide nitrique 18K', category: 'acid', unit: 'flacons', minThreshold: '2' },
+  { label: 'Acide 22K', name: 'Acide de test 22K', category: 'acid', unit: 'flacons', minThreshold: '2' },
+  { label: 'Creuset', name: 'Creuset graphite', category: 'crucible', unit: 'pièces', minThreshold: '2' },
+  { label: 'Sachets', name: 'Sachets de pesée', category: 'consumable', unit: 'paquets', minThreshold: '5' },
+  { label: 'Balance', name: 'Balance de précision', category: 'scale', unit: 'unités', minThreshold: '1' },
+];
 
 export function StockView() {
   const stockMovements = useAppStore((s) => s.stockMovements);
@@ -52,6 +77,14 @@ export function StockView() {
   const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
 
   const [showAdjust, setShowAdjust] = useState(false);
+  const [stockDirection, setStockDirection] = useState<'in' | 'out'>('in');
+  const [stockCarat, setStockCarat] = useState('24');
+  const [overridePure, setOverridePure] = useState(false);
+  const [stockSavedToast, setStockSavedToast] = useState(false);
+  const stockFormRef = useRef<HTMLFormElement | null>(null);
+  const stockWeightRef = useRef<HTMLInputElement | null>(null);
+  const stockToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [showThresholds, setShowThresholds] = useState(false);
   const [thresholdDraft, setThresholdDraft] = useState<Record<GoldForm, string>>({
     nuggets: String(shop.minStockThresholds?.nuggets ?? ''),
@@ -72,10 +105,17 @@ export function StockView() {
   const [supplyName, setSupplyName] = useState('');
   const [supplyCategory, setSupplyCategory] = useState<SupplyCategory>('acid');
   const [supplyQty, setSupplyQty] = useState('');
-  const [supplyUnit, setSupplyUnit] = useState('');
+  const [supplyUnit, setSupplyUnit] = useState('flacons');
   const [supplyThreshold, setSupplyThreshold] = useState('');
   const [supplyError, setSupplyError] = useState<string | null>(null);
   const [confirmDeleteSupplyId, setConfirmDeleteSupplyId] = useState<string | null>(null);
+  const supplyQtyRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (stockToastTimerRef.current) clearTimeout(stockToastTimerRef.current);
+    };
+  }, []);
 
   // Smelting batches state
   const [showSmeltForm, setShowSmeltForm] = useState(false);
@@ -108,6 +148,10 @@ export function StockView() {
   const totalPure = alertSummary.byForm.reduce((s, r) => s + r.pureGrams, 0);
   const totalValueXof = totalPure >= 0 ? Math.round(totalPure * shop.buyPrice24kXof) : 0;
 
+  const animatedGross = useAnimatedNumber(totalGross, 260);
+  const animatedPure = useAnimatedNumber(totalPure, 260);
+  const animatedValue = useAnimatedNumber(totalValueXof, 260);
+
   const handleOpenThresholds = () => {
     setThresholdDraft({
       nuggets: shop.minStockThresholds?.nuggets ? String(shop.minStockThresholds.nuggets) : '',
@@ -131,26 +175,84 @@ export function StockView() {
     setShowThresholds(false);
   };
 
+  const parsedQuickGross = parseLocaleNumber(grossDelta);
+  const parsedQuickCarat = parseLocaleNumber(stockCarat);
+  const effectiveCarat =
+    Number.isFinite(parsedQuickCarat) && parsedQuickCarat > 0 && parsedQuickCarat <= 24
+      ? parsedQuickCarat
+      : 24;
+  const previewDeltas = useMemo(() => {
+    if (!Number.isFinite(parsedQuickGross) || parsedQuickGross <= 0) {
+      return { grossDeltaGrams: 0, pureDeltaGrams: 0 };
+    }
+    const customPure =
+      overridePure && pureDelta.trim() !== '' ? parseLocaleNumber(pureDelta) : undefined;
+    return computeGoldStockDeltas({
+      direction: stockDirection,
+      grossGrams: parsedQuickGross,
+      carat: effectiveCarat,
+      pureGramsOverride: Number.isFinite(customPure) ? customPure : undefined,
+    });
+  }, [parsedQuickGross, effectiveCarat, stockDirection, overridePure, pureDelta]);
+
+  const openQuickStockForm = (targetForm?: GoldForm) => {
+    if (!canAdjustStock) return;
+    if (targetForm) setGoldForm(targetForm);
+    setError(null);
+    setShowAdjust(true);
+    setTimeout(() => {
+      stockFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      stockWeightRef.current?.focus();
+    }, 30);
+  };
+
   const handleAdjust = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const parsedGross = parseLocaleNumber(grossDelta);
-    const gNum = Number.isFinite(parsedGross) ? parsedGross : 0;
-    let pNum = gNum;
-    if (pureDelta.trim() !== '') {
+    if (!Number.isFinite(parsedGross) || parsedGross === 0) {
+      setError('Veuillez saisir un poids en grammes supérieur à 0.');
+      return;
+    }
+
+    const effectiveDirection: 'in' | 'out' = parsedGross < 0 ? 'out' : stockDirection;
+    const absGross = Math.abs(parsedGross);
+    const parsedCarat = parseLocaleNumber(stockCarat);
+    if (!Number.isFinite(parsedCarat) || parsedCarat <= 0 || parsedCarat > 24) {
+      setError('Le carat doit être compris entre 1 et 24 K.');
+      return;
+    }
+
+    let customPure: number | undefined;
+    if (overridePure && pureDelta.trim() !== '') {
       const parsedPure = parseLocaleNumber(pureDelta);
-      if (!Number.isFinite(parsedPure)) {
-        setError('Variation or pur invalide.');
+      if (!Number.isFinite(parsedPure) || parsedPure < 0) {
+        setError('Poids or pur invalide.');
         return;
       }
-      pNum = parsedPure;
+      customPure = Math.abs(parsedPure);
     }
+
+    const { grossDeltaGrams, pureDeltaGrams } = computeGoldStockDeltas({
+      direction: effectiveDirection,
+      grossGrams: absGross,
+      carat: parsedCarat,
+      pureGramsOverride: customPure,
+    });
+
+    const autoReason =
+      reason.trim() ||
+      `${effectiveDirection === 'in' ? 'Entrée stock' : 'Sortie stock'} · ${labelGoldForm(
+        goldForm,
+        lang
+      )} (${parsedCarat.toFixed(parsedCarat % 1 === 0 ? 0 : 1)}K)`;
+
     const parsed = StockAdjustmentSchema.safeParse({
       goldForm,
       movementType: 'adjustment',
-      grossDeltaGrams: gNum,
-      pureDeltaGrams: pNum,
-      reason,
+      grossDeltaGrams,
+      pureDeltaGrams,
+      reason: autoReason,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || 'Vérifiez votre saisie.');
@@ -160,7 +262,11 @@ export function StockView() {
     setGrossDelta('');
     setPureDelta('');
     setReason('');
+    setOverridePure(false);
     setShowAdjust(false);
+    setStockSavedToast(true);
+    if (stockToastTimerRef.current) clearTimeout(stockToastTimerRef.current);
+    stockToastTimerRef.current = setTimeout(() => setStockSavedToast(false), 2400);
   };
 
   const openAddSupplyForm = () => {
@@ -168,7 +274,7 @@ export function StockView() {
     setSupplyName('');
     setSupplyCategory('acid');
     setSupplyQty('');
-    setSupplyUnit('');
+    setSupplyUnit(DEFAULT_UNIT_BY_CATEGORY.acid);
     setSupplyThreshold('');
     setSupplyError(null);
     setShowSupplyForm((prev) => !prev || editingSupplyId !== null);
@@ -183,6 +289,23 @@ export function StockView() {
     setSupplyThreshold(String(item.minThreshold));
     setSupplyError(null);
     setShowSupplyForm(true);
+  };
+
+  const handleSelectSupplyCategory = (nextCat: SupplyCategory) => {
+    const prevDefault = DEFAULT_UNIT_BY_CATEGORY[supplyCategory];
+    setSupplyCategory(nextCat);
+    if (!supplyUnit.trim() || supplyUnit === prevDefault) {
+      setSupplyUnit(DEFAULT_UNIT_BY_CATEGORY[nextCat]);
+    }
+  };
+
+  const applySupplyPreset = (preset: (typeof QUICK_SUPPLY_PRESETS)[number]) => {
+    setSupplyName(preset.name);
+    setSupplyCategory(preset.category);
+    setSupplyUnit(preset.unit);
+    setSupplyThreshold(preset.minThreshold);
+    setSupplyError(null);
+    setTimeout(() => supplyQtyRef.current?.focus(), 20);
   };
 
   const handleSaveSupply = (e: React.FormEvent) => {
@@ -272,34 +395,34 @@ export function StockView() {
   return (
     <div className="space-y-2">
       {/* Total Valuation Strip */}
-      <div className="px-3 py-2 rounded-xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 items-center">
+      <div className="hero-vault-glow px-3.5 py-2.5 rounded-2xl bg-gradient-to-br from-[#0f1c3f] via-[#13234d] to-[#091128] border border-indigo-400/25 text-white grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 items-center shadow-md shadow-indigo-950/15">
         <div>
-          <p className="text-[11px] leading-tight text-slate-400">{t(lang, 'stockGross')}</p>
+          <p className="text-[11px] leading-tight text-indigo-200/75">{t(lang, 'stockGross')}</p>
           <p
             className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight mt-0.5 ${
               totalGross < -0.001 ? 'text-red-400' : 'text-white'
             }`}
           >
-            {formatGrams(totalGross)}
+            {formatGrams(animatedGross)}
           </p>
         </div>
         <div>
-          <p className="text-[11px] leading-tight text-slate-400">{t(lang, 'stockPure24k')}</p>
+          <p className="text-[11px] leading-tight text-indigo-200/75">{t(lang, 'stockPure24k')}</p>
           <p
             className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight mt-0.5 ${
               totalPure < -0.001 ? 'text-red-400' : 'text-amber-400'
             }`}
           >
-            {formatGrams(totalPure)}
+            {formatGrams(animatedPure)}
           </p>
         </div>
-        <div className="col-span-2 sm:col-span-1 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-800 flex sm:block items-center justify-between">
-          <p className="text-[11px] leading-tight text-slate-400">{t(lang, 'estimatedValue')}</p>
+        <div className="col-span-2 sm:col-span-1 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-white/10 flex sm:block items-center justify-between">
+          <p className="text-[11px] leading-tight text-indigo-200/75">{t(lang, 'estimatedValue')}</p>
           <p className="text-sm sm:text-base font-bold font-mono tabular-nums leading-tight text-emerald-400 sm:mt-0.5">
             {shop.buyPrice24kXof > 0
               ? totalPure < 0
                 ? formatXof(0)
-                : formatXof(totalValueXof)
+                : formatXof(Math.round(animatedValue))
               : t(lang, 'rate24kUndefined')}
           </p>
         </div>
@@ -333,28 +456,54 @@ export function StockView() {
         </div>
       )}
 
-      {/* Gold Stock Header & Threshold Config Trigger */}
+      {/* Gold Stock Header & Quick-Add / Threshold Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-        <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-          {t(lang, 'stockByCategory')}
-        </h2>
-        {canManageEquipment && (
-          <button
-            type="button"
-            onClick={handleOpenThresholds}
-            className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>{t(lang, 'alertThresholdLabel')}</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200 truncate">
+            {t(lang, 'stockByCategory')}
+          </h2>
+          {stockSavedToast && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold animate-page-enter">
+              <Check className="w-3 h-3" />
+              Stock mis à jour
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {canManageEquipment && (
+            <button
+              type="button"
+              onClick={handleOpenThresholds}
+              className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{t(lang, 'alertThresholdLabel')}</span>
+            </button>
+          )}
+          {canAdjustStock && (
+            <button
+              type="button"
+              onClick={() => {
+                if (showAdjust) {
+                  setShowAdjust(false);
+                } else {
+                  openQuickStockForm();
+                }
+              }}
+              className="btn-gold-shine min-h-[34px] px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 shadow-xs transition-all active:scale-[0.97]"
+            >
+              {showAdjust ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{showAdjust ? t(lang, 'close') : 'Ajouter du stock'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Collapsible Minimum Thresholds Settings */}
       {canManageEquipment && showThresholds && (
         <form
           onSubmit={handleSaveThresholds}
-          className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
+          className="animate-page-enter p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
@@ -393,7 +542,7 @@ export function StockView() {
           <div className="flex justify-end">
             <button
               type="submit"
-              className="min-h-[34px] px-3.5 rounded-lg bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold"
+              className="min-h-[34px] px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-bold transition-colors"
             >
               {t(lang, 'saveThresholds')}
             </button>
@@ -401,14 +550,205 @@ export function StockView() {
         </form>
       )}
 
-      {/* Gold Category Cards */}
+      {/* Ultra-Simple Quick Gold Stock Form (at the top right below header) */}
+      {canAdjustStock && showAdjust && (
+        <form
+          ref={stockFormRef}
+          onSubmit={handleAdjust}
+          className="animate-page-enter p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-amber-400/70 dark:border-amber-500/50 shadow-sm space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setStockDirection('in')}
+                className={`min-h-[32px] px-3 rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-all ${
+                  stockDirection === 'in'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Entrée stock</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStockDirection('out')}
+                className={`min-h-[32px] px-3 rounded-lg text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-all ${
+                  stockDirection === 'out'
+                    ? 'bg-red-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <Minus className="w-3.5 h-3.5" />
+                <span>Sortie stock</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAdjust(false)}
+              className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
+
+          {/* 1-tap Gold Form selector */}
+          <div className="grid grid-cols-4 gap-1.5">
+            {FORMS.map((f) => {
+              const active = goldForm === f;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setGoldForm(f)}
+                  className={`min-h-[36px] px-2 rounded-xl border text-xs font-bold whitespace-nowrap transition-all ${
+                    active
+                      ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                  }`}
+                >
+                  {labelGoldForm(f, lang)}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Weight + Carat Presets + Auto Pure Readout */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+            <div className="sm:col-span-4">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Poids pesé (g) *
+              </label>
+              <input
+                ref={stockWeightRef}
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={grossDelta}
+                onChange={(e) => setGrossDelta(e.target.value)}
+                placeholder="Ex : 50"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold tabular-nums"
+              />
+            </div>
+
+            <div className="sm:col-span-5">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  Pureté (Carat)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setOverridePure((v) => !v)}
+                  className="text-[11px] font-semibold text-indigo-600 dark:text-amber-400 hover:underline"
+                >
+                  {overridePure ? 'Auto par carat' : 'Saisir or pur'}
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                {CARAT_PRESETS.map((k) => {
+                  const selected = Number(stockCarat) === k && !overridePure;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setOverridePure(false);
+                        setStockCarat(String(k));
+                      }}
+                      className={`min-h-[42px] px-2.5 rounded-xl border text-xs font-mono font-bold transition-all shrink-0 ${
+                        selected
+                          ? 'border-indigo-600 bg-indigo-600 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950'
+                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {k}K
+                    </button>
+                  );
+                })}
+                {overridePure ? (
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    value={pureDelta}
+                    onChange={(e) => setPureDelta(e.target.value)}
+                    placeholder="Or pur (g)"
+                    className="flex-1 min-w-0 min-h-[42px] px-2.5 rounded-xl border border-indigo-400 dark:border-amber-400 bg-white dark:bg-slate-800 font-mono text-sm font-bold tabular-nums"
+                  />
+                ) : (
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.1"
+                    min="1"
+                    max="24"
+                    aria-label="Carat personnalisé"
+                    value={stockCarat}
+                    onChange={(e) => setStockCarat(e.target.value)}
+                    className="w-16 min-h-[42px] px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold text-center tabular-nums"
+                  />
+                )}
+              </div>
+            </div>
+
+            <div className="sm:col-span-3 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 min-h-[42px] flex flex-col justify-center">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Impact or pur (24K)
+              </span>
+              <span
+                className={`font-mono font-bold text-sm tabular-nums ${
+                  stockDirection === 'in'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-red-700 dark:text-red-400'
+                }`}
+              >
+                {previewDeltas.pureDeltaGrams >= 0 ? '+' : ''}
+                {formatGrams(previewDeltas.pureDeltaGrams)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={`Motif (optionnel : ${
+                stockDirection === 'in' ? 'Entrée stock' : 'Sortie stock'
+              } · ${labelGoldForm(goldForm, lang)})`}
+              className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+            />
+            <button
+              type="submit"
+              className={`min-h-[40px] px-5 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap transition-colors shadow-xs ${
+                stockDirection === 'in'
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-red-600 hover:bg-red-700 text-white'
+              }`}
+            >
+              {stockDirection === 'in' ? 'Ajouter au stock' : 'Retirer du stock'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Gold Category Cards (with quick '+' trigger per category) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        {alertSummary.byForm.map((item) => {
+        {alertSummary.byForm.map((item, idx) => {
           const isAlert = item.isDeficit || item.isLow;
           return (
             <div
               key={item.form}
-              className={`px-2.5 py-2 rounded-xl border space-y-0.5 ${
+              style={{ '--sg-stagger': idx } as React.CSSProperties}
+              className={`animate-stagger-item card-hover-lift px-2.5 py-2 rounded-xl border space-y-0.5 ${
                 isAlert
                   ? 'bg-red-50/40 dark:bg-red-950/20 border-red-400 dark:border-red-700'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
@@ -418,23 +758,36 @@ export function StockView() {
                 <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate leading-tight">
                   {labelGoldForm(item.form, lang)}
                 </h3>
-                {item.isDeficit ? (
-                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0 leading-tight">
-                    <AlertTriangle className="w-3 h-3" />
-                    {t(lang, 'deficitStockBadge')}
-                  </span>
-                ) : item.isLow ? (
-                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-red-700 dark:text-red-400 whitespace-nowrap shrink-0 leading-tight">
-                    <AlertTriangle className="w-3 h-3" />
-                    {t(lang, 'lowStockBadge')}
-                  </span>
-                ) : (
-                  item.grossGrams !== 0 && (
-                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0 leading-tight">
-                      Brut {formatGrams(item.grossGrams)}
+                <div className="flex items-center gap-1 shrink-0">
+                  {item.isDeficit ? (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-red-700 dark:text-red-400 whitespace-nowrap leading-tight">
+                      <AlertTriangle className="w-3 h-3" />
+                      {t(lang, 'deficitStockBadge')}
                     </span>
-                  )
-                )}
+                  ) : item.isLow ? (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-red-700 dark:text-red-400 whitespace-nowrap leading-tight">
+                      <AlertTriangle className="w-3 h-3" />
+                      {t(lang, 'lowStockBadge')}
+                    </span>
+                  ) : (
+                    item.grossGrams !== 0 && (
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400 leading-tight">
+                        Brut {formatGrams(item.grossGrams)}
+                      </span>
+                    )
+                  )}
+                  {canAdjustStock && (
+                    <button
+                      type="button"
+                      onClick={() => openQuickStockForm(item.form)}
+                      title={`Ajouter ${labelGoldForm(item.form, lang)}`}
+                      aria-label={`Ajouter ${labelGoldForm(item.form, lang)}`}
+                      className="w-6 h-6 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-amber-400 hover:border-amber-400 hover:text-slate-950 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
               <p
                 className={`text-sm sm:text-base font-bold font-mono tabular-nums leading-tight ${
@@ -485,7 +838,7 @@ export function StockView() {
                 setSmeltError(null);
                 setShowSmeltForm((prev) => !prev);
               }}
-              className="min-h-[34px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="btn-gold-shine min-h-[34px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 shadow-xs transition-all active:scale-[0.97]"
             >
               {showSmeltForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
               <span>{showSmeltForm ? t(lang, 'close') : t(lang, 'newSmeltingLot')}</span>
@@ -496,7 +849,7 @@ export function StockView() {
         {canAdjustStock && showSmeltForm && (
           <form
             onSubmit={handleCreateSmeltingLot}
-            className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5"
+            className="animate-page-enter p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5"
           >
             {smeltError && <p className="text-xs font-semibold text-red-600">{smeltError}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -581,7 +934,7 @@ export function StockView() {
               />
               <button
                 type="submit"
-                className="min-h-[40px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap transition-colors"
               >
                 Lancer la fonte (déduire stock)
               </button>
@@ -808,7 +1161,7 @@ export function StockView() {
         {canManageEquipment && showSupplyForm && (
           <form
             onSubmit={handleSaveSupply}
-            className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5"
+            className="animate-page-enter p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
@@ -827,6 +1180,23 @@ export function StockView() {
               </button>
             </div>
             {supplyError && <p className="text-xs font-semibold text-red-600">{supplyError}</p>}
+            {!editingSupplyId && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-0.5">
+                  Modèles rapides :
+                </span>
+                {QUICK_SUPPLY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => applySupplyPreset(preset)}
+                    className="min-h-[28px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap transition-colors"
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <div className="lg:col-span-2">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -847,7 +1217,7 @@ export function StockView() {
                 </label>
                 <select
                   value={supplyCategory}
-                  onChange={(e) => setSupplyCategory(e.target.value as SupplyCategory)}
+                  onChange={(e) => handleSelectSupplyCategory(e.target.value as SupplyCategory)}
                   className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                 >
                   {SUPPLY_CATEGORIES.map((c) => (
@@ -863,6 +1233,7 @@ export function StockView() {
                     {t(lang, 'equipmentQty')}
                   </label>
                   <input
+                    ref={supplyQtyRef}
                     type="number"
                     inputMode="decimal"
                     min="0"
@@ -870,7 +1241,7 @@ export function StockView() {
                     required
                     value={supplyQty}
                     onChange={(e) => setSupplyQty(e.target.value)}
-                    placeholder="0"
+                    placeholder="Ex : 5"
                     className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm font-bold tabular-nums"
                   />
                 </div>
@@ -907,7 +1278,7 @@ export function StockView() {
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="min-h-[38px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap"
+                className="min-h-[38px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap transition-colors"
               >
                 {t(lang, 'save')}
               </button>
@@ -1039,81 +1410,6 @@ export function StockView() {
         )}
       </div>
 
-      {/* Collapsible Manual Adjustment Form */}
-      {showAdjust && (
-        <form
-          onSubmit={handleAdjust}
-          className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-              Ajustement / Inventaire manuel de l&apos;or
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowAdjust(false)}
-              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Fermer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <select
-              disabled={!canAdjustStock}
-              value={goldForm}
-              onChange={(e) => setGoldForm(e.target.value as GoldForm)}
-              className="min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-            >
-              {FORMS.map((f) => (
-                <option key={f} value={f}>
-                  {labelGoldForm(f, lang)}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              step="0.01"
-              disabled={!canAdjustStock}
-              value={grossDelta}
-              onChange={(e) => setGrossDelta(e.target.value)}
-              placeholder="Variation brut (g)"
-              className="min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
-            />
-            <input
-              type="number"
-              step="0.01"
-              disabled={!canAdjustStock}
-              value={pureDelta}
-              onChange={(e) => setPureDelta(e.target.value)}
-              placeholder="Variation or pur (g)"
-              className="min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              disabled={!canAdjustStock}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Motif (ex : Écart pesée ou Fonte lingot)..."
-              className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={!canAdjustStock}
-              className="min-h-[42px] px-4 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-sm disabled:opacity-40 whitespace-nowrap"
-            >
-              Enregistrer
-            </button>
-          </div>
-        </form>
-      )}
-
       {/* Movements Log */}
       <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
@@ -1123,7 +1419,7 @@ export function StockView() {
           {canAdjustStock ? (
             <button
               type="button"
-              onClick={() => setShowAdjust(!showAdjust)}
+              onClick={() => openQuickStockForm()}
               className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center gap-1 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />

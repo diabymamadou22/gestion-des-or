@@ -139,9 +139,9 @@ export function PrintReceiptSheet() {
               <button
                 type="button"
                 onClick={() => setPrintFormat('a4')}
-                className={`min-h-[28px] px-2 rounded-md text-xs font-semibold whitespace-nowrap ${
+                className={`min-h-[28px] px-2 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                   printFormat === 'a4'
-                    ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+                    ? 'bg-indigo-600 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
@@ -150,9 +150,9 @@ export function PrintReceiptSheet() {
               <button
                 type="button"
                 onClick={() => setPrintFormat('thermal')}
-                className={`min-h-[28px] px-2 rounded-md text-xs font-semibold whitespace-nowrap ${
+                className={`min-h-[28px] px-2 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                   printFormat === 'thermal'
-                    ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white'
+                    ? 'bg-indigo-600 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950'
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
@@ -165,7 +165,7 @@ export function PrintReceiptSheet() {
             <button
               type="button"
               onClick={handlePrintClick}
-              className="min-h-[32px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[32px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shadow-xs transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimer</span>
@@ -173,7 +173,7 @@ export function PrintReceiptSheet() {
             <button
               type="button"
               onClick={() => void generateReceiptPdf(tx, shop, lang, printFormat, matchedClient)}
-              className="min-h-[32px] px-2.5 rounded-lg bg-slate-950 dark:bg-slate-800 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[32px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shadow-xs transition-colors"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Télécharger PDF</span>

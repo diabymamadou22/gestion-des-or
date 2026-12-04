@@ -9,6 +9,7 @@ import {
   Receipt,
   Trash2,
 } from 'lucide-react';
+import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useAppStore } from '../../store/useAppStore';
 import type {
   ConverterSnapshot,
@@ -31,7 +32,12 @@ import {
 import { labelGoldForm, t } from '../../utils/i18n';
 import { generateReceiptPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
-import { generateSafeId, parseLocaleNumber, TransactionInputSchema } from '../../utils/validation';
+import {
+  evaluatePartialPayment,
+  generateSafeId,
+  parseLocaleNumber,
+  TransactionInputSchema,
+} from '../../utils/validation';
 
 const UNIT_OPTIONS: { id: GoldUnit; label: string }[] = [
   { id: 'g', label: 'g' },
@@ -74,6 +80,7 @@ export function CalculatorView() {
 
   // Direct finalization state (no intermediate modal required)
   const [clientName, setClientName] = useState<string>('');
+  const [clientPhone, setClientPhone] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [currency, setCurrency] = useState<CurrencyCode>('XOF');
   const [deductAdvance, setDeductAdvance] = useState<boolean>(false);
@@ -158,6 +165,7 @@ export function CalculatorView() {
   );
 
   const activeTotalXof = isMultiLotReadyOnly && multiLotAgg ? multiLotAgg.totalAmountXof : calc.totalXof;
+  const animatedTotalXof = useAnimatedNumber(Math.round(activeTotalXof), 260);
   const activePureGrams = isMultiLotReadyOnly && multiLotAgg ? multiLotAgg.totalNetPureGrams : calc.pureGrams;
   const activeGoldForm =
     isMultiLotReadyOnly && weighingRows[0]?.goldForm ? weighingRows[0].goldForm : goldForm;
@@ -187,12 +195,16 @@ export function CalculatorView() {
       ? Math.min(availableAdvanceXof, Math.round(activeTotalXof))
       : 0;
 
-  const parsedPaid = parseLocaleNumber(paidInput);
-  const cashPaidToday = Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0);
-  const paidNum = payFull
-    ? activeTotalXof
-    : Math.min(activeTotalXof, activeAdvanceDeductedXof + cashPaidToday);
-  const remaining = Math.max(0, activeTotalXof - paidNum);
+  const paymentEval = evaluatePartialPayment({
+    payFull,
+    totalXof: activeTotalXof,
+    paidInput,
+    advanceDeductedXof: activeAdvanceDeductedXof,
+  });
+  const paidNum = paymentEval.totalPaidXof;
+  const remaining = paymentEval.remainingXof;
+  const isPaidOverTotal = paymentEval.exceedsTotal;
+  const isPaidInvalid = paymentEval.isNegativeOrInvalid;
 
   const activeExchangeRateToXof =
     currency === 'USD'
@@ -209,6 +221,7 @@ export function CalculatorView() {
     setManualCaratInput('');
     setLossInput('');
     setClientName('');
+    setClientPhone('');
     setDeductAdvance(false);
     setPayFull(true);
     setPaidInput('');
@@ -222,6 +235,7 @@ export function CalculatorView() {
     setManualCaratInput('');
     setLossInput('');
     setClientName('');
+    setClientPhone('');
     setDeductAdvance(false);
     setPayFull(true);
     setPaidInput('');
@@ -291,17 +305,20 @@ export function CalculatorView() {
       mode === 'buy' && deductAdvance && matchedClient && matchedClient.balanceXof > 0
         ? Math.min(matchedClient.balanceXof, effectiveTotal)
         : 0;
-    const effectivePaid = payFull
-      ? effectiveTotal
-      : Math.min(
-          effectiveTotal,
-          advanceDeductedXof + Math.max(0, Number.isFinite(parsedPaid) ? parsedPaid : 0)
-        );
+    const submitPaymentEval = evaluatePartialPayment({
+      payFull,
+      totalXof: effectiveTotal,
+      paidInput,
+      advanceDeductedXof,
+    });
 
-    if (effectivePaid > effectiveTotal) {
-      setSaveError('Le montant payé ne peut pas dépasser le montant total.');
+    if (!submitPaymentEval.valid) {
+      setSaveError(
+        submitPaymentEval.errorMessage || 'Le montant payé ne peut pas dépasser le montant total.'
+      );
       return;
     }
+    const effectivePaid = submitPaymentEval.totalPaidXof;
 
     if (mode === 'sell' && snap.netPureGrams > availablePureForForm + 0.001 && !allowNegativeStock) {
       setSaveError(t(lang, 'insufficientStockWarn'));
@@ -348,6 +365,10 @@ export function CalculatorView() {
       type: mode,
       clientId: matchedClient?.id,
       clientName: effectiveName,
+      clientPhone:
+        effectiveName.toLowerCase() !== 'client comptoir'
+          ? clientPhone.trim() || undefined
+          : undefined,
       goldForm: snap.goldForm || goldForm,
       grossWeightGrams: snap.grossGrams,
       waterWeightGrams: snap.waterGrams,
@@ -443,7 +464,12 @@ export function CalculatorView() {
             const bScore = b.kind === preferredKind || b.kind === 'both' ? 0 : 1;
             return aScore - bScore;
           })
-          .filter((c) => !clientQuery || c.name.toLowerCase().includes(clientQuery))
+          .filter(
+            (c) =>
+              !clientQuery ||
+              c.name.toLowerCase().includes(clientQuery) ||
+              (c.phone || '').includes(clientQuery)
+          )
           .slice(0, 3)
       : [];
 
@@ -470,7 +496,7 @@ export function CalculatorView() {
   return (
     <div className="space-y-3">
       {visibleLastSavedTx && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="animate-pop-in px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">
             <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
             <span>
@@ -506,14 +532,14 @@ export function CalculatorView() {
           <div className="space-y-3">
             {/* Operation Type + Reset */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => handleModeSwitch('buy')}
-                  className={`min-h-[36px] px-4 rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
+                  className={`min-h-[36px] px-4 rounded-lg text-sm font-bold transition-all duration-150 active:scale-[0.96] whitespace-nowrap ${
                     mode === 'buy'
-                      ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-amber-400 text-slate-950 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   Achat d&apos;or
@@ -521,10 +547,10 @@ export function CalculatorView() {
                 <button
                   type="button"
                   onClick={() => handleModeSwitch('sell')}
-                  className={`min-h-[36px] px-4 rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
+                  className={`min-h-[36px] px-4 rounded-lg text-sm font-bold transition-all duration-150 active:scale-[0.96] whitespace-nowrap ${
                     mode === 'sell'
-                      ? 'bg-slate-950 text-white dark:bg-amber-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-indigo-600 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   Vente d&apos;or
@@ -534,7 +560,7 @@ export function CalculatorView() {
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-indigo-50/70 hover:text-indigo-700 dark:hover:bg-slate-800 whitespace-nowrap transition-colors"
               >
                 <Eraser className="w-4 h-4" />
                 <span>{t(lang, 'clear')}</span>
@@ -549,10 +575,10 @@ export function CalculatorView() {
                     key={f}
                     type="button"
                     onClick={() => setGoldForm(f)}
-                    className={`min-h-[38px] px-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors ${
+                    className={`min-h-[38px] px-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.96] ${
                       goldForm === f
-                        ? 'border-amber-700 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 font-bold'
-                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                        ? 'border-amber-400 bg-amber-50 text-amber-900 ring-1 ring-amber-400/50 dark:border-amber-400 dark:bg-amber-400/15 dark:text-amber-300 font-bold'
+                        : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-indigo-300 dark:hover:border-slate-600'
                     }`}
                   >
                     {labelGoldForm(f, lang)}
@@ -598,7 +624,7 @@ export function CalculatorView() {
                         baseEditedRef.current = true;
                         setBaseInput(String(savedModeRate));
                       }}
-                      className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap shrink-0"
+                      className="text-xs font-bold text-indigo-700 dark:text-amber-400 underline whitespace-nowrap shrink-0"
                     >
                       Tarif : {Math.round(savedModeRate).toLocaleString('fr-FR')} F
                     </button>
@@ -628,7 +654,7 @@ export function CalculatorView() {
                     setBaseInput(e.target.value);
                   }}
                   placeholder="Ex : 45000"
-                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
+                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                 />
               </div>
 
@@ -662,7 +688,7 @@ export function CalculatorView() {
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
                   placeholder="0,00"
-                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
+                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                 />
               </div>
             </div>
@@ -694,7 +720,7 @@ export function CalculatorView() {
                     if (val.trim() !== '') setManualCaratInput('');
                   }}
                   placeholder="Ex : 1,25"
-                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
+                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                 />
               </div>
 
@@ -710,7 +736,7 @@ export function CalculatorView() {
                         onClick={() => setUseStandardDesignation(false)}
                         className={`min-h-[26px] px-2 rounded-md text-xs font-semibold whitespace-nowrap ${
                           !useStandardDesignation
-                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                            ? 'bg-indigo-600 text-white dark:bg-amber-400 dark:text-slate-950'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -721,7 +747,7 @@ export function CalculatorView() {
                         onClick={() => setUseStandardDesignation(true)}
                         className={`min-h-[26px] px-2 rounded-md text-xs font-semibold whitespace-nowrap ${
                           useStandardDesignation
-                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                            ? 'bg-indigo-600 text-white dark:bg-amber-400 dark:text-slate-950'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                         }`}
                       >
@@ -734,7 +760,12 @@ export function CalculatorView() {
                     </span>
                   )}
                 </div>
-                <div className="mt-auto min-h-[44px] px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border-2 border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                <div
+                  key={calc.density > 0 ? `ready-${calc.carat.toFixed(1)}` : 'idle'}
+                  className={`mt-auto min-h-[44px] px-3.5 rounded-xl bg-gradient-to-r from-amber-50 to-amber-100/70 dark:from-amber-400/15 dark:to-amber-400/5 border border-amber-300/80 dark:border-amber-400/40 flex items-center justify-between gap-2 ${
+                    calc.density > 0 ? 'animate-pop-in' : ''
+                  }`}
+                >
                   <span className="text-xs font-semibold text-amber-950 dark:text-amber-200 whitespace-nowrap">
                     {calc.density > 0
                       ? `Densité ${calc.density.toFixed(2).replace('.', ',')}`
@@ -758,7 +789,7 @@ export function CalculatorView() {
                 <button
                   type="button"
                   onClick={() => setShowBareme(!showBareme)}
-                  className="text-xs font-semibold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+                  className="text-xs font-semibold text-indigo-700 dark:text-amber-400 underline whitespace-nowrap"
                 >
                   {showBareme ? 'Masquer barème' : 'Barème 24–10K'}
                 </button>
@@ -780,10 +811,10 @@ export function CalculatorView() {
                             setWaterInput('');
                             setManualCaratInput(String(c));
                           }}
-                          className={`min-h-[42px] rounded-xl border font-mono text-sm font-bold transition-colors ${
+                          className={`min-h-[42px] rounded-xl border font-mono text-sm font-bold transition-all duration-150 active:scale-[0.96] ${
                             isSelected
-                              ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-amber-600 bg-slate-50/40 dark:bg-slate-800/40'
+                              ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400 shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-amber-400 bg-slate-50/40 dark:bg-slate-800/40'
                           }`}
                         >
                           {c}K
@@ -807,7 +838,7 @@ export function CalculatorView() {
                         if (val.trim() !== '') setWaterInput('');
                       }}
                       placeholder="Ex : 18,5 K"
-                      className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white tabular-nums"
+                      className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                     />
                   </div>
                 </div>
@@ -844,17 +875,17 @@ export function CalculatorView() {
         </div>
 
         {/* Right: Result + Direct 1-Screen Validation (Zero Modal Va-et-Vient) */}
-        <div className="lg:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-slate-950 dark:bg-slate-900 border border-slate-800 text-white flex flex-col justify-between gap-3">
+        <div className="hero-vault-glow lg:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-[#0f1c3f] via-[#13234d] to-[#091128] border border-indigo-400/25 text-white flex flex-col justify-between gap-3 shadow-lg shadow-indigo-950/20">
           <div className="space-y-2.5">
             <div>
-              <p className="text-xs font-medium text-slate-400">
+              <p className="text-xs font-medium text-indigo-200/80">
                 {mode === 'buy' ? 'Montant à payer (Achat)' : 'Montant à encaisser (Vente)'}
               </p>
               <p className="text-3xl font-bold font-mono tracking-tight mt-0.5 text-white tabular-nums leading-tight">
-                {Math.round(activeTotalXof).toLocaleString('fr-FR')}
+                {Math.round(animatedTotalXof).toLocaleString('fr-FR')}
                 <span className="text-base font-semibold text-amber-400 ml-2">FCFA</span>
               </p>
-              <p className="text-xs font-mono text-slate-400 tabular-nums mt-0.5">
+              <p className="text-xs font-mono text-indigo-200/70 tabular-nums mt-0.5">
                 {nextStepHint ? (
                   <span className="font-sans text-amber-300 font-medium">{nextStepHint}</span>
                 ) : (
@@ -865,7 +896,7 @@ export function CalculatorView() {
               </p>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 py-2 border-y border-slate-800 text-xs">
+            <div className="grid grid-cols-3 gap-2 py-2 border-y border-white/10 text-xs">
               <div>
                 <p className="text-slate-400">Carat</p>
                 <p className="font-mono font-bold text-amber-400 tabular-nums mt-0.5">
@@ -904,33 +935,61 @@ export function CalculatorView() {
                   </label>
                   <button
                     type="button"
-                    onClick={() => setClientName('Client comptoir')}
+                    onClick={() => {
+                      setClientName('Client comptoir');
+                      setClientPhone('');
+                    }}
                     className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline"
                   >
                     Client comptoir
                   </button>
                 </div>
-                <input
-                  id="calc-client-name"
-                  type="text"
-                  value={clientName}
-                  onChange={(e) => {
-                    setSaveError(null);
-                    setClientName(e.target.value);
-                  }}
-                  placeholder="Nom (ou vide = Client comptoir)"
-                  className="w-full min-h-[38px] px-3 rounded-xl border border-slate-700 bg-slate-900 text-xs sm:text-sm font-semibold text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    id="calc-client-name"
+                    type="text"
+                    value={clientName}
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      setSaveError(null);
+                      setClientName(nextName);
+                      const found = clients.find(
+                        (c) => c.name.trim().toLowerCase() === nextName.trim().toLowerCase()
+                      );
+                      if (found) {
+                        setClientPhone(found.phone || '');
+                      }
+                    }}
+                    placeholder="Nom (ou comptoir)"
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-white/15 bg-white/10 text-xs sm:text-sm font-semibold text-white placeholder:text-indigo-200/50 focus:border-amber-400 focus:outline-none"
+                  />
+                  <input
+                    id="calc-client-phone"
+                    type="tel"
+                    inputMode="tel"
+                    aria-label="Téléphone du client"
+                    value={clientPhone}
+                    onChange={(e) => {
+                      setSaveError(null);
+                      setClientPhone(e.target.value);
+                    }}
+                    placeholder="Tél : +223..."
+                    className="w-full min-h-[38px] px-3 rounded-xl border border-white/15 bg-white/10 font-mono text-xs sm:text-sm font-semibold text-white placeholder:text-indigo-200/50 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
                 {clientSuggestions.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-1.5">
                     {clientSuggestions.map((c) => (
                       <button
                         key={c.id}
                         type="button"
-                        onClick={() => setClientName(c.name)}
-                        className="min-h-[26px] px-2 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-medium text-slate-200 hover:border-amber-500"
+                        onClick={() => {
+                          setClientName(c.name);
+                          setClientPhone(c.phone || '');
+                        }}
+                        className="min-h-[26px] px-2 rounded-lg border border-white/15 bg-white/10 text-[11px] font-medium text-indigo-100 hover:border-amber-400"
                       >
-                        {c.name}
+                        {c.name}{c.phone ? ` · ${c.phone}` : ''}
                       </button>
                     ))}
                   </div>
@@ -939,7 +998,7 @@ export function CalculatorView() {
 
               {/* Currency + Payment Method */}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-400">
+                <span className="text-[11px] font-semibold text-indigo-200/80">
                   {t(lang, 'currencyLabel')}
                 </span>
                 <div className="flex items-center gap-1">
@@ -950,8 +1009,8 @@ export function CalculatorView() {
                       onClick={() => setCurrency(cur)}
                       className={`min-h-[26px] px-2 rounded-md text-[11px] font-bold transition-colors ${
                         currency === cur
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'bg-slate-900 border border-slate-700 text-slate-300'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-white/10 border border-white/15 text-indigo-100 hover:border-white/30'
                       }`}
                     >
                       {cur === 'XOF' ? 'FCFA' : cur}
@@ -968,7 +1027,7 @@ export function CalculatorView() {
               )}
 
               {availableAdvanceXof > 0 && (
-                <div className="p-2 rounded-xl bg-amber-950/60 border border-amber-700 space-y-1">
+                <div className="p-2 rounded-xl bg-amber-400/15 border border-amber-400/40 space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-amber-200">
                       Avance terrain : {formatXof(availableAdvanceXof)}
@@ -979,7 +1038,7 @@ export function CalculatorView() {
                       className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
                         deductAdvance
                           ? 'bg-amber-400 text-slate-950'
-                          : 'border border-amber-500 text-amber-300'
+                          : 'border border-amber-400 text-amber-300'
                       }`}
                     >
                       {deductAdvance ? 'Déduite ✓' : t(lang, 'advanceDeductBtn')}
@@ -1011,8 +1070,8 @@ export function CalculatorView() {
                       onClick={() => setPaymentMethod(m)}
                       className={`min-h-[34px] px-1.5 rounded-lg border text-[11px] font-bold truncate transition-colors ${
                         paymentMethod === m
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                          ? 'bg-amber-400 text-slate-950 border-amber-400'
+                          : 'border-white/15 bg-white/10 text-indigo-100 hover:border-white/30'
                       }`}
                     >
                       {shortLabel}
@@ -1032,28 +1091,63 @@ export function CalculatorView() {
                 >
                   {payFull ? 'Paiement partiel / crédit ?' : 'Tout solder'}
                 </button>
-                <span className="font-mono text-slate-300">
-                  {payFull ? 'Soldé' : `Reste : ${formatXof(remaining)}`}
+                <span
+                  className={`font-mono ${
+                    isPaidOverTotal || isPaidInvalid
+                      ? 'text-red-300 font-bold'
+                      : 'text-slate-300'
+                  }`}
+                >
+                  {payFull
+                    ? 'Soldé'
+                    : isPaidOverTotal
+                    ? `Dépassement : +${formatXof(paymentEval.cashPaidXof - paymentEval.maxCashAllowedXof)}`
+                    : isPaidInvalid
+                    ? 'Montant invalide'
+                    : `Reste dû : ${formatXof(remaining)}`}
                 </span>
               </div>
 
               {!payFull && (
-                <input
-                  type="number"
-                  min="0"
-                  max={Math.max(0, Math.round(activeTotalXof - activeAdvanceDeductedXof))}
-                  value={paidInput}
-                  onChange={(e) => {
-                    setSaveError(null);
-                    setPaidInput(e.target.value);
-                  }}
-                  placeholder={
-                    activeAdvanceDeductedXof > 0
-                      ? 'Espèces en plus de l’avance (FCFA)'
-                      : "Montant payé aujourd'hui (FCFA)"
-                  }
-                  className="w-full min-h-[38px] px-3 rounded-xl border border-slate-700 bg-slate-900 font-mono text-sm font-bold text-white placeholder:text-slate-500"
-                />
+                <div>
+                  <input
+                    type="number"
+                    min="0"
+                    max={paymentEval.maxCashAllowedXof > 0 ? paymentEval.maxCashAllowedXof : undefined}
+                    value={paidInput}
+                    onChange={(e) => {
+                      setSaveError(null);
+                      setPaidInput(e.target.value);
+                    }}
+                    placeholder={
+                      activeAdvanceDeductedXof > 0
+                        ? 'Espèces en plus de l’avance (FCFA)'
+                        : "Montant payé aujourd'hui (FCFA)"
+                    }
+                    className={`w-full min-h-[38px] px-3 rounded-xl border font-mono text-sm font-bold placeholder:text-indigo-200/50 focus:outline-none transition-colors ${
+                      isPaidOverTotal || isPaidInvalid
+                        ? 'border-red-400 bg-red-950/40 text-red-100 focus:border-red-300'
+                        : 'border-white/15 bg-white/10 text-white focus:border-amber-400'
+                    }`}
+                  />
+                  {(isPaidOverTotal || isPaidInvalid) && (
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-semibold text-red-300">
+                      <span>{paymentEval.errorMessage}</span>
+                      {isPaidOverTotal && paymentEval.maxCashAllowedXof > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSaveError(null);
+                            setPaidInput(String(paymentEval.maxCashAllowedXof));
+                          }}
+                          className="underline text-amber-300 hover:text-amber-200 shrink-0"
+                        >
+                          Mettre max
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 
@@ -1087,8 +1181,13 @@ export function CalculatorView() {
           <button
             type="button"
             onClick={handleSaveDirect}
-            disabled={!canSaveAction || (isInsufficientStock && !allowNegativeStock)}
-            className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.99] transition-all"
+            disabled={
+              !canSaveAction ||
+              isPaidOverTotal ||
+              isPaidInvalid ||
+              (isInsufficientStock && !allowNegativeStock)
+            }
+            className="btn-gold-shine w-full min-h-[44px] rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.98] transition-all shadow-md shadow-amber-500/20"
           >
             <Receipt className="w-4 h-4 shrink-0" />
             <span>
@@ -1104,7 +1203,7 @@ export function CalculatorView() {
 
       {/* Collapsible Exact Density -> Carat Barème (24K to 10K) */}
       {showBareme && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div className="animate-page-enter bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
@@ -1121,8 +1220,8 @@ export function CalculatorView() {
                   onClick={() => setBaremeRange('low')}
                   className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
                     baremeRange === 'low'
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   16 → 10 K
@@ -1132,8 +1231,8 @@ export function CalculatorView() {
                   onClick={() => setBaremeRange('high')}
                   className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
                     baremeRange === 'high'
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
                   24 → 17 K
@@ -1232,7 +1331,7 @@ export function CalculatorView() {
 
       {/* Multi-Lot Basket (Expands when lots are added) */}
       {weighingRows.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div className="animate-page-enter bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">

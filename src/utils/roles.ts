@@ -79,6 +79,7 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
       en: ['No restrictions (full access)'],
     },
     visibleTabs: [
+      'dashboard',
       'calculator',
       'history',
       'stock',
@@ -155,6 +156,7 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
       ],
     },
     visibleTabs: [
+      'dashboard',
       'calculator',
       'history',
       'stock',
@@ -231,6 +233,7 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
       ],
     },
     visibleTabs: [
+      'dashboard',
       'calculator',
       'history',
       'stock',
@@ -306,7 +309,7 @@ export const ROLE_DEFINITIONS: Record<CanonicalUserRole, RoleDefinition> = {
         'Cannot edit rates, stock, client balances, or shop settings',
       ],
     },
-    visibleTabs: ['calculator', 'history', 'stock', 'rates', 'clients', 'settings'],
+    visibleTabs: ['dashboard', 'calculator', 'history', 'stock', 'rates', 'clients', 'settings'],
     permissions: {
       canManageShop: false,
       canManageTeamAndPins: false,

@@ -99,12 +99,12 @@ export function RoleSwitcherModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3"
+      className="animate-backdrop-fade fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-3"
       role="dialog"
       aria-modal="true"
       aria-label={t(lang, 'switchRoleTitle')}
     >
-      <div className="w-full sm:max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3.5 max-h-[92dvh] overflow-y-auto">
+      <div className="animate-sheet-up sm:animate-modal-panel w-full sm:max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3.5 max-h-[92dvh] overflow-y-auto">
         <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
 
         {/* Modal Header */}
@@ -195,7 +195,7 @@ export function RoleSwitcherModal() {
               </button>
               <button
                 type="submit"
-                className="flex-1 min-h-[40px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+                className="flex-1 min-h-[40px] rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors"
               >
                 {t(lang, 'validate')}
               </button>
@@ -205,7 +205,7 @@ export function RoleSwitcherModal() {
           <>
             {/* 4 Role Definition Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {ASSIGNABLE_ROLES.map((roleId) => {
+              {ASSIGNABLE_ROLES.map((roleId, idx) => {
                 const def = ROLE_DEFINITIONS[roleId];
                 const Icon = ROLE_ICONS[roleId];
                 const isCurrent = profile.role === roleId;
@@ -218,17 +218,18 @@ export function RoleSwitcherModal() {
                 return (
                   <div
                     key={roleId}
-                    className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                    style={{ '--sg-stagger': idx } as React.CSSProperties}
+                    className={`animate-stagger-item card-hover-lift p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
                       isCurrent
-                        ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-400 dark:border-amber-600'
+                        ? 'bg-indigo-50/70 dark:bg-amber-400/10 border-indigo-300 dark:border-amber-400/50'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                     }`}
                   >
                     <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
-                            <Icon className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-slate-800 border border-indigo-100 dark:border-slate-700 flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
                           </div>
                           <div className="min-w-0">
                             <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-tight truncate">
@@ -249,7 +250,7 @@ export function RoleSwitcherModal() {
                           <button
                             type="button"
                             onClick={() => handleSelectRole(roleId)}
-                            className="min-h-[36px] px-3 rounded-xl bg-slate-950 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                            className="min-h-[36px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                           >
                             {needsPin ? <Lock className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
                             <span>{t(lang, 'connectAsRole')}</span>

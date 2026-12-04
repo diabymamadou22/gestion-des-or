@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X } from 'lucide-react';
+import { FileDown, Printer, X } from 'lucide-react';
 import type { ShopConfig } from '../types/domain';
 import type { BilanReportMetrics } from '../utils/financeMath';
 import { formatGrams, formatXof } from '../utils/goldMath';
@@ -19,6 +19,7 @@ function formatFrDateKey(isoDateKey: string): string {
 export function PrintBilanSheet({
   open,
   onClose,
+  onDownloadPdf,
   shop,
   periodLabel,
   operatorName,
@@ -26,6 +27,7 @@ export function PrintBilanSheet({
 }: {
   open: boolean;
   onClose: () => void;
+  onDownloadPdf?: () => void;
   shop: ShopConfig;
   periodLabel: string;
   operatorName?: string;
@@ -74,6 +76,7 @@ export function PrintBilanSheet({
     b.entryDate.localeCompare(a.entryDate)
   );
   const profitPositive = summary.estimatedNetProfit >= 0;
+  const isDailyReport = periodLabel.trim().toLowerCase() === 'jour';
 
   const handlePrintClick = () => {
     const startedAt = Date.now();
@@ -107,13 +110,25 @@ export function PrintBilanSheet({
       <div className="w-full max-w-[190mm] shrink-0 mb-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5 print:hidden no-print">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-            Aperçu Bilan Financier · {periodLabel}
+            {isDailyReport
+              ? `Aperçu Bilan de la journée · ${formatFrDateKey(bilan.periodEndKey)}`
+              : `Aperçu Bilan Financier · ${periodLabel}`}
           </span>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onDownloadPdf && (
+              <button
+                type="button"
+                onClick={onDownloadPdf}
+                className="min-h-[32px] px-2.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-amber-300 text-xs font-bold flex items-center gap-1 whitespace-nowrap shadow-xs transition-colors"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>Télécharger PDF</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePrintClick}
-              className="min-h-[32px] px-2.5 rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[32px] px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shadow-xs transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimer</span>
@@ -167,13 +182,15 @@ export function PrintBilanSheet({
 
               <div className="sm:text-right shrink-0">
                 <span className="inline-block px-3.5 py-1.5 rounded-md bg-slate-950 text-amber-300 text-[11px] font-bold uppercase tracking-wider">
-                  Bilan Financier
+                  {isDailyReport ? 'Bilan de la journée' : 'Bilan Financier'}
                 </span>
                 <p className="font-bold text-sm sm:text-base text-slate-950 mt-2">
-                  Période : {periodLabel}
+                  {isDailyReport ? 'Synthèse quotidienne' : `Période : ${periodLabel}`}
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Du {formatFrDateKey(bilan.periodStartKey)} au {formatFrDateKey(bilan.periodEndKey)}
+                  {isDailyReport
+                    ? `Journée du ${formatFrDateKey(bilan.periodEndKey)}`
+                    : `Du ${formatFrDateKey(bilan.periodStartKey)} au ${formatFrDateKey(bilan.periodEndKey)}`}
                 </p>
                 <p className="text-[11px] text-slate-500">
                   Établi le{' '}
@@ -477,6 +494,30 @@ export function PrintBilanSheet({
                           </tr>
                         ))}
                       </tbody>
+                      <tfoot className="border border-t-0 border-slate-300 font-mono tabular-nums text-[11px]">
+                        <tr className="bg-amber-50 text-amber-950 font-bold border-t border-amber-300">
+                          <td colSpan={4} className="py-1.5 px-2.5 font-sans">
+                            TOTAL ACHATS D&apos;OR ({bilan.buyCount} op. · Versé : {formatXof(bilan.buyPaidPeriod)})
+                          </td>
+                          <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                            {bilan.buyGrossGrams.toFixed(2)}g / {bilan.buyPureGrams.toFixed(2)}g
+                          </td>
+                          <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
+                            {formatXof(summary.totalBuyPeriod)}
+                          </td>
+                        </tr>
+                        <tr className="bg-emerald-50 text-emerald-950 font-bold border-t border-emerald-300">
+                          <td colSpan={4} className="py-1.5 px-2.5 font-sans">
+                            TOTAL VENTES D&apos;OR ({bilan.sellCount} op. · Encaissé : {formatXof(bilan.sellPaidPeriod)})
+                          </td>
+                          <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                            {bilan.sellGrossGrams.toFixed(2)}g / {bilan.sellPureGrams.toFixed(2)}g
+                          </td>
+                          <td className="py-1.5 px-2.5 text-right whitespace-nowrap">
+                            {formatXof(summary.totalSellPeriod)}
+                          </td>
+                        </tr>
+                      </tfoot>
                     </table>
                   </div>
                 </>
@@ -570,9 +611,12 @@ export function PrintBilanSheet({
             <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500">
               <span>
                 {shop.name}
-                {shop.phone ? ` · ${shop.phone}` : ''} · Bilan Financier ({periodLabel})
+                {shop.phone ? ` · ${shop.phone}` : ''} ·{' '}
+                {isDailyReport
+                  ? `Bilan de la journée (${formatFrDateKey(bilan.periodEndKey)})`
+                  : `Bilan Financier (${periodLabel})`}
               </span>
-              <span>Document comptable interne</span>
+              <span>Document officiel · Présentation client</span>
             </div>
           </div>
         </div>

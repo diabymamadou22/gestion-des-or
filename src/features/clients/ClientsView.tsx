@@ -261,13 +261,13 @@ export function ClientsView() {
     <div className="space-y-3">
       {/* Debt Summary */}
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        <div className="card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <span className="text-xs font-semibold text-slate-500">Clients nous doivent</span>
           <span className="font-mono font-bold text-base tabular-nums text-emerald-700 dark:text-emerald-400">
             {formatXof(totalReceivable)}
           </span>
         </div>
-        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        <div className="card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <span className="text-xs font-semibold text-slate-500">Nous devons</span>
           <span className="font-mono font-bold text-base tabular-nums text-red-700 dark:text-red-400">
             {formatXof(totalPayable)}
@@ -292,7 +292,7 @@ export function ClientsView() {
               onClick={() => setFilter(id)}
               className={`flex-1 sm:flex-initial min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 filter === id
-                  ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                  ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
               }`}
             >
@@ -309,7 +309,7 @@ export function ClientsView() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Nom, téléphone, ville..."
-              className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+              className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
             />
           </div>
           <button
@@ -322,7 +322,7 @@ export function ClientsView() {
                 openNewClientForm();
               }
             }}
-            className="min-h-[42px] px-3.5 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-slate-950 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="btn-gold-shine min-h-[42px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all active:scale-[0.97]"
           >
             {showAdd ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             <span>{showAdd ? 'Fermer' : 'Nouveau client'}</span>
@@ -331,7 +331,7 @@ export function ClientsView() {
       </div>
 
       {savedBanner && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+        <div className="animate-pop-in px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-emerald-800 dark:text-emerald-300">
           <span className="flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
             {savedBanner}
@@ -350,7 +350,7 @@ export function ClientsView() {
       {showAdd && (
         <form
           onSubmit={handleCreate}
-          className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
+          className="animate-page-enter p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
         >
           {/* Form Header */}
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
@@ -394,7 +394,7 @@ export function ClientsView() {
                   onClick={() => setKind(item.value)}
                   className={`min-h-[38px] px-2 rounded-lg text-xs font-semibold whitespace-nowrap truncate transition-colors ${
                     kind === item.value
-                      ? 'bg-white dark:bg-slate-950 text-slate-950 dark:text-white shadow-sm'
+                      ? 'bg-indigo-600 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                   }`}
                 >
@@ -420,7 +420,7 @@ export function ClientsView() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ex : Moussa Diallo"
-                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
                 />
               </div>
               {duplicateMatch && (
@@ -439,7 +439,7 @@ export function ClientsView() {
                   <button
                     type="button"
                     onClick={() => setPhone('+223 ')}
-                    className="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline"
+                    className="text-xs font-bold text-indigo-600 dark:text-amber-400 hover:underline"
                   >
                     +223 Mali
                   </button>
@@ -453,7 +453,7 @@ export function ClientsView() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+223 76 00 00 00"
-                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
                 />
               </div>
             </div>
@@ -469,7 +469,7 @@ export function ClientsView() {
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Bamako, Kangaba, Kéniéba..."
-                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                  className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
                 />
               </div>
             </div>
@@ -487,7 +487,7 @@ export function ClientsView() {
                   onClick={() => setAddress(active ? '' : city)}
                   className={`min-h-[32px] px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 border-slate-950 dark:border-amber-500'
+                      ? 'bg-indigo-600 dark:bg-amber-400 text-white dark:text-slate-950 border-indigo-600 dark:border-amber-400'
                       : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
                   }`}
                 >
@@ -521,7 +521,7 @@ export function ClientsView() {
                       value={idNumber}
                       onChange={(e) => setIdNumber(e.target.value)}
                       placeholder="Ex : NINA 1045..."
-                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
                     />
                   </div>
                 </div>
@@ -560,7 +560,7 @@ export function ClientsView() {
                     </div>
                   ) : (
                     <label className="min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors">
-                      <Camera className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                      <Camera className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
                       <span>Ajouter photo</span>
                       <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
                     </label>
@@ -578,7 +578,7 @@ export function ClientsView() {
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Remarque..."
-                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-600"
+                      className="w-full min-h-[40px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
                     />
                   </div>
                 </div>
@@ -593,7 +593,7 @@ export function ClientsView() {
                 <button
                   type="button"
                   onClick={() => saveClientRecord(true)}
-                  className="w-full sm:w-auto min-h-[40px] px-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap hover:bg-amber-100 dark:hover:bg-amber-950/50 transition-colors"
+                  className="w-full sm:w-auto min-h-[40px] px-3.5 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/70 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap hover:bg-indigo-100 dark:hover:bg-amber-400/20 transition-colors"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>Enregistrer + Ajouter un autre</span>
@@ -613,7 +613,7 @@ export function ClientsView() {
               </button>
               <button
                 type="submit"
-                className="flex-1 sm:flex-initial min-h-[40px] px-4 rounded-xl bg-slate-950 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                className="flex-1 sm:flex-initial min-h-[40px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <Check className="w-4 h-4" />
                 <span>{editingClientId ? 'Mettre à jour' : 'Enregistrer'}</span>
@@ -632,7 +632,7 @@ export function ClientsView() {
               <button
                 type="button"
                 onClick={openNewClientForm}
-                className="min-h-[40px] px-4 rounded-xl bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Ajouter un client</span>
@@ -640,12 +640,13 @@ export function ClientsView() {
             )}
           </div>
         ) : (
-          filtered.map((c) => {
+          filtered.map((c, idx) => {
             const clientTxCount = transactions.filter((tx) => isClientTxMatch(c, tx)).length;
             return (
               <div
                 key={c.id}
-                className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2"
+                style={{ '--sg-stagger': Math.min(idx, 8) } as React.CSSProperties}
+                className="animate-stagger-item card-hover-lift p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2"
               >
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-2">
@@ -757,8 +758,8 @@ export function ClientsView() {
 
       {/* Client Detail Modal */}
       {activeSelectedClient && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3 max-h-[90dvh] overflow-y-auto">
+        <div className="animate-backdrop-fade fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="animate-sheet-up sm:animate-modal-panel w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3 max-h-[90dvh] overflow-y-auto">
             <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-950 dark:text-white truncate">
@@ -937,7 +938,7 @@ export function ClientsView() {
                         setSettleAmount('');
                         setSelectedClient(null);
                       }}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-slate-950 dark:bg-amber-500 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap"
+                      className="min-h-[40px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors"
                     >
                       <UserCheck className="w-4 h-4" />
                       Appliquer
@@ -991,7 +992,7 @@ export function ClientsView() {
                           setAdvanceAmount('');
                           setAdvanceNote('');
                         }}
-                        className="min-h-[38px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[38px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1 whitespace-nowrap shadow-xs transition-colors"
                       >
                         <Banknote className="w-3.5 h-3.5" />
                         <span>{t(lang, 'advanceGiveBtn')}</span>
@@ -1090,11 +1091,11 @@ export function ClientsView() {
       {/* Full-size Photo Lightbox */}
       {photoPreviewUrl && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="animate-backdrop-fade fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPhotoPreviewUrl(null)}
         >
           <div
-            className="relative max-w-3xl max-h-[88dvh] flex flex-col items-end gap-2"
+            className="animate-modal-panel relative max-w-3xl max-h-[88dvh] flex flex-col items-end gap-2"
             onClick={(e) => e.stopPropagation()}
           >
             <button
