@@ -60,7 +60,7 @@ export function CalculatorView() {
 
   const canEditRates = hasPermission(role, 'canEditRates');
 
-  const [mode, setMode] = useState<TransactionType>('buy');
+  const [mode, setMode] = useState<TransactionType>('sell');
   const [unit, setUnit] = useState<GoldUnit>(shop.defaultUnit || 'g');
   const [goldForm, setGoldForm] = useState<GoldForm>('nuggets');
   const savedModeRate = mode === 'buy' ? shop.buyPrice24kXof : shop.sellPrice24kXof;
@@ -582,11 +582,14 @@ export function CalculatorView() {
             </div>
 
             {/* Step 1 & Step 2: Price 24K + Weight */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-                    1. Prix du 24K (FCFA / g)
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col">
+                <div className="min-h-[28px] flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="calc-base-input"
+                    className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                  >
+                    1. Prix 24K (FCFA/g)
                   </label>
                   {savedModeRate > 0 && baseVal !== savedModeRate ? (
                     <button
@@ -595,9 +598,9 @@ export function CalculatorView() {
                         baseEditedRef.current = true;
                         setBaseInput(String(savedModeRate));
                       }}
-                      className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap"
+                      className="text-xs font-bold text-amber-800 dark:text-amber-400 underline whitespace-nowrap shrink-0"
                     >
-                      Tarif jour : {formatXof(savedModeRate)}
+                      Tarif : {Math.round(savedModeRate).toLocaleString('fr-FR')} F
                     </button>
                   ) : (
                     canEditRates &&
@@ -606,7 +609,7 @@ export function CalculatorView() {
                       <button
                         type="button"
                         onClick={handleSaveAsTodayRate}
-                        className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline whitespace-nowrap"
+                        className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline whitespace-nowrap shrink-0"
                       >
                         {rateSavedFeedback ? 'Tarif mémorisé' : 'Fixer tarif jour'}
                       </button>
@@ -614,6 +617,7 @@ export function CalculatorView() {
                   )}
                 </div>
                 <input
+                  id="calc-base-input"
                   type="number"
                   inputMode="decimal"
                   step="any"
@@ -624,20 +628,23 @@ export function CalculatorView() {
                     setBaseInput(e.target.value);
                   }}
                   placeholder="Ex : 45000"
-                  className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
                 />
               </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
+              <div className="flex flex-col">
+                <div className="min-h-[28px] flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="calc-weight-input"
+                    className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                  >
                     2. Poids pesé
                   </label>
                   <select
                     aria-label={t(lang, 'unitLabel')}
                     value={unit}
                     onChange={(e) => setUnit(e.target.value as GoldUnit)}
-                    className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700"
+                    className="min-h-[28px] text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700 shrink-0"
                   >
                     {UNIT_OPTIONS.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -647,6 +654,7 @@ export function CalculatorView() {
                   </select>
                 </div>
                 <input
+                  id="calc-weight-input"
                   type="number"
                   inputMode="decimal"
                   step="0.01"
@@ -654,68 +662,91 @@ export function CalculatorView() {
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
                   placeholder="0,00"
-                  className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white"
+                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
                 />
               </div>
             </div>
 
             {/* Direct Water Weighing Row right below Price 24K & Weight */}
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col">
+                <div className="min-h-[28px] flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="calc-water-input"
+                    className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                  >
+                    Poids dans l&apos;eau (g)
+                  </label>
+                  <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                    Optionnel
+                  </span>
+                </div>
                 <input
+                  id="calc-water-input"
                   type="number"
                   inputMode="decimal"
                   step="0.01"
                   min="0"
-                  aria-label="Poids dans l'eau (g)"
                   value={waterInput}
                   onChange={(e) => {
                     const val = e.target.value;
                     setWaterInput(val);
                     if (val.trim() !== '') setManualCaratInput('');
                   }}
-                  placeholder="Poids dans l'eau (g) — Ex : 1,25"
-                  className="w-full min-h-[42px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
+                  placeholder="Ex : 1,25"
+                  className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
                 />
+              </div>
 
-                <div className="min-h-[42px] px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+              <div className="flex flex-col">
+                <div className="min-h-[28px] flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                     Carat détecté
                   </span>
-                  <span className="font-mono text-sm font-bold text-amber-800 dark:text-amber-400 tabular-nums">
+                  {calc.density > 0 ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setUseStandardDesignation(false)}
+                        className={`min-h-[26px] px-2 rounded-md text-xs font-semibold whitespace-nowrap ${
+                          !useStandardDesignation
+                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Exact
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUseStandardDesignation(true)}
+                        className={`min-h-[26px] px-2 rounded-md text-xs font-semibold whitespace-nowrap ${
+                          useStandardDesignation
+                            ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Std ({calc.standardDesignation ? calc.standardDesignation.label : '—'})
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                      Densité auto
+                    </span>
+                  )}
+                </div>
+                <div className="mt-auto min-h-[44px] px-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border-2 border-amber-200 dark:border-amber-800 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-amber-950 dark:text-amber-200 whitespace-nowrap">
                     {calc.density > 0
-                      ? `${calc.carat.toFixed(1).replace('.', ',')} K (${calc.density.toFixed(2).replace('.', ',')})`
-                      : 'En attente...'}
+                      ? `Densité ${calc.density.toFixed(2).replace('.', ',')}`
+                      : 'Mesure eau'}
+                  </span>
+                  <span className="font-mono text-sm sm:text-base font-bold text-amber-800 dark:text-amber-400 tabular-nums whitespace-nowrap">
+                    {calc.density > 0
+                      ? `${calc.carat.toFixed(1).replace('.', ',')} K`
+                      : 'En attente…'}
                   </span>
                 </div>
               </div>
-              {calc.density > 0 && (
-                <div className="flex items-center justify-end gap-1.5 text-xs">
-                  <span className="text-slate-500">Lecture :</span>
-                  <button
-                    type="button"
-                    onClick={() => setUseStandardDesignation(false)}
-                    className={`min-h-[28px] px-2.5 rounded-lg font-semibold ${
-                      !useStandardDesignation
-                        ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Exact (0,1K)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUseStandardDesignation(true)}
-                    className={`min-h-[28px] px-2.5 rounded-lg font-semibold ${
-                      useStandardDesignation
-                        ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Standard ({calc.standardDesignation ? calc.standardDesignation.label : '—'})
-                  </button>
-                </div>
-              )}
             </div>
 
             {/* Step 3: Direct Carat Presets or Exact Carat Input */}
@@ -734,7 +765,7 @@ export function CalculatorView() {
               </div>
 
               <div>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
                   <div className="sm:col-span-7 grid grid-cols-5 gap-1.5">
                     {[24, 22, 21, 18, 14].map((c) => {
                       const isSelected =
@@ -749,7 +780,7 @@ export function CalculatorView() {
                             setWaterInput('');
                             setManualCaratInput(String(c));
                           }}
-                          className={`min-h-[40px] rounded-xl border font-mono text-sm font-bold transition-colors ${
+                          className={`min-h-[42px] rounded-xl border font-mono text-sm font-bold transition-colors ${
                             isSelected
                               ? 'bg-slate-950 text-white border-slate-950 dark:bg-amber-500 dark:text-slate-950 dark:border-amber-500'
                               : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-amber-600 bg-slate-50/40 dark:bg-slate-800/40'
@@ -775,8 +806,8 @@ export function CalculatorView() {
                         setManualCaratInput(val);
                         if (val.trim() !== '') setWaterInput('');
                       }}
-                      placeholder="Carat exact (1–24)"
-                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white"
+                      placeholder="Ex : 18,5 K"
+                      className="w-full min-h-[42px] px-3.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 focus:border-amber-600 focus:outline-none bg-slate-50/50 dark:bg-slate-800 font-mono text-sm sm:text-base font-bold text-slate-950 dark:text-white tabular-nums"
                     />
                   </div>
                 </div>

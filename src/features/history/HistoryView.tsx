@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Ban,
-  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   FileDown,
-  Pencil,
   Printer,
   RotateCcw,
   Search,
@@ -15,19 +12,18 @@ import {
   SlidersHorizontal,
   Trash2,
   X,
-  ZoomIn,
 } from 'lucide-react';
+import { TransactionDetailModal } from '../../components/TransactionDetailModal';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
 import { getLocalDateKey } from '../../utils/financeMath';
 import { formatCurrency, formatGrams, formatXof } from '../../utils/goldMath';
-import { labelGoldForm, labelPaymentMethod, labelTransactionType, t } from '../../utils/i18n';
+import { labelGoldForm, labelPaymentMethod, t } from '../../utils/i18n';
 import {
   buildWhatsappShareUrl,
   generateReceiptPdf,
 } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
-import { parseLocaleNumber } from '../../utils/validation';
 
 type TypeFilter = 'all' | 'sell' | 'buy';
 type StatusFilter = 'all' | 'settled' | 'unpaid' | 'cancelled';
@@ -65,11 +61,6 @@ export function HistoryView() {
   const [page, setPage] = useState<number>(1);
 
   const [selectedTx, setSelectedTx] = useState<GoldTransaction | null>(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelError, setCancelError] = useState<string | null>(null);
-  const [payAmount, setPayAmount] = useState('');
-  const [payError, setPayError] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmRowDeleteId, setConfirmRowDeleteId] = useState<string | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [offlineShareNotice, setOfflineShareNotice] = useState<string | null>(null);
@@ -171,29 +162,6 @@ export function HistoryView() {
     items.push(totalPages);
     return items;
   }, [totalPages, currentPage]);
-
-  const handleCancel = (txId: string) => {
-    setCancelError(null);
-    if (!cancelReason.trim()) {
-      setCancelError("Veuillez saisir un motif d'annulation.");
-      return;
-    }
-    cancelTransaction(txId, cancelReason.trim());
-    setCancelReason('');
-    setSelectedTx(null);
-  };
-
-  const handleAddPayment = (txId: string, amountOverride?: number) => {
-    setPayError(null);
-    const val = amountOverride ?? parseLocaleNumber(payAmount);
-    if (!Number.isFinite(val) || val <= 0) {
-      setPayError('Veuillez saisir un montant valide supérieur à 0.');
-      return;
-    }
-    recordTransactionPayment(txId, val);
-    setPayAmount('');
-    setSelectedTx(null);
-  };
 
   const handleWhatsappShareClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -513,16 +481,16 @@ export function HistoryView() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <p className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums truncate">
                         {formatGrams(tx.grossWeightGrams)} · {caratVal.toFixed(1)}K ·{' '}
                         {labelGoldForm(tx.goldForm, lang)}
                       </p>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 ml-auto">
                         <button
                           type="button"
                           onClick={() => triggerDirectPrint(tx)}
-                          className="min-h-[36px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                          className="min-h-[38px] px-3 rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           <span>{t(lang, 'reprint')}</span>
@@ -532,21 +500,14 @@ export function HistoryView() {
                           onClick={() => generateReceiptPdf(tx, shop, lang, 'a4', findClientForTx(tx))}
                           aria-label={t(lang, 'exportPdf')}
                           title={t(lang, 'exportPdf')}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
                         >
                           <FileDown className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setConfirmDeleteId(null);
-                            setPayError(null);
-                            setCancelError(null);
-                            setPayAmount('');
-                            setCancelReason('');
-                            setSelectedTx(tx);
-                          }}
-                          className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                          onClick={() => setSelectedTx(tx)}
+                          className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap"
                         >
                           {t(lang, 'details')}
                         </button>
@@ -559,14 +520,14 @@ export function HistoryView() {
                                   deleteTransaction(tx.id);
                                   setConfirmRowDeleteId(null);
                                 }}
-                                className="min-h-[36px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold whitespace-nowrap"
+                                className="min-h-[38px] px-2.5 rounded-xl bg-red-700 text-white text-xs font-bold whitespace-nowrap"
                               >
                                 {t(lang, 'confirm')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmRowDeleteId(null)}
-                                className="min-h-[36px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                                className="min-h-[38px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
                               >
                                 {t(lang, 'cancel')}
                               </button>
@@ -577,7 +538,7 @@ export function HistoryView() {
                               onClick={() => setConfirmRowDeleteId(tx.id)}
                               aria-label={t(lang, 'deleteLabel')}
                               title={t(lang, 'deleteLabel')}
-                              className="min-h-[36px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold whitespace-nowrap"
+                              className="min-h-[38px] px-2.5 flex items-center justify-center gap-1 rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold whitespace-nowrap"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>{t(lang, 'deleteLabel')}</span>
@@ -722,14 +683,7 @@ export function HistoryView() {
                             </a>
                             <button
                               type="button"
-                              onClick={() => {
-                                setConfirmDeleteId(null);
-                                setPayError(null);
-                                setCancelError(null);
-                                setPayAmount('');
-                                setCancelReason('');
-                                setSelectedTx(tx);
-                              }}
+                              onClick={() => setSelectedTx(tx)}
                               className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
                             >
                               {t(lang, 'details')}
@@ -853,265 +807,25 @@ export function HistoryView() {
         )}
       </div>
 
-      {/* Transaction Detail / Reprint Modal */}
+      {/* Transaction Detail Modal */}
       {activeSelectedTx && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3 max-h-[90dvh] overflow-y-auto">
-            <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-950 dark:text-white truncate">
-                {activeSelectedTx.receiptNumber} · {activeSelectedTx.clientName}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSelectedTx(null)}
-                className="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-              >
-                Fermer
-              </button>
-            </div>
-
-            {activeSelectedTx.photoDataUrl && (
-              <button
-                type="button"
-                onClick={() => setPhotoPreviewUrl(activeSelectedTx.photoDataUrl!)}
-                className="relative w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 block"
-                title="Agrandir la photo"
-              >
-                <img
-                  src={activeSelectedTx.photoDataUrl}
-                  alt={`Pièce jointe ${activeSelectedTx.receiptNumber}`}
-                  referrerPolicy="no-referrer"
-                  className="w-full max-h-44 object-cover"
-                />
-                <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/75 text-white text-[11px] font-semibold inline-flex items-center gap-1">
-                  <ZoomIn className="w-3.5 h-3.5" />
-                  Agrandir
-                </span>
-              </button>
-            )}
-
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-              <div className="py-2 flex justify-between">
-                <span className="text-slate-500">Type · Forme</span>
-                <span className="font-semibold text-slate-950 dark:text-white">
-                  {labelTransactionType(activeSelectedTx.type, lang)} ·{' '}
-                  {labelGoldForm(activeSelectedTx.goldForm, lang)}
-                </span>
-              </div>
-              <div className="py-2 flex justify-between">
-                <span className="text-slate-500">Prix 24K (g)</span>
-                <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
-                  {formatXof(activeSelectedTx.unitPriceXof)} / g
-                </span>
-              </div>
-              <div className="py-2 flex justify-between">
-                <span className="text-slate-500">Poids · Carat</span>
-                <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
-                  {formatGrams(activeSelectedTx.grossWeightGrams)} ·{' '}
-                  {(activeSelectedTx.carat ?? (activeSelectedTx.purityThousandths / 1000) * 24).toFixed(1)}K
-                </span>
-              </div>
-              {activeSelectedTx.waterWeightGrams && activeSelectedTx.waterWeightGrams > 0 && (
-                <div className="py-2 flex justify-between">
-                  <span className="text-slate-500">Poids dans l&apos;eau · Densité</span>
-                  <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white">
-                    {activeSelectedTx.waterWeightGrams.toFixed(2)} g ·{' '}
-                    {activeSelectedTx.density ? activeSelectedTx.density.toFixed(4) : '—'}
-                  </span>
-                </div>
-              )}
-              <div className="py-2 flex justify-between gap-2">
-                <span className="text-slate-500">Total / Payé / Reste</span>
-                <span className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
-                  {formatXof(activeSelectedTx.totalXof)} / {formatXof(activeSelectedTx.paidXof)} /{' '}
-                  {formatXof(activeSelectedTx.remainingXof)}
-                  {activeSelectedTx.currency &&
-                    activeSelectedTx.currency !== 'XOF' &&
-                    activeSelectedTx.originalTotalAmount !== undefined && (
-                      <span className="block text-xs text-slate-500">
-                        {formatCurrency(activeSelectedTx.originalTotalAmount, activeSelectedTx.currency)}
-                      </span>
-                    )}
-                </span>
-              </div>
-              {(activeSelectedTx.advanceDeductedXof ?? 0) > 0 && (
-                <div className="py-2 flex justify-between">
-                  <span className="text-amber-800 dark:text-amber-400 font-semibold">
-                    Avance terrain déduite
-                  </span>
-                  <span className="font-mono font-bold tabular-nums text-amber-800 dark:text-amber-400">
-                    -{formatXof(activeSelectedTx.advanceDeductedXof!)}
-                  </span>
-                </div>
-              )}
-              {activeSelectedTx.notes && (
-                <div className="py-2">
-                  <span className="text-slate-500 block text-xs">Notes</span>
-                  <p className="text-slate-800 dark:text-slate-200 mt-0.5">{activeSelectedTx.notes}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  generateReceiptPdf(activeSelectedTx, shop, lang, 'a4', findClientForTx(activeSelectedTx))
-                }
-                className="min-h-[40px] rounded-xl bg-slate-950 dark:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                <FileDown className="w-4 h-4" />
-                PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerDirectPrint(activeSelectedTx, 'a4')}
-                className="min-h-[40px] rounded-xl bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:text-slate-950 text-white font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                <Printer className="w-4 h-4" />
-                {t(lang, 'printA4')}
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerDirectPrint(activeSelectedTx, 'thermal')}
-                className="min-h-[40px] rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
-              >
-                <Printer className="w-4 h-4" />
-                {t(lang, 'printThermal')}
-              </button>
-              {canEditOrCancelTx && activeSelectedTx.status === 'active' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = activeSelectedTx;
-                    setSelectedTx(null);
-                    setEditingTransaction(target);
-                  }}
-                  className="min-h-[40px] rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Pencil className="w-4 h-4" />
-                  {t(lang, 'edit')}
-                </button>
-              )}
-            </div>
-
-            {activeSelectedTx.status === 'active' && activeSelectedTx.remainingXof > 0 && (
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Régler le reste ({formatXof(activeSelectedTx.remainingXof)})
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => handleAddPayment(activeSelectedTx.id, activeSelectedTx.remainingXof)}
-                    className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline"
-                  >
-                    Tout solder maintenant
-                  </button>
-                </div>
-                {payError && (
-                  <p className="text-xs font-semibold text-red-700 dark:text-red-400">{payError}</p>
-                )}
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min="1"
-                    max={activeSelectedTx.remainingXof}
-                    value={payAmount}
-                    onChange={(e) => {
-                      setPayError(null);
-                      setPayAmount(e.target.value);
-                    }}
-                    placeholder="Montant FCFA"
-                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleAddPayment(activeSelectedTx.id)}
-                    className="min-h-[40px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Encaisser
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {canEditOrCancelTx && activeSelectedTx.status === 'active' && (
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                <label className="block text-xs font-semibold text-amber-800 dark:text-amber-400">
-                  Annuler l&apos;opération (trace barrée)
-                </label>
-                {cancelError && (
-                  <p className="text-xs font-semibold text-red-700 dark:text-red-400">
-                    {cancelError}
-                  </p>
-                )}
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={cancelReason}
-                    onChange={(e) => {
-                      setCancelError(null);
-                      setCancelReason(e.target.value);
-                    }}
-                    placeholder="Motif d'annulation..."
-                    className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleCancel(activeSelectedTx.id)}
-                    className="min-h-[40px] px-3 rounded-xl border border-amber-600 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <Ban className="w-4 h-4" />
-                    Annuler
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {canDeleteRecords && (
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-500">
-                  Supprime l&apos;opération et ajuste le stock.
-                </span>
-                {confirmDeleteId === activeSelectedTx.id ? (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold whitespace-nowrap"
-                    >
-                      Garder
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        deleteTransaction(activeSelectedTx.id);
-                        setConfirmDeleteId(null);
-                        setSelectedTx(null);
-                      }}
-                      className="min-h-[36px] px-3 rounded-xl bg-red-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Confirmer
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(activeSelectedTx.id)}
-                    className="min-h-[36px] px-3 rounded-xl border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Supprimer
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+        <TransactionDetailModal
+          tx={activeSelectedTx}
+          matchedClient={findClientForTx(activeSelectedTx)}
+          shop={shop}
+          lang={lang}
+          isOnline={isOnline}
+          canEditOrCancelTx={canEditOrCancelTx}
+          canDeleteRecords={canDeleteRecords}
+          onClose={() => setSelectedTx(null)}
+          onTriggerPrint={(tx, fmt) => triggerDirectPrint(tx, fmt)}
+          onEdit={(tx) => setEditingTransaction(tx)}
+          onAddPayment={(txId, amt) => recordTransactionPayment(txId, amt)}
+          onCancelTransaction={(txId, reason) => cancelTransaction(txId, reason)}
+          onDeleteTransaction={(txId) => deleteTransaction(txId)}
+          onWhatsappOfflineShare={handleWhatsappShareClick}
+          onPreviewPhoto={(url) => setPhotoPreviewUrl(url)}
+        />
       )}
       {/* Bulk Delete History Confirmation Modal */}
       {showBulkDeleteConfirm && canDeleteRecords && (
