@@ -280,7 +280,7 @@ export function DashboardView() {
     <div className="space-y-3 pb-4">
       {/* 1. Executive Vault Hero */}
       <section className="hero-vault-glow rounded-2xl bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 border border-indigo-900/60 text-white p-3.5 sm:p-5 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="min-w-0 space-y-1.5">
             <p className="text-xs font-medium text-indigo-200/80 capitalize truncate">
               {shop.name} · {getRoleLabel(role, lang, true)} · {todayFormatted}
@@ -345,7 +345,7 @@ export function DashboardView() {
         </div>
 
         {/* Hairline 4-column Day Strip inside Hero */}
-        <div className="mt-4 pt-3 border-t border-white/10 grid grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+        <div className="mt-4 pt-3 border-t border-white/10 grid grid-cols-2 md:grid-cols-4 gap-3 items-center">
           <div className="min-w-0">
             <p className="text-[11px] text-indigo-200/70">Achats jour ({dailyBilan.summary.todayBuyCount})</p>
             <p className="font-mono tabular-nums text-sm font-bold text-amber-300 truncate mt-0.5">
@@ -450,7 +450,7 @@ export function DashboardView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {/* KPI 1: Achats */}
           <button
             type="button"
@@ -570,11 +570,11 @@ export function DashboardView() {
       </section>
 
       {/* 3. Analytics Split Row: Sales Chart + Gold Stock Ring / Cash Channels */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
         {/* Left 7 cols: D3 Animated Sales Chart + Volume Mix Bar */}
         <div
           style={{ '--sg-stagger': 4 } as CSSProperties}
-          className="animate-stagger-item lg:col-span-7 space-y-3"
+          className="animate-stagger-item md:col-span-7 space-y-3"
         >
           <SalesPerformanceChart transactions={transactions} />
 
@@ -634,7 +634,7 @@ export function DashboardView() {
         {/* Right 5 cols: Animated Gold Stock Donut & Bars + Cashbox Channels */}
         <div
           style={{ '--sg-stagger': 5 } as CSSProperties}
-          className="animate-stagger-item lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800"
+          className="animate-stagger-item md:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800"
         >
           {/* Gold Inventory Distribution */}
           <div className="p-3.5 space-y-3">
@@ -767,11 +767,11 @@ export function DashboardView() {
       </section>
 
       {/* 4. Bottom Row: Recent Operations & Alerts / Shortcuts */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
         {/* Recent Transactions */}
         <div
           style={{ '--sg-stagger': 6 } as CSSProperties}
-          className="animate-stagger-item lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden"
+          className="animate-stagger-item md:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden"
         >
           <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-950 dark:text-white">
@@ -867,7 +867,7 @@ export function DashboardView() {
         {/* Alerts & Quick Navigation */}
         <div
           style={{ '--sg-stagger': 7 } as CSSProperties}
-          className="animate-stagger-item lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800"
+          className="animate-stagger-item md:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800"
         >
           <div className="p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -920,12 +920,12 @@ export function DashboardView() {
           <div className="p-2 grid grid-cols-1 divide-y divide-slate-100 dark:divide-slate-800">
             <button
               type="button"
-              onClick={() => setActiveTab('rates')}
+              onClick={() => setActiveTab('calculator')}
               className="px-2 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-indigo-700 dark:hover:text-amber-400 transition-colors"
             >
               <span className="flex items-center gap-2">
                 <Coins className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>Tarifs 24K & Cours mondial ({formatXof(shop.sellPrice24kXof)}/g)</span>
+                <span>Calculatrice & Tarifs 24K ({formatXof(shop.sellPrice24kXof)}/g)</span>
               </span>
               <ArrowRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
             </button>

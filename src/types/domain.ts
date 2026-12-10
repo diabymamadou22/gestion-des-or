@@ -36,7 +36,6 @@ export type NavTab =
   | 'history'
   | 'stock'
   | 'cash'
-  | 'rates'
   | 'clients'
   | 'settings';
 

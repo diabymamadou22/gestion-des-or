@@ -5,6 +5,7 @@ import {
   getAppleStatusBarStyle,
   getThemeColorHex,
   parseAppLaunchParams,
+  shouldUseDesktopShell,
 } from './pwaHelpers.ts';
 
 test('detectPlatformInfo identifies iPhone Safari and standalone mode', () => {
@@ -90,6 +91,15 @@ test('parseAppLaunchParams extracts valid PWA shortcut tabs and actions safely',
   assert.deepEqual(parseAppLaunchParams('?tab=cash'), { initialTab: 'cash' });
   assert.deepEqual(parseAppLaunchParams('?tab=invalid&action=hack'), {});
   assert.deepEqual(parseAppLaunchParams(''), {});
+});
+
+test('shouldUseDesktopShell keeps desktop computers in sidebar mode and phones in mobile mode', () => {
+  assert.equal(shouldUseDesktopShell({ viewportWidth: 1280, platform: 'desktop' }), true);
+  assert.equal(shouldUseDesktopShell({ viewportWidth: 700, platform: 'desktop' }), true);
+  assert.equal(shouldUseDesktopShell({ viewportWidth: 540, platform: 'desktop' }), true);
+  assert.equal(shouldUseDesktopShell({ viewportWidth: 390, platform: 'ios' }), false);
+  assert.equal(shouldUseDesktopShell({ viewportWidth: 412, platform: 'android' }), false);
+  assert.equal(shouldUseDesktopShell({ viewportWidth: 820, platform: 'ios' }), true);
 });
 
 test('theme color helpers return header-matched hex codes and iOS bar styles', () => {

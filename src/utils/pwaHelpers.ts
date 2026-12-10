@@ -26,7 +26,6 @@ const VALID_TABS: ReadonlySet<NavTab> = new Set([
   'history',
   'stock',
   'cash',
-  'rates',
   'clients',
   'settings',
 ]);
@@ -97,4 +96,12 @@ export function getThemeColorHex(theme: ThemeMode): string {
 
 export function getAppleStatusBarStyle(theme: ThemeMode): 'default' | 'black-translucent' {
   return theme === 'dark' ? 'black-translucent' : 'default';
+}
+
+export function shouldUseDesktopShell(input: {
+  viewportWidth: number;
+  platform: DevicePlatform;
+}): boolean {
+  if (input.viewportWidth >= 768) return true;
+  return input.platform === 'desktop' && input.viewportWidth >= 520;
 }

@@ -13,11 +13,13 @@ export function SettingsView() {
   const shop = useAppStore((s) => s.shop);
   const profile = useAppStore((s) => s.profile);
   const updateShopSettings = useAppStore((s) => s.updateShopSettings);
+  const updateDailyRates = useAppStore((s) => s.updateDailyRates);
   const setTheme = useAppStore((s) => s.setTheme);
   const setLanguage = useAppStore((s) => s.setLanguage);
 
   const lang = profile.preferredLang;
   const isAdmin = hasPermission(profile.role, 'canManageShop');
+  const canEditRates = hasPermission(profile.role, 'canEditRates');
 
   const [sectionTab, setSectionTab] = useState<'general' | 'sync'>('general');
   const [name, setName] = useState(shop.name);
@@ -28,6 +30,15 @@ export function SettingsView() {
   const [printFormat, setPrintFormat] = useState<PrintFormat>(shop.printFormat || 'a4');
   const [lossPercent, setLossPercent] = useState(String(shop.lossPercent));
   const [creditAlertDays, setCreditAlertDays] = useState(String(shop.creditAlertDays ?? 7));
+  const [buy24kInput, setBuy24kInput] = useState(
+    shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : ''
+  );
+  const [sell24kInput, setSell24kInput] = useState(
+    shop.sellPrice24kXof > 0 ? String(shop.sellPrice24kXof) : ''
+  );
+  const [alertThresholdInput, setAlertThresholdInput] = useState(
+    shop.alertThresholdXof > 0 ? String(shop.alertThresholdXof) : ''
+  );
 
   useEffect(() => {
     setName(shop.name);
@@ -38,6 +49,9 @@ export function SettingsView() {
     setPrintFormat(shop.printFormat || 'a4');
     setLossPercent(String(shop.lossPercent));
     setCreditAlertDays(String(shop.creditAlertDays ?? 7));
+    setBuy24kInput(shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : '');
+    setSell24kInput(shop.sellPrice24kXof > 0 ? String(shop.sellPrice24kXof) : '');
+    setAlertThresholdInput(shop.alertThresholdXof > 0 ? String(shop.alertThresholdXof) : '');
   }, [
     shop.name,
     shop.address,
@@ -47,6 +61,9 @@ export function SettingsView() {
     shop.printFormat,
     shop.lossPercent,
     shop.creditAlertDays,
+    shop.buyPrice24kXof,
+    shop.sellPrice24kXof,
+    shop.alertThresholdXof,
   ]);
 
   const [saved, setSaved] = useState(false);
@@ -80,6 +97,29 @@ export function SettingsView() {
       lossPercent: Math.min(50, Math.max(0, Number.isFinite(parsedLoss) ? parsedLoss : 0)),
       creditAlertDays: Math.min(365, Math.max(1, Math.round(Number.isFinite(parsedDays) ? parsedDays : 7))),
     });
+    if (canEditRates) {
+      const parsedBuy = parseLocaleNumber(buy24kInput);
+      const parsedSell = parseLocaleNumber(sell24kInput);
+      const parsedThreshold = parseLocaleNumber(alertThresholdInput);
+      const nextBuy = Number.isFinite(parsedBuy) && parsedBuy >= 0 ? Math.round(parsedBuy) : shop.buyPrice24kXof;
+      const nextSell = Number.isFinite(parsedSell) && parsedSell >= 0 ? Math.round(parsedSell) : shop.sellPrice24kXof;
+      const nextThreshold = Number.isFinite(parsedThreshold) && parsedThreshold >= 0 ? Math.round(parsedThreshold) : 0;
+      if (
+        nextBuy !== shop.buyPrice24kXof ||
+        nextSell !== shop.sellPrice24kXof ||
+        nextThreshold !== shop.alertThresholdXof
+      ) {
+        updateDailyRates({
+          buyPrice24kXof: nextBuy,
+          sellPrice24kXof: nextSell,
+          worldGoldUsdOz: shop.worldGoldUsdOz,
+          usdToXof: shop.usdToXof,
+          eurToXof: shop.eurToXof,
+          marginPercent: shop.marginPercent,
+          alertThresholdXof: nextThreshold,
+        });
+      }
+    }
     setSaved(true);
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
@@ -142,11 +182,11 @@ export function SettingsView() {
           <SyncSecurityView />
         ) : (
         <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
         {/* Shop Info */}
         <form
           onSubmit={handleSaveShop}
-          className="lg:col-span-7 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
+          className="md:col-span-7 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-slate-950 dark:text-white">
@@ -343,6 +383,51 @@ export function SettingsView() {
             />
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Achat 24K (FCFA/g)
+              </label>
+              <input
+                type="number"
+                min="0"
+                disabled={!isAdmin || !canEditRates}
+                value={buy24kInput}
+                onChange={(e) => setBuy24kInput(e.target.value)}
+                placeholder="Ex: 52000"
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm disabled:opacity-60"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Vente 24K (FCFA/g)
+              </label>
+              <input
+                type="number"
+                min="0"
+                disabled={!isAdmin || !canEditRates}
+                value={sell24kInput}
+                onChange={(e) => setSell24kInput(e.target.value)}
+                placeholder="Ex: 55000"
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm disabled:opacity-60"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Seuil alerte 24K
+              </label>
+              <input
+                type="number"
+                min="0"
+                disabled={!isAdmin || !canEditRates}
+                value={alertThresholdInput}
+                onChange={(e) => setAlertThresholdInput(e.target.value)}
+                placeholder="0"
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm disabled:opacity-60"
+              />
+            </div>
+          </div>
+
           {isAdmin && (
             <button
               type="submit"
@@ -354,7 +439,7 @@ export function SettingsView() {
         </form>
 
         {/* Display, Language & App Install */}
-        <div className="lg:col-span-5 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="md:col-span-5 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
           <h2 className="text-base font-bold text-slate-950 dark:text-white">
             Écran, Langue &amp; Application
           </h2>

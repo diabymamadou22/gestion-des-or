@@ -526,9 +526,9 @@ export function CalculatorView() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
         {/* Left: Direct 3-Step Weighing Form (no hidden accordions) */}
-        <div className="lg:col-span-7 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
+        <div className="md:col-span-7 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
           <div className="space-y-3">
             {/* Operation Type + Reset */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -875,7 +875,7 @@ export function CalculatorView() {
         </div>
 
         {/* Right: Result + Direct 1-Screen Validation (Zero Modal Va-et-Vient) */}
-        <div className="hero-vault-glow lg:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-[#0f1c3f] via-[#13234d] to-[#091128] border border-indigo-400/25 text-white flex flex-col justify-between gap-3 shadow-lg shadow-indigo-950/20">
+        <div className="hero-vault-glow md:col-span-5 p-3.5 sm:p-4 rounded-2xl bg-gradient-to-br from-[#0f1c3f] via-[#13234d] to-[#091128] border border-indigo-400/25 text-white flex flex-col justify-between gap-3 shadow-lg shadow-indigo-950/20">
           <div className="space-y-2.5">
             <div>
               <p className="text-xs font-medium text-indigo-200/80">

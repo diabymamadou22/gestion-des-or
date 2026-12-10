@@ -212,7 +212,7 @@ export function FinanceView() {
     <div className="space-y-2.5">
       {/* Unified Cash Overview: Total Cash + Today Activity + 4 Channels */}
       <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="hero-vault-glow p-3 sm:px-4 sm:py-3 bg-gradient-to-br from-[#0f1c3f] via-[#13234d] to-[#091128] text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="hero-vault-glow p-3 sm:px-4 sm:py-3 bg-gradient-to-br from-[#0f1c3f] via-[#13234d] to-[#091128] text-white flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
           <div className="min-w-0">
             <p className="text-xs font-medium text-indigo-200/80">Trésorerie totale</p>
             <p
@@ -224,7 +224,7 @@ export function FinanceView() {
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/10 lg:pl-5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 pt-2 md:pt-0 border-t md:border-t-0 md:border-l border-white/10 md:pl-5">
             <div className="grid grid-cols-3 gap-3 sm:gap-5 flex-1">
               <div className="min-w-0">
                 <p className="text-[11px] text-indigo-200/70 truncate">
@@ -445,7 +445,7 @@ export function FinanceView() {
       </div>
 
       {/* Cash Movements & Expenses Side-by-Side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
         {/* Cash Deposits & Withdrawals */}
         <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between gap-2">

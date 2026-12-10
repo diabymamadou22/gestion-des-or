@@ -60,7 +60,7 @@ export function computeAppAlerts(params: {
     alerts.push({
       id: 'rate-threshold',
       severity: 'info',
-      targetTab: 'rates',
+      targetTab: 'settings',
       title: `Seuil cours 24K atteint (${formatXof(shop.alertThresholdXof)}/g)`,
       detail: `Achat : ${formatXof(shop.buyPrice24kXof)}/g · Vente : ${formatXof(
         shop.sellPrice24kXof
