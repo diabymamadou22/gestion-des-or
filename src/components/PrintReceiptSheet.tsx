@@ -961,7 +961,7 @@ export function PrintReceiptSheet() {
               {/* Dual Signature Boxes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 pt-3 text-xs">
                 <div
-                  className={`p-3 space-y-10 ${
+                  className={`p-3 flex flex-col justify-between min-h-[104px] ${
                     isRoyal
                       ? 'rounded-lg border border-amber-300 bg-amber-50/30'
                       : isModern
@@ -974,6 +974,17 @@ export function PrintReceiptSheet() {
                   <p className="font-extrabold uppercase tracking-wide text-black text-[11px]">
                     {isOfficial ? 'Visa & Cachet du Comptoir' : 'Cachet & Signature du Comptoir'}
                   </p>
+                  {shop.stampDataUrl ? (
+                    <div className="py-1 flex items-center justify-center">
+                      <img
+                        src={shop.stampDataUrl}
+                        alt=""
+                        className="h-14 w-14 object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="h-8" />
+                  )}
                   <div className="border-t border-dashed border-slate-700 print:border-black pt-1 text-xs font-semibold text-slate-900 print:text-black">
                     {shop.name} · {tx.createdByName}
                   </div>

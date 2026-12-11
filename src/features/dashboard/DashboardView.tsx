@@ -26,7 +26,7 @@ import {
   type ReportPeriod,
 } from '../../utils/financeMath';
 import { formatGrams, formatXof } from '../../utils/goldMath';
-import { t } from '../../utils/i18n';
+import { labelGoldForm, labelPaymentShort, t } from '../../utils/i18n';
 import { generateDailyReportPdf } from '../../utils/pdfExport';
 import { canAccessTab, getRoleLabel, hasPermission } from '../../utils/roles';
 
@@ -54,29 +54,11 @@ const FORM_COLORS: Record<GoldForm, { bar: string; stroke: string; dot: string }
 };
 
 function getFormLabel(lang: 'fr' | 'bm' | 'en', form: GoldForm): string {
-  switch (form) {
-    case 'nuggets':
-      return t(lang, 'goldFormNuggets');
-    case 'powder':
-      return t(lang, 'goldFormPowder');
-    case 'ingot':
-      return t(lang, 'goldFormIngot');
-    case 'jewelry':
-      return t(lang, 'goldFormJewelry');
-  }
+  return labelGoldForm(form, lang);
 }
 
 function getChannelLabel(lang: 'fr' | 'bm' | 'en', method: PaymentMethod): string {
-  switch (method) {
-    case 'cash':
-      return t(lang, 'channelCash');
-    case 'orange_money':
-      return t(lang, 'channelOrange');
-    case 'moov_money':
-      return t(lang, 'channelMoov');
-    case 'bank':
-      return t(lang, 'channelBank');
-  }
+  return labelPaymentShort(method, lang);
 }
 
 export function DashboardView() {
@@ -271,10 +253,10 @@ export function DashboardView() {
 
   const periodLabel =
     period === 'day'
-      ? 'Aujourd’hui'
+      ? t(lang, 'dashPeriodToday')
       : period === 'week'
-      ? '7 jours'
-      : '30 jours';
+      ? t(lang, 'dashPeriodWeek')
+      : t(lang, 'dashPeriodMonth');
 
   return (
     <div className="space-y-3 pb-4">
@@ -288,7 +270,7 @@ export function DashboardView() {
 
             <div>
               <p className="text-xs font-semibold text-amber-300/90">
-                {canViewCash ? 'Trésorerie disponible (tous canaux)' : 'Stock d’or fin (24K)'}
+                {canViewCash ? t(lang, 'dashAvailableTreasury') : t(lang, 'stockPure24k')}
               </p>
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-0.5">
                 <h2 className="font-mono tabular-nums text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
@@ -297,7 +279,7 @@ export function DashboardView() {
                     : formatGrams(animatedStockPure, 2)}
                 </h2>
                 <span className="text-xs font-mono tabular-nums text-indigo-200/80">
-                  24K Achat {formatXof(shop.buyPrice24kXof)}/g · Vente {formatXof(shop.sellPrice24kXof)}/g
+                  24K {t(lang, 'buyShort')} {formatXof(shop.buyPrice24kXof)}/g · {t(lang, 'sellShort')} {formatXof(shop.sellPrice24kXof)}/g
                 </span>
               </div>
             </div>
@@ -310,7 +292,7 @@ export function DashboardView() {
               className="btn-gold-shine min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all active:scale-[0.97]"
             >
               <Calculator className="w-4 h-4 shrink-0" />
-              <span>Nouvelle pesée</span>
+              <span>{t(lang, 'dashNewWeighing')}</span>
             </button>
 
             {canViewCash && (
@@ -347,21 +329,21 @@ export function DashboardView() {
         {/* Hairline 4-column Day Strip inside Hero */}
         <div className="mt-4 pt-3 border-t border-white/10 grid grid-cols-2 md:grid-cols-4 gap-3 items-center">
           <div className="min-w-0">
-            <p className="text-[11px] text-indigo-200/70">Achats jour ({dailyBilan.summary.todayBuyCount})</p>
+            <p className="text-[11px] text-indigo-200/70">{t(lang, 'dashBuyToday')} ({dailyBilan.summary.todayBuyCount})</p>
             <p className="font-mono tabular-nums text-sm font-bold text-amber-300 truncate mt-0.5">
               {formatXof(dailyBilan.summary.todayBuyTotal)}
             </p>
           </div>
 
           <div className="min-w-0">
-            <p className="text-[11px] text-indigo-200/70">Ventes jour ({dailyBilan.summary.todaySellCount})</p>
+            <p className="text-[11px] text-indigo-200/70">{t(lang, 'dashSellToday')} ({dailyBilan.summary.todaySellCount})</p>
             <p className="font-mono tabular-nums text-sm font-bold text-emerald-400 truncate mt-0.5">
               {formatXof(dailyBilan.summary.todaySellTotal)}
             </p>
           </div>
 
           <div className="min-w-0">
-            <p className="text-[11px] text-indigo-200/70">Coffre or pur (24K)</p>
+            <p className="text-[11px] text-indigo-200/70">{t(lang, 'stockPure24k')}</p>
             <p className="font-mono tabular-nums text-sm font-bold text-white truncate mt-0.5">
               {formatGrams(animatedStockPure, 2)}
             </p>
@@ -370,7 +352,7 @@ export function DashboardView() {
           <div className="min-w-0 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11px] text-indigo-200/70">
-                {canViewCash ? 'Net estimé jour' : 'Tendance 7 jours'}
+                {canViewCash ? t(lang, 'dashNetEstimated') : t(lang, 'dashRecentActivityTitle')}
               </p>
               {canViewCash ? (
                 <p
@@ -429,9 +411,9 @@ export function DashboardView() {
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0">
             {(
               [
-                { id: 'day', label: 'Jour' },
-                { id: 'week', label: '7 jours' },
-                { id: 'month', label: '30 jours' },
+                { id: 'day', label: t(lang, 'dashPeriodToday') },
+                { id: 'week', label: t(lang, 'dashPeriodWeek') },
+                { id: 'month', label: t(lang, 'dashPeriodMonth') },
               ] as const
             ).map((opt) => (
               <button
@@ -582,10 +564,10 @@ export function DashboardView() {
           <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-                Équilibre Achats / Ventes · {periodLabel}
+                {t(lang, 'dashTradeBalanceTitle')} · {periodLabel}
               </h3>
               <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {buyFlowRatio}% achats · {sellFlowRatio}% ventes
+                {buyFlowRatio}% {t(lang, 'buyShort').toLowerCase()} · {sellFlowRatio}% {t(lang, 'sellShort').toLowerCase()}
               </span>
             </div>
 
@@ -640,7 +622,7 @@ export function DashboardView() {
           <div className="p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-                Répartition du stock (24K)
+                {t(lang, 'dashStockBreakdownTitle')} (24K)
               </h3>
               <button
                 type="button"
@@ -733,14 +715,14 @@ export function DashboardView() {
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <Wallet className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400 shrink-0" />
-                  <span>Soldes par canal</span>
+                  <span>{t(lang, 'dashChannelBalancesTitle')}</span>
                 </h3>
                 <button
                   type="button"
                   onClick={() => setActiveTab('cash')}
                   className="text-xs font-bold text-indigo-600 dark:text-amber-400 hover:underline whitespace-nowrap shrink-0"
                 >
-                  Caisse
+                  {t(lang, 'navCash')}
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
@@ -775,14 +757,14 @@ export function DashboardView() {
         >
           <div className="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-              Dernières opérations
+              {t(lang, 'dashRecentActivityTitle')}
             </h3>
             <button
               type="button"
               onClick={() => setActiveTab('history')}
               className="text-xs font-bold text-indigo-600 dark:text-amber-400 hover:underline flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              <span>Historique complet</span>
+              <span>{t(lang, 'fullHistoryLink')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -790,7 +772,7 @@ export function DashboardView() {
           {recentTransactions.length === 0 ? (
             <div className="p-6 text-center space-y-2.5">
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Aucune opération enregistrée pour le moment.
+                {t(lang, 'dashNoOpsYet')}
               </p>
               <button
                 type="button"
@@ -798,7 +780,7 @@ export function DashboardView() {
                 className="min-h-[36px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Calculator className="w-3.5 h-3.5 shrink-0" />
-                <span>Démarrer une pesée</span>
+                <span>{t(lang, 'dashOpenCalculator')}</span>
               </button>
             </div>
           ) : (
@@ -872,17 +854,17 @@ export function DashboardView() {
           <div className="p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-                Points d’attention
+                {t(lang, 'dashAttentionPointsTitle')}
               </h3>
               <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {appAlerts.length} alerte{appAlerts.length > 1 ? 's' : ''}
+                {appAlerts.length}
               </span>
             </div>
 
             {appAlerts.length === 0 ? (
               <div className="flex items-center gap-2.5 py-2 text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Comptoir à jour · Stock, créances et cours nominaux.</span>
+                <span>{t(lang, 'dashAllCalm')}</span>
               </div>
             ) : (
               <div className="space-y-1.5">

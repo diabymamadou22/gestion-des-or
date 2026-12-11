@@ -8,6 +8,9 @@ import type {
   Language,
   PrintFormat,
   ShopConfig,
+  SmeltingLot,
+  TransactionType,
+  WeighingLotRow,
 } from '../types/domain';
 import {
   computeBilanMetrics,
@@ -16,11 +19,12 @@ import {
 } from './financeMath';
 import { amountToFrenchWords, formatCurrency, formatGrams, formatXof } from './goldMath';
 import {
-  EXPENSE_CATEGORY_LABELS_FR as EXPENSE_CATEGORY_FR,
   labelClientKind,
+  labelExpenseCategory,
   labelGoldForm,
   labelPaymentMethod,
-  PAYMENT_CHANNEL_LABELS_FR as CHANNEL_LABEL_FR,
+  labelPaymentShort,
+  t,
 } from './i18n';
 import { generateReceiptQrDataUrl } from './qrCode';
 import { normalizeA4InvoiceDesign } from './invoiceDesigns';
@@ -824,6 +828,15 @@ export async function generateReceiptPdf(
     { align: 'right' }
   );
 
+  if (shop.stampDataUrl) {
+    try {
+      const stampFmt = shop.stampDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(shop.stampDataUrl, stampFmt, leftX + sigBoxW - 26, sigY + 7.5, 20, 20);
+    } catch {
+      // ignore invalid stamp image
+    }
+  }
+
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.35);
   doc.setLineDashPattern([1.2, 1.2], 0);
@@ -956,6 +969,7 @@ export interface FinancialReportPdfOptions {
   period?: ReportPeriod;
   operatorName?: string;
   bilan?: BilanReportMetrics;
+  lang?: Language;
 }
 
 function formatIsoDateFr(isoDateKey: string): string {
@@ -1052,6 +1066,76 @@ export async function generateFinancialReportPdf(
 
   const logoPng = await resolvePdfLogoPngDataUrl(shop);
 
+  const lang: Language = options?.lang ?? 'fr';
+  const design = normalizeA4InvoiceDesign(shop.a4InvoiceDesign);
+  const isRoyal = design === 'royal_gold';
+  const isModern = design === 'modern_minimal';
+  const isOfficial = design === 'official_grid';
+
+  type Rgb = [number, number, number];
+  const bilanPalette: {
+    frameDraw: Rgb;
+    radius: number;
+    topBarA: Rgb;
+    topBarB: Rgb;
+    headerSubtitle: Rgb;
+    badgeBg: Rgb;
+    badgeText: Rgb;
+    divider: Rgb;
+    panelHeadBg: Rgb;
+    panelHeadText: Rgb;
+  } = isRoyal
+    ? {
+        frameDraw: [180, 83, 9],
+        radius: 2.5,
+        topBarA: [15, 23, 42],
+        topBarB: [217, 119, 6],
+        headerSubtitle: [180, 83, 9],
+        badgeBg: [15, 23, 42],
+        badgeText: [252, 211, 77],
+        divider: [217, 119, 6],
+        panelHeadBg: [15, 23, 42],
+        panelHeadText: [251, 191, 36],
+      }
+    : isModern
+    ? {
+        frameDraw: [203, 213, 225],
+        radius: 3.5,
+        topBarA: [79, 70, 229],
+        topBarB: [199, 210, 254],
+        headerSubtitle: [67, 56, 202],
+        badgeBg: [79, 70, 229],
+        badgeText: [255, 255, 255],
+        divider: [199, 210, 254],
+        panelHeadBg: [67, 56, 202],
+        panelHeadText: [255, 255, 255],
+      }
+    : isOfficial
+    ? {
+        frameDraw: [15, 23, 42],
+        radius: 0,
+        topBarA: [15, 23, 42],
+        topBarB: [51, 65, 85],
+        headerSubtitle: [30, 41, 59],
+        badgeBg: [15, 23, 42],
+        badgeText: [255, 255, 255],
+        divider: [15, 23, 42],
+        panelHeadBg: [15, 23, 42],
+        panelHeadText: [255, 255, 255],
+      }
+    : {
+        frameDraw: [100, 116, 139],
+        radius: 2,
+        topBarA: [15, 23, 42],
+        topBarB: [148, 163, 184],
+        headerSubtitle: [51, 65, 85],
+        badgeBg: [15, 23, 42],
+        badgeText: [255, 255, 255],
+        divider: [100, 116, 139],
+        panelHeadBg: [30, 41, 59],
+        panelHeadText: [255, 255, 255],
+      };
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = 210;
   const pageH = 297;
@@ -1065,13 +1149,13 @@ export async function generateFinancialReportPdf(
 
   const drawPageShell = (isFirstPage: boolean): number => {
     doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.45);
-    doc.roundedRect(margin, 12, contentW, pageH - 24, 3, 3, 'FD');
+    doc.setDrawColor(...bilanPalette.frameDraw);
+    doc.setLineWidth(isOfficial ? 0.75 : 0.45);
+    doc.roundedRect(margin, 12, contentW, pageH - 24, bilanPalette.radius, bilanPalette.radius, 'FD');
 
-    doc.setFillColor(15, 23, 42);
+    doc.setFillColor(...bilanPalette.topBarA);
     doc.rect(margin, 12, contentW, 3.2, 'F');
-    doc.setFillColor(180, 83, 9);
+    doc.setFillColor(...bilanPalette.topBarB);
     doc.rect(margin, 15.2, contentW, 1.3, 'F');
 
     if (isFirstPage) {
@@ -1099,7 +1183,7 @@ export async function generateFinancialReportPdf(
     doc.setFontSize(7.8);
     doc.setTextColor(100, 116, 139);
     doc.text(pdfSafe(dateRangeLabel), rightX, 23, { align: 'right' });
-    doc.setDrawColor(180, 83, 9);
+    doc.setDrawColor(...bilanPalette.divider);
     doc.setLineWidth(0.4);
     doc.line(leftX, 26.2, rightX, 26.2);
     return 31.5;
@@ -1117,9 +1201,9 @@ export async function generateFinancialReportPdf(
   if (logoPng) {
     try {
       doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(217, 119, 6);
+      doc.setDrawColor(...bilanPalette.divider);
       doc.setLineWidth(0.4);
-      doc.roundedRect(leftX, y - 0.5, 20, 20, 2.2, 2.2, 'FD');
+      doc.roundedRect(leftX, y - 0.5, 20, 20, bilanPalette.radius ? 2.2 : 0, bilanPalette.radius ? 2.2 : 0, 'FD');
       doc.addImage(logoPng, 'PNG', leftX + 1.5, y + 1, 17, 17);
     } catch {
       // Skip malformed image silently
@@ -1130,7 +1214,7 @@ export async function generateFinancialReportPdf(
   const shopTextMaxW = 82;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.4);
-  doc.setTextColor(180, 83, 9);
+  doc.setTextColor(...bilanPalette.headerSubtitle);
   doc.text("COMPTOIR D'OR & NÉGOCE DE MÉTAUX PRÉCIEUX", headerTextX, y + 2.5);
 
   doc.setFontSize(13.5);
@@ -1155,12 +1239,12 @@ export async function generateFinancialReportPdf(
   // Right Identity Card
   const badgeW = 58;
   const badgeX = rightX - badgeW;
-  doc.setFillColor(15, 23, 42);
-  doc.setDrawColor(15, 23, 42);
-  doc.roundedRect(badgeX, y - 1, badgeW, 8, 1.5, 1.5, 'FD');
+  doc.setFillColor(...bilanPalette.badgeBg);
+  doc.setDrawColor(...bilanPalette.badgeBg);
+  doc.roundedRect(badgeX, y - 1, badgeW, 8, bilanPalette.radius ? 1.5 : 0, bilanPalette.radius ? 1.5 : 0, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.4);
-  doc.setTextColor(252, 211, 77);
+  doc.setTextColor(...bilanPalette.badgeText);
   doc.text(docTitleBadge, rightX - badgeW / 2, y + 4.3, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
@@ -1195,7 +1279,7 @@ export async function generateFinancialReportPdf(
   }
 
   const headerBottomY = Math.max(infoY + 2, y + 27.5);
-  doc.setDrawColor(180, 83, 9);
+  doc.setDrawColor(...bilanPalette.divider);
   doc.setLineWidth(0.6);
   doc.line(leftX, headerBottomY, rightX, headerBottomY);
   doc.setDrawColor(226, 232, 240);
@@ -1298,12 +1382,12 @@ export async function generateFinancialReportPdf(
   doc.setLineWidth(0.3);
   doc.roundedRect(leftPanelX, y, panelW, panelH, 2, 2, 'FD');
 
-  doc.setFillColor(15, 23, 42);
-  doc.roundedRect(leftPanelX, y, panelW, 7.5, 1.8, 1.8, 'F');
+  doc.setFillColor(...bilanPalette.panelHeadBg);
+  doc.roundedRect(leftPanelX, y, panelW, 7.5, bilanPalette.radius ? 1.8 : 0, bilanPalette.radius ? 1.8 : 0, 'F');
   doc.rect(leftPanelX, y + 4, panelW, 3.5, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.4);
-  doc.setTextColor(251, 191, 36);
+  doc.setTextColor(...bilanPalette.panelHeadText);
   doc.text('COMPTE DE RÉSULTAT (PÉRIODE)', leftPanelX + 3.5, y + 5);
 
   const pnlRows: Array<{ label: string; value: string; color?: [number, number, number]; bold?: boolean }> = [
@@ -1379,7 +1463,7 @@ export async function generateFinancialReportPdf(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.6);
     doc.setTextColor(71, 85, 105);
-    doc.text(pdfSafe(CHANNEL_LABEL_FR[ch.method]), rightPanelX + 3.5, ry);
+    doc.text(pdfSafe(labelPaymentShort(ch.method, lang)), rightPanelX + 3.5, ry);
 
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(ch.balance >= 0 ? 15 : 185, ch.balance >= 0 ? 23 : 28, ch.balance >= 0 ? 42 : 28);
@@ -1483,7 +1567,7 @@ export async function generateFinancialReportPdf(
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.3);
       doc.setTextColor(71, 85, 105);
-      doc.text(pdfSafe(`${EXPENSE_CATEGORY_FR[item.category]} (${item.count})`), txX + 2.5, txY + 4.2);
+      doc.text(pdfSafe(`${labelExpenseCategory(item.category, lang)} (${item.count})`), txX + 2.5, txY + 4.2);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(185, 28, 28);
       doc.text(pdfSafe(formatXof(item.totalXof)), txX + catTileW - 2.5, txY + 4.2, {
@@ -1684,8 +1768,8 @@ export async function generateFinancialReportPdf(
       doc.setFontSize(7.3);
       doc.setTextColor(71, 85, 105);
       doc.text(pdfSafe(formatIsoDateFr(exp.expenseDate)), leftX + 2.5, y + 4.4);
-      doc.text(pdfSafe(EXPENSE_CATEGORY_FR[exp.category].slice(0, 20)), leftX + 28, y + 4.4);
-      doc.text(pdfSafe(CHANNEL_LABEL_FR[exp.paymentMethod].slice(0, 14)), leftX + 68, y + 4.4);
+      doc.text(pdfSafe(labelExpenseCategory(exp.category, lang).slice(0, 20)), leftX + 28, y + 4.4);
+      doc.text(pdfSafe(labelPaymentShort(exp.paymentMethod, lang).slice(0, 14)), leftX + 68, y + 4.4);
       doc.setTextColor(15, 23, 42);
       const descLine = (doc.splitTextToSize(pdfSafe(exp.description), 44) as string[])[0] ?? exp.description;
       doc.text(descLine, leftX + 95, y + 4.4);
@@ -1724,7 +1808,7 @@ export async function generateFinancialReportPdf(
       doc.text(
         pdfSafe(
           `${formatIsoDateFr(adj.entryDate)} · ${adj.type === 'deposit' ? 'Dépôt' : 'Retrait'} (${
-            CHANNEL_LABEL_FR[adj.paymentMethod]
+            labelPaymentShort(adj.paymentMethod, lang)
           }) — ${adj.description.slice(0, 46)}`
         ),
         leftX + 2,
@@ -1790,6 +1874,15 @@ export async function generateFinancialReportPdf(
   doc.setTextColor(51, 65, 85);
   doc.text('VISA COMPTABLE / GÉRANT', leftX + 4, finalSigY + 5.8);
   doc.text('APPROBATION DIRECTION', rightX - 4, finalSigY + 5.8, { align: 'right' });
+
+  if (shop.stampDataUrl) {
+    try {
+      const stampFmt = shop.stampDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(shop.stampDataUrl, stampFmt, leftX + sigBoxW - 24, finalSigY + 5, 18, 18);
+    } catch {
+      // ignore invalid stamp
+    }
+  }
 
   doc.setDrawColor(148, 163, 184);
   doc.setLineDashPattern([1.2, 1.2], 0);
@@ -2124,4 +2217,374 @@ export function generateClientStatementPdf(
   }
 
   doc.save(`Releve_${client.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
+}
+
+export function generateProformaPdf(params: {
+  type: TransactionType;
+  clientName?: string;
+  lots: WeighingLotRow[];
+  shop: ShopConfig;
+  lang?: Language;
+  notes?: string;
+}): void {
+  const { type, clientName, lots, shop, lang = 'fr', notes } = params;
+  if (lots.length === 0) return;
+
+  const isBuy = type === 'buy';
+  const design = normalizeA4InvoiceDesign(shop.a4InvoiceDesign);
+  const isRoyal = design === 'royal_gold';
+  const isModern = design === 'modern_minimal';
+  const isOfficial = design === 'official_grid';
+
+  type Rgb = [number, number, number];
+  const frameDraw: Rgb = isRoyal ? [180, 83, 9] : isModern ? [99, 102, 241] : [15, 23, 42];
+  const headBg: Rgb = isRoyal ? [15, 23, 42] : isModern ? [67, 56, 202] : [15, 23, 42];
+  const headText: Rgb = isRoyal ? [252, 211, 77] : [255, 255, 255];
+
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageW = 210;
+  const pageH = 297;
+  const margin = 14;
+  const contentW = pageW - margin * 2;
+  const leftX = margin + 7;
+  const rightX = pageW - margin - 7;
+  const innerW = rightX - leftX;
+
+  const drawShell = () => {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...frameDraw);
+    doc.setLineWidth(isOfficial ? 0.75 : 0.45);
+    doc.roundedRect(margin, 12, contentW, pageH - 24, isOfficial ? 0 : 2.5, isOfficial ? 0 : 2.5, 'FD');
+    doc.setFillColor(...headBg);
+    doc.rect(margin, 12, contentW, 2.8, 'F');
+  };
+
+  drawShell();
+
+  const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
+  if (logoSrc) {
+    try {
+      const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(logoSrc, fmt, leftX, 20, 16, 16);
+    } catch {
+      // ignore logo failure
+    }
+  }
+
+  const headerX = logoSrc ? leftX + 20 : leftX;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfSafe(shop.name.toUpperCase().slice(0, 36)), headerX, 25);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  if (shop.address) doc.text(pdfSafe(shop.address.slice(0, 55)), headerX, 30.2);
+  if (shop.phone) doc.text(pdfSafe(`Tél : ${shop.phone}`), headerX, 34.5);
+
+  doc.setFillColor(...headBg);
+  doc.roundedRect(rightX - 60, 19.5, 60, 8.5, isOfficial ? 0 : 1.5, isOfficial ? 0 : 1.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(...headText);
+  doc.text(pdfSafe(t(lang, 'proformaTitle').toUpperCase()), rightX - 30, 25.1, { align: 'center' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.4);
+  doc.setTextColor(15, 23, 42);
+  doc.text(isBuy ? "ESTIMATION D'ACHAT" : 'DEVIS DE VENTE', rightX, 33, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text(pdfSafe(`Édité le ${new Date().toLocaleDateString('fr-FR')}`), rightX, 37.5, { align: 'right' });
+
+  let y = 43;
+  doc.setDrawColor(...frameDraw);
+  doc.setLineWidth(0.5);
+  doc.line(leftX, y, rightX, y);
+  y += 5;
+
+  // Client banner
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(leftX, y, innerW, 14, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(71, 85, 105);
+  doc.text(isBuy ? 'FOURNISSEUR / ORPAILLEUR :' : 'CLIENT / DESTINATAIRE :', leftX + 4, y + 6);
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfSafe((clientName && clientName.trim()) || 'Client Comptoir'), leftX + 54, y + 6);
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(7.8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(pdfSafe(t(lang, 'proformaEstimateOnly')), leftX + 4, y + 11.2);
+  y += 19;
+
+  // Table Header
+  const drawHeader = () => {
+    doc.setFillColor(...headBg);
+    doc.rect(leftX, y, innerW, 8, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.4);
+    doc.setTextColor(...headText);
+    doc.text('LOT / FORME', leftX + 2.5, y + 5.2);
+    doc.text('POIDS BRUT', leftX + 58, y + 5.2, { align: 'right' });
+    doc.text('CARAT', leftX + 77, y + 5.2, { align: 'right' });
+    doc.text('OR FIN (24K)', leftX + 104, y + 5.2, { align: 'right' });
+    doc.text('PRIX UNIT. (/g)', leftX + 134, y + 5.2, { align: 'right' });
+    doc.text('MONTANT', rightX - 2.5, y + 5.2, { align: 'right' });
+    y += 8;
+  };
+  drawHeader();
+
+  let totalGross = 0;
+  let totalPure = 0;
+  let totalXof = 0;
+
+  for (const row of lots) {
+    if (y > 240) {
+      doc.addPage();
+      drawShell();
+      y = 22;
+      drawHeader();
+    }
+    const pureG = row.pureGrams ?? row.weightGrams * (row.carat / 24) * (1 - (row.lossPercent ?? 0) / 100);
+    totalGross += row.weightGrams;
+    totalPure += pureG;
+    totalXof += row.totalXof;
+
+    doc.setDrawColor(226, 232, 240);
+    doc.setFillColor(255, 255, 255);
+    doc.rect(leftX, y, innerW, 8, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text(pdfSafe(`${row.label} (${labelGoldForm(row.goldForm, lang)})`.slice(0, 32)), leftX + 2.5, y + 5.2);
+    doc.setFont('helvetica', 'normal');
+    doc.text(pdfSafe(formatGrams(row.weightGrams, 2)), leftX + 58, y + 5.2, { align: 'right' });
+    doc.text(pdfSafe(`${row.carat.toFixed(1)}K`), leftX + 77, y + 5.2, { align: 'right' });
+    doc.text(pdfSafe(formatGrams(pureG, 2)), leftX + 104, y + 5.2, { align: 'right' });
+    doc.text(pdfSafe(`${Math.round(row.unitPriceForCaratXof).toLocaleString('fr-FR')} F`), leftX + 134, y + 5.2, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(pdfSafe(formatXof(row.totalXof)), rightX - 2.5, y + 5.2, { align: 'right' });
+    y += 8;
+  }
+
+  y += 5;
+  const roundedTotal = Math.round(totalXof);
+  doc.setFillColor(...headBg);
+  doc.roundedRect(leftX, y, innerW, 13, 1.5, 1.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(...headText);
+  doc.text(
+    pdfSafe(`TOTAL ESTIMÉ (${lots.length} lot${lots.length > 1 ? 's' : ''} · ${formatGrams(totalGross, 2)} brut / ${formatGrams(totalPure, 2)} pur)`),
+    leftX + 4,
+    y + 8.2
+  );
+  doc.setFontSize(11.5);
+  doc.text(pdfSafe(formatXof(roundedTotal)), rightX - 4, y + 8.4, { align: 'right' });
+
+  y += 17;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  const words = doc.splitTextToSize(pdfSafe(`Arrêté le présent devis à la somme de : ${amountToFrenchWords(roundedTotal)} francs CFA.`), innerW) as string[];
+  doc.text(words.slice(0, 2), leftX, y);
+  y += words.slice(0, 2).length * 4.5 + 2;
+
+  if (shop.usdToXof > 0 && shop.eurToXof > 0 && roundedTotal > 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      pdfSafe(
+        `Contre-valeur indicative : ${(roundedTotal / shop.usdToXof).toFixed(2)} USD · ${(roundedTotal / shop.eurToXof).toFixed(2)} EUR`
+      ),
+      leftX,
+      y
+    );
+    y += 5;
+  }
+
+  if (notes && notes.trim()) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.text(pdfSafe(`Notes : ${notes.trim().slice(0, 220)}`), leftX, y + 2);
+  }
+
+  // Stamp & Signature
+  const sigY = 235;
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(leftX, sigY, 80, 30, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text('CACHET & VISA DU COMPTOIR', leftX + 4, sigY + 6);
+  if (shop.stampDataUrl) {
+    try {
+      const stampFmt = shop.stampDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(shop.stampDataUrl, stampFmt, leftX + 54, sigY + 5, 20, 20);
+    } catch {
+      // ignore stamp error
+    }
+  }
+
+  doc.setDrawColor(...frameDraw);
+  doc.line(leftX, 273, rightX, 273);
+  doc.setFontSize(7.8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(pdfSafe(`${shop.name}${shop.phone ? ` · ${shop.phone}` : ''}`), leftX, 278);
+  doc.text(pdfSafe(t(lang, 'proformaEstimateOnly')), rightX, 278, { align: 'right' });
+
+  doc.save(`Devis_${shop.name.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+export function generateSmeltingVoucherPdf(
+  lot: SmeltingLot,
+  shop: ShopConfig,
+  lang: Language = 'fr'
+): void {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageW = 210;
+  const pageH = 297;
+  const margin = 14;
+  const contentW = pageW - margin * 2;
+  const leftX = margin + 7;
+  const rightX = pageW - margin - 7;
+  const innerW = rightX - leftX;
+
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(180, 83, 9);
+  doc.setLineWidth(0.55);
+  doc.roundedRect(margin, 12, contentW, pageH - 24, 2.5, 2.5, 'FD');
+  doc.setFillColor(15, 23, 42);
+  doc.rect(margin, 12, contentW, 3, 'F');
+
+  const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
+  if (logoSrc) {
+    try {
+      const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(logoSrc, fmt, leftX, 20, 16, 16);
+    } catch {
+      // ignore logo error
+    }
+  }
+
+  const headerX = logoSrc ? leftX + 20 : leftX;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfSafe(shop.name.toUpperCase().slice(0, 36)), headerX, 25);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  if (shop.address) doc.text(pdfSafe(shop.address.slice(0, 55)), headerX, 30.2);
+  if (shop.phone) doc.text(pdfSafe(`Tél : ${shop.phone}`), headerX, 34.5);
+
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(rightX - 62, 19.5, 62, 8.5, 1.5, 1.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.4);
+  doc.setTextColor(252, 211, 77);
+  doc.text(pdfSafe(t(lang, 'smeltingVoucherTitle').toUpperCase()), rightX - 31, 25.1, { align: 'center' });
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(11);
+  doc.text(pdfSafe(lot.lotNumber), rightX, 33.5, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.text(
+    pdfSafe(lot.status === 'completed' ? 'Statut : FONTE TERMINÉE' : 'Statut : EN COURS DE FONTE'),
+    rightX,
+    38,
+    { align: 'right' }
+  );
+
+  let y = 44;
+  doc.setDrawColor(180, 83, 9);
+  doc.setLineWidth(0.5);
+  doc.line(leftX, y, rightX, y);
+  y += 7;
+
+  const drawRow = (label: string, val: string) => {
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.rect(leftX, y, innerW, 9, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(pdfSafe(label), leftX + 4, y + 6);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(pdfSafe(val), rightX - 4, y + 6, { align: 'right' });
+    y += 9;
+  };
+
+  drawRow('Date de départ', new Date(lot.startedAt).toLocaleString('fr-FR'));
+  drawRow('Fondeur / Raffinerie', lot.refineryName || 'Atelier du comptoir');
+  drawRow('Matière source → Cible', `${labelGoldForm(lot.sourceForm, lang)} → ${labelGoldForm(lot.targetForm, lang)}`);
+  drawRow('Poids brut au départ', formatGrams(lot.grossInputGrams, 2));
+  drawRow('Or pur théorique estimé (24K)', formatGrams(lot.estimatedPureGrams, 2));
+
+  if (lot.status === 'completed') {
+    y += 4;
+    drawRow('Date de retour / achèvement', lot.completedAt ? new Date(lot.completedAt).toLocaleString('fr-FR') : '—');
+    drawRow('Poids brut obtenu après fonte', formatGrams(lot.outputGrossGrams ?? 0, 2));
+    drawRow('Titre obtenu (Carat)', `${(lot.outputCarat ?? 24).toFixed(1)} K`);
+    drawRow('Or pur obtenu (24K)', formatGrams(lot.outputPureGrams ?? 0, 2));
+    drawRow(
+      'Écart / Perte réelle de fonte',
+      `${(lot.actualLossGrams ?? 0).toFixed(2)} g (${(lot.actualLossPercent ?? 0).toFixed(1)} %)`
+    );
+    if (lot.smeltingCostXof && lot.smeltingCostXof > 0) {
+      drawRow('Frais de fonte engagés', formatXof(lot.smeltingCostXof));
+    }
+  }
+
+  if (lot.notes) {
+    y += 6;
+    doc.setFillColor(255, 251, 235);
+    doc.setDrawColor(245, 158, 11);
+    doc.roundedRect(leftX, y, innerW, 18, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(146, 64, 14);
+    doc.text('Observations :', leftX + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(15, 23, 42);
+    const wrapped = (doc.splitTextToSize(pdfSafe(lot.notes), innerW - 8) as string[]).slice(0, 2);
+    doc.text(wrapped, leftX + 4, y + 11);
+  }
+
+  const sigY = 230;
+  const sigBoxW = (innerW - 10) / 2;
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(255, 255, 255);
+  doc.roundedRect(leftX, sigY, sigBoxW, 34, 1.5, 1.5, 'FD');
+  doc.roundedRect(rightX - sigBoxW, sigY, sigBoxW, 34, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(15, 23, 42);
+  doc.text('CACHET & VISA DU COMPTOIR', leftX + 4, sigY + 6);
+  doc.text('VISA FONDEUR / RAFFINERIE', rightX - 4, sigY + 6, { align: 'right' });
+
+  if (shop.stampDataUrl) {
+    try {
+      const stampFmt = shop.stampDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(shop.stampDataUrl, stampFmt, leftX + sigBoxW - 25, sigY + 6, 20, 20);
+    } catch {
+      // ignore stamp error
+    }
+  }
+
+  doc.setDrawColor(180, 83, 9);
+  doc.line(leftX, 272, rightX, 272);
+  doc.setFontSize(7.8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(pdfSafe(`${shop.name}${shop.phone ? ` · ${shop.phone}` : ''}`), leftX, 277);
+  doc.text(pdfSafe(`Bon de fonte ${lot.lotNumber}`), rightX, 277, { align: 'right' });
+
+  doc.save(`${lot.lotNumber}.pdf`);
 }

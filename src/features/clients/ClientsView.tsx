@@ -8,6 +8,7 @@ import {
   CreditCard,
   FileDown,
   FileText,
+  GitMerge,
   Lock,
   MapPin,
   MessageCircle,
@@ -68,6 +69,7 @@ export function ClientsView() {
   const lang = useAppStore((s) => s.profile.preferredLang);
   const upsertClient = useAppStore((s) => s.upsertClient);
   const deleteClient = useAppStore((s) => s.deleteClient);
+  const mergeClients = useAppStore((s) => s.mergeClients);
   const recordClientSettlement = useAppStore((s) => s.recordClientSettlement);
   const recordClientAdvance = useAppStore((s) => s.recordClientAdvance);
 
@@ -79,6 +81,9 @@ export function ClientsView() {
   const [editingBalanceXof, setEditingBalanceXof] = useState<number>(0);
   const [selectedClient, setSelectedClient] = useState<ClientContact | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [mergeSourceId, setMergeSourceId] = useState<string>('');
+  const [mergeTargetId, setMergeTargetId] = useState<string>('');
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -312,6 +317,23 @@ export function ClientsView() {
               className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 dark:focus:ring-amber-400/20 dark:focus:border-amber-400"
             />
           </div>
+          {(canDeleteRecords || canSettleClients) && clients.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => {
+                const first = clients[0];
+                const second = clients[1];
+                setMergeSourceId(first?.id ?? '');
+                setMergeTargetId(second?.id ?? '');
+                setShowMergeModal(true);
+              }}
+              title={t(lang, 'clientMergeBtn')}
+              className="min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-semibold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            >
+              <GitMerge className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
+              <span className="hidden sm:inline">{t(lang, 'clientMergeBtn')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1113,6 +1135,113 @@ export function ClientsView() {
               referrerPolicy="no-referrer"
               className="max-w-full max-h-[80dvh] rounded-2xl object-contain border border-white/20 bg-slate-900"
             />
+          </div>
+        </div>
+      )}
+      {/* Duplicate Client Merge Modal */}
+      {showMergeModal && (canDeleteRecords || canSettleClients) && (
+        <div
+          className="animate-backdrop-fade fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowMergeModal(false)}
+        >
+          <div
+            className="animate-sheet-up sm:animate-modal-panel w-full sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <GitMerge className="w-5 h-5 text-indigo-600 dark:text-amber-400" />
+                <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                  {t(lang, 'clientMergeTitle')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMergeModal(false)}
+                aria-label={t(lang, 'close')}
+                className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              {t(lang, 'clientMergeDesc')}
+            </p>
+
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  Fiche doublon à absorber (supprimée)
+                </label>
+                <select
+                  value={mergeSourceId}
+                  onChange={(e) => {
+                    const nextSrc = e.target.value;
+                    setMergeSourceId(nextSrc);
+                    if (nextSrc === mergeTargetId) {
+                      const alt = clients.find((c) => c.id !== nextSrc);
+                      if (alt) setMergeTargetId(alt.id);
+                    }
+                  }}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({formatXof(c.balanceXof)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                  {t(lang, 'clientMergeTargetLabel')}
+                </label>
+                <select
+                  value={mergeTargetId}
+                  onChange={(e) => setMergeTargetId(e.target.value)}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
+                >
+                  {clients
+                    .filter((c) => c.id !== mergeSourceId)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({formatXof(c.balanceXof)})
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowMergeModal(false)}
+                className="flex-1 min-h-[42px] rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold"
+              >
+                {t(lang, 'cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={!mergeSourceId || !mergeTargetId || mergeSourceId === mergeTargetId}
+                onClick={() => {
+                  if (!mergeSourceId || !mergeTargetId || mergeSourceId === mergeTargetId) return;
+                  const target = clients.find((c) => c.id === mergeTargetId);
+                  mergeClients(mergeSourceId, mergeTargetId);
+                  setShowMergeModal(false);
+                  setSelectedClient(null);
+                  setSavedBanner(`Fusion effectuée vers ${target?.name || 'le contact conservé'}.`);
+                  if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+                  savedTimerRef.current = setTimeout(() => setSavedBanner(null), 3500);
+                }}
+                className="flex-1 min-h-[42px] rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+              >
+                <GitMerge className="w-4 h-4" />
+                <span>{t(lang, 'clientMergeConfirmBtn')}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -6,6 +6,7 @@ import {
   ChevronUp,
   FileDown,
   Printer,
+  QrCode,
   RotateCcw,
   Search,
   Share2,
@@ -13,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { QrScannerModal } from '../../components/QrScannerModal';
 import { TransactionDetailModal } from '../../components/TransactionDetailModal';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
@@ -61,6 +63,7 @@ export function HistoryView() {
   const [page, setPage] = useState<number>(1);
 
   const [selectedTx, setSelectedTx] = useState<GoldTransaction | null>(null);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [confirmRowDeleteId, setConfirmRowDeleteId] = useState<string | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [offlineShareNotice, setOfflineShareNotice] = useState<string | null>(null);
@@ -254,6 +257,15 @@ export function HistoryView() {
               className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20"
             />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setQrScannerOpen(true)}
+            className="min-h-[42px] px-3 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/70 dark:bg-amber-400/10 text-indigo-700 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:bg-indigo-100 dark:hover:bg-amber-400/20 transition-colors"
+          >
+            <QrCode className="w-4 h-4 shrink-0" />
+            <span>{t(lang, 'qrScanBtn')}</span>
+          </button>
 
           {/* Primary Type Filter + More Filters + Export */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -910,6 +922,13 @@ export function HistoryView() {
           </div>
         </div>
       )}
+      <QrScannerModal
+        open={qrScannerOpen}
+        onClose={() => setQrScannerOpen(false)}
+        transactions={transactions}
+        lang={lang}
+        onSelectTransaction={(tx) => setSelectedTx(tx)}
+      />
     </div>
   );
 }

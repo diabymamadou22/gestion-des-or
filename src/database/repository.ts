@@ -7,6 +7,7 @@ import {
   updateDoc,
   deleteDoc,
   deleteField,
+  limit,
   serverTimestamp,
   query,
   where,
@@ -25,6 +26,7 @@ import type {
   StockMovement,
   SupplyStockItem,
   SyncQueueItem,
+  TeamMember,
   UserProfile,
   WeighingLotRow,
 } from '../types/domain';
@@ -336,12 +338,28 @@ export async function syncQueueItemToFirestore(
           })()
         : undefined;
 
+    const sanitizedTeamMembers: TeamMember[] = Array.isArray(s.teamMembers)
+      ? s.teamMembers
+          .filter((m) => m && typeof m.uid === 'string' && m.uid.trim().length > 0 && typeof m.name === 'string' && m.name.trim().length > 0)
+          .slice(0, 25)
+          .map((m) => ({
+            uid: m.uid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128),
+            name: m.name.trim().slice(0, 120),
+            ...(m.phone && m.phone.trim() ? { phone: m.phone.trim().slice(0, 40) } : {}),
+            role: normalizeUserRole(m.role),
+            active: Boolean(m.active),
+            addedAt: typeof m.addedAt === 'string' && m.addedAt ? m.addedAt.slice(0, 40) : new Date().toISOString(),
+          }))
+      : [];
+
     const mutableShopFields = stripUndefined({
       name: s.name,
       address: s.address || '',
       phone: s.phone || '',
       logoDataUrl: s.logoDataUrl ? s.logoDataUrl : undefined,
+      stampDataUrl: s.stampDataUrl ? s.stampDataUrl : undefined,
       memberUids,
+      teamMembers: sanitizedTeamMembers,
       defaultCurrency: s.defaultCurrency,
       defaultUnit: s.defaultUnit,
       printFormat: s.printFormat || 'a4',
@@ -368,6 +386,9 @@ export async function syncQueueItemToFirestore(
         };
         if (s.logoDataUrl === '') {
           updateShopPayload.logoDataUrl = deleteField();
+        }
+        if (s.stampDataUrl === '') {
+          updateShopPayload.stampDataUrl = deleteField();
         }
         if (s.minStockThresholds !== undefined && !cleanedThresholds) {
           updateShopPayload.minStockThresholds = deleteField();
@@ -478,7 +499,7 @@ export async function pullShopDataFromFirestore(
   uid: string
 ): Promise<Partial<LocalDatabaseSnapshot> | null> {
   try {
-    const shopsQ = query(collection(db, 'shops'), where('memberUids', 'array-contains', uid));
+    const shopsQ = query(collection(db, 'shops'), where('memberUids', 'array-contains', uid), limit(10));
     const shopsSnap = await getDocs(shopsQ);
     if (shopsSnap.empty) return null;
 
@@ -489,15 +510,15 @@ export async function pullShopDataFromFirestore(
 
     const [txSnap, clientsSnap, stockSnap, smeltingSnap, supplySnap, expSnap, cashAdjSnap, ratesSnap, auditSnap] =
       await Promise.all([
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'transactions'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'clients'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'stockMovements'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'smeltingLots'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'supplyItems'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'expenses'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'cashAdjustments'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'rateHistory'), where('memberUids', 'array-contains', uid))),
-        getDocs(query(collection(db, 'shops', resolvedShopId, 'auditLogs'), where('memberUids', 'array-contains', uid))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'transactions'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'clients'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'stockMovements'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'smeltingLots'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'supplyItems'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'expenses'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'cashAdjustments'), where('memberUids', 'array-contains', uid), limit(250))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'rateHistory'), where('memberUids', 'array-contains', uid), limit(100))),
+        getDocs(query(collection(db, 'shops', resolvedShopId, 'auditLogs'), where('memberUids', 'array-contains', uid), limit(200))),
       ]);
 
     const stripServerTimestamps = <T>(raw: Record<string, unknown>): T => {
@@ -520,6 +541,20 @@ export async function pullShopDataFromFirestore(
         }
       : undefined;
 
+    const parsedTeamMembers: TeamMember[] = Array.isArray(shopData.teamMembers)
+      ? shopData.teamMembers
+          .filter((raw): raw is Record<string, unknown> => Boolean(raw && typeof raw === 'object'))
+          .map((m) => ({
+            uid: String(m.uid || ''),
+            name: String(m.name || ''),
+            ...(typeof m.phone === 'string' && m.phone ? { phone: m.phone } : {}),
+            role: normalizeUserRole(typeof m.role === 'string' ? m.role : undefined),
+            active: m.active !== false,
+            addedAt: typeof m.addedAt === 'string' ? m.addedAt : new Date().toISOString(),
+          }))
+          .filter((m) => m.uid && m.name)
+      : [];
+
     return {
       shop: {
         id: resolvedShopId,
@@ -530,9 +565,13 @@ export async function pullShopDataFromFirestore(
           typeof shopData.logoDataUrl === 'string' && shopData.logoDataUrl
             ? shopData.logoDataUrl
             : undefined,
+        stampDataUrl:
+          typeof shopData.stampDataUrl === 'string' && shopData.stampDataUrl
+            ? shopData.stampDataUrl
+            : undefined,
         ownerId: String(shopData.ownerId || uid),
         memberUids: (shopData.memberUids as string[]) || [uid],
-        teamMembers: [],
+        teamMembers: parsedTeamMembers,
         defaultCurrency: (shopData.defaultCurrency as ShopConfig['defaultCurrency']) || 'XOF',
         defaultUnit: (shopData.defaultUnit as ShopConfig['defaultUnit']) || 'g',
         printFormat: (shopData.printFormat as ShopConfig['printFormat']) || 'a4',

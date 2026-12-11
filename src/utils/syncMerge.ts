@@ -46,7 +46,7 @@ function mergeEqualTimestampFields<T extends object>(winner: T, other: T): T {
   const o = other as Record<string, unknown>;
   let changed = false;
   const copy: Record<string, unknown> = { ...w };
-  for (const mediaKey of ['photoDataUrl', 'idPhotoDataUrl', 'logoDataUrl'] as const) {
+  for (const mediaKey of ['photoDataUrl', 'idPhotoDataUrl', 'logoDataUrl', 'stampDataUrl'] as const) {
     if (!copy[mediaKey] && typeof o[mediaKey] === 'string' && (o[mediaKey] as string).length > 0) {
       copy[mediaKey] = o[mediaKey];
       changed = true;
@@ -340,7 +340,9 @@ export function mergeSnapshotsNonDestructive(
   const sShopTs = secondary.shopLocalUpdatedAt ?? 0;
   const preferSecondaryShop =
     (sShopTs > pShopTs) ||
-    (sShopTs === pShopTs && !primary.shop.logoDataUrl && Boolean(secondary.shop.logoDataUrl));
+    (sShopTs === pShopTs &&
+      ((!primary.shop.logoDataUrl && Boolean(secondary.shop.logoDataUrl)) ||
+        (!primary.shop.stampDataUrl && Boolean(secondary.shop.stampDataUrl))));
 
   const winningShop = preferSecondaryShop ? secondary.shop : primary.shop;
   const fallbackShop = preferSecondaryShop ? primary.shop : secondary.shop;
@@ -349,6 +351,7 @@ export function mergeSnapshotsNonDestructive(
     ...fallbackShop,
     ...winningShop,
     logoDataUrl: winningShop.logoDataUrl || fallbackShop.logoDataUrl,
+    stampDataUrl: winningShop.stampDataUrl || fallbackShop.stampDataUrl,
     memberUids: Array.from(
       new Set([
         ...(fallbackShop.memberUids || []).filter((m) => m !== 'local_patron'),
@@ -436,8 +439,14 @@ export function mergeShopConfig(params: {
 
   const editedDuringPull = localShopUpdatedAt > shopUpdatedAtBeforePull;
   const nextReceiptSeq = Math.max(localShop.nextReceiptSeq || 1, remoteShop.nextReceiptSeq || 1);
-  const teamMembers =
-    localShop.teamMembers.length > 0 ? localShop.teamMembers : remoteShop.teamMembers;
+  const preferLocal = hasPendingShopSync || editedDuringPull;
+  const teamMembers = preferLocal
+    ? localShop.teamMembers.length > 0
+      ? localShop.teamMembers
+      : remoteShop.teamMembers
+    : remoteShop.teamMembers.length > 0
+    ? remoteShop.teamMembers
+    : localShop.teamMembers;
   const memberUids = Array.from(
     new Set([
       ...remoteShop.memberUids,
@@ -450,7 +459,7 @@ export function mergeShopConfig(params: {
     remoteShop.lastBackupExportAt
   );
 
-  if (hasPendingShopSync || editedDuringPull) {
+  if (preferLocal) {
     return {
       ...localShop,
       id: remoteShop.id || localShop.id,

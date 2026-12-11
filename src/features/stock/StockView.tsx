@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  FileDown,
   Flame,
   Lock,
   Minus,
@@ -19,6 +20,7 @@ import type { GoldForm, SupplyCategory, SupplyStockItem } from '../../types/doma
 import { computeStockAlertSummary } from '../../utils/financeMath';
 import { computeGoldStockDeltas, formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelSupplyCategory, t } from '../../utils/i18n';
+import { generateSmeltingVoucherPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
 import {
   parseLocaleNumber,
@@ -993,6 +995,15 @@ export function StockView() {
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => generateSmeltingVoucherPdf(lot, shop, lang)}
+                      title={t(lang, 'smeltingVoucherPdfBtn')}
+                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'smeltingVoucherPdfBtn')}</span>
+                    </button>
                     {canAdjustStock && lot.status === 'in_progress' && (
                       <button
                         type="button"

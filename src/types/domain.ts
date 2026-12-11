@@ -68,6 +68,7 @@ export interface UserProfile {
   adminPinLength?: number;
   pinConfigured?: boolean;
   pinUpdatedAt?: number;
+  autoLockMinutes?: number;
   email?: string;
   phone?: string;
 }
@@ -87,6 +88,7 @@ export interface ShopConfig {
   address: string;
   phone: string;
   logoDataUrl?: string;
+  stampDataUrl?: string;
   ownerId: string;
   memberUids: string[];
   teamMembers: TeamMember[];

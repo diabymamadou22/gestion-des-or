@@ -1,13 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
+  Bluetooth,
+  Camera,
   Check,
   Eraser,
   FileDown,
+  Pencil,
   Plus,
   Printer,
   Receipt,
   Trash2,
+  Unplug,
+  Usb,
+  X,
 } from 'lucide-react';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useAppStore } from '../../store/useAppStore';
@@ -19,6 +25,7 @@ import type {
   GoldUnit,
   PaymentMethod,
   TransactionType,
+  WeighingLotRow,
 } from '../../types/domain';
 import {
   aggregateWeighingLots,
@@ -30,9 +37,17 @@ import {
   GOLD_BAREME_COLUMNS,
 } from '../../utils/goldMath';
 import { labelGoldForm, t } from '../../utils/i18n';
-import { generateReceiptPdf } from '../../utils/pdfExport';
+import { generateProformaPdf, generateReceiptPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
 import {
+  connectBleScale,
+  connectUsbScale,
+  isWebBluetoothSupported,
+  isWebSerialSupported,
+  type ScaleConnectionHandle,
+} from '../../utils/scaleReader';
+import {
+  compressImageFile,
   evaluatePartialPayment,
   generateSafeId,
   parseLocaleNumber,
@@ -56,6 +71,7 @@ export function CalculatorView() {
   const lang = useAppStore((s) => s.profile.preferredLang);
   const weighingRows = useAppStore((s) => s.weighingRows);
   const addWeighingRow = useAppStore((s) => s.addWeighingRow);
+  const updateWeighingRow = useAppStore((s) => s.updateWeighingRow);
   const removeWeighingRow = useAppStore((s) => s.removeWeighingRow);
   const clearWeighingRows = useAppStore((s) => s.clearWeighingRows);
   const createTransaction = useAppStore((s) => s.createTransaction);
@@ -77,6 +93,12 @@ export function CalculatorView() {
   const [manualCaratInput, setManualCaratInput] = useState<string>('');
   const [useStandardDesignation, setUseStandardDesignation] = useState<boolean>(false);
   const [lossInput, setLossInput] = useState<string>('');
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [lotPhotoDataUrl, setLotPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [lotPhotoError, setLotPhotoError] = useState<string | null>(null);
+  const [scaleHandle, setScaleHandle] = useState<ScaleConnectionHandle | null>(null);
+  const [scaleStatusError, setScaleStatusError] = useState<string | null>(null);
+  const scaleHandleRef = useRef<ScaleConnectionHandle | null>(null);
 
   // Direct finalization state (no intermediate modal required)
   const [clientName, setClientName] = useState<string>('');
@@ -98,9 +120,14 @@ export function CalculatorView() {
   const rateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    scaleHandleRef.current = scaleHandle;
+  }, [scaleHandle]);
+
+  useEffect(() => {
     return () => {
       if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
       if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
+      void scaleHandleRef.current?.disconnect();
     };
   }, []);
 
@@ -220,6 +247,9 @@ export function CalculatorView() {
     setWaterInput('');
     setManualCaratInput('');
     setLossInput('');
+    setEditingRowId(null);
+    setLotPhotoDataUrl(undefined);
+    setLotPhotoError(null);
     setClientName('');
     setClientPhone('');
     setDeductAdvance(false);
@@ -234,6 +264,9 @@ export function CalculatorView() {
     setWaterInput('');
     setManualCaratInput('');
     setLossInput('');
+    setEditingRowId(null);
+    setLotPhotoDataUrl(undefined);
+    setLotPhotoError(null);
     setClientName('');
     setClientPhone('');
     setDeductAdvance(false);
@@ -262,22 +295,126 @@ export function CalculatorView() {
     rateTimerRef.current = setTimeout(() => setRateSavedFeedback(false), 1800);
   };
 
+  const handleConnectScale = async (target: 'usb' | 'bluetooth') => {
+    setScaleStatusError(null);
+    if (target === 'usb' && !isWebSerialSupported()) {
+      setScaleStatusError(t(lang, 'scaleUnsupportedHint'));
+      return;
+    }
+    if (target === 'bluetooth' && !isWebBluetoothSupported()) {
+      setScaleStatusError(t(lang, 'scaleUnsupportedHint'));
+      return;
+    }
+    try {
+      await scaleHandle?.disconnect();
+      const callbacks = {
+        onWeightGrams: (grams: number) => {
+          setUnit('g');
+          setWeightInput(String(grams));
+        },
+        onDisconnect: () => {
+          setScaleHandle(null);
+        },
+        onError: (msg: string) => {
+          setScaleStatusError(msg);
+        },
+      };
+      const handle =
+        target === 'usb'
+          ? await connectUsbScale(callbacks)
+          : await connectBleScale(callbacks);
+      setScaleHandle(handle);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'NotFoundError') {
+        return;
+      }
+      setScaleStatusError(
+        err instanceof Error ? err.message : t(lang, 'scaleUnsupportedHint')
+      );
+    }
+  };
+
+  const handleDisconnectScale = async () => {
+    await scaleHandle?.disconnect();
+    setScaleHandle(null);
+  };
+
+  const handleLotPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLotPhotoError(null);
+    try {
+      const compressed = await compressImageFile(file, 640);
+      if (compressed.length > 340000) {
+        const smaller = await compressImageFile(file, 420);
+        setLotPhotoDataUrl(smaller);
+      } else {
+        setLotPhotoDataUrl(compressed);
+      }
+    } catch {
+      setLotPhotoError('Impossible de charger cette photo.');
+    }
+  };
+
+  const handleStartEditRow = (row: WeighingLotRow) => {
+    baseEditedRef.current = true;
+    setBaseInput(String(row.base24kXof));
+    setUnit('g');
+    setWeightInput(String(row.weightGrams));
+    if (row.waterGrams > 0) {
+      setWaterInput(String(row.waterGrams));
+      setManualCaratInput('');
+    } else {
+      setWaterInput('');
+      setManualCaratInput(String(row.carat));
+    }
+    setGoldForm(row.goldForm || 'nuggets');
+    setLossInput(row.lossPercent ? String(row.lossPercent) : '');
+    setEditingRowId(row.id);
+    setSaveError(null);
+  };
+
+  const handleCancelEditRow = () => {
+    setEditingRowId(null);
+    setWeightInput('');
+    setWaterInput('');
+    setManualCaratInput('');
+    setLossInput('');
+  };
+
   const handleAddToTable = () => {
     if (calc.weightGrams <= 0 || baseVal <= 0 || calc.carat <= 0 || isCaratOutOfRange) return;
-    addWeighingRow({
-      id: generateSafeId('lot'),
-      label: `Lot ${weighingRows.length + 1}`,
-      base24kXof: calc.base24kXof,
-      weightGrams: calc.weightGrams,
-      waterGrams: calc.waterGrams,
-      density: calc.density,
-      carat: calc.carat,
-      unitPriceForCaratXof: calc.unitPriceForCaratXof,
-      totalXof: calc.totalXof,
-      goldForm,
-      lossPercent: lossVal,
-      pureGrams: calc.pureGrams,
-    });
+    if (editingRowId) {
+      updateWeighingRow(editingRowId, {
+        base24kXof: calc.base24kXof,
+        weightGrams: calc.weightGrams,
+        waterGrams: calc.waterGrams,
+        density: calc.density,
+        carat: calc.carat,
+        unitPriceForCaratXof: calc.unitPriceForCaratXof,
+        totalXof: calc.totalXof,
+        goldForm,
+        lossPercent: lossVal,
+        pureGrams: calc.pureGrams,
+      });
+      setEditingRowId(null);
+    } else {
+      addWeighingRow({
+        id: generateSafeId('lot'),
+        label: `Lot ${weighingRows.length + 1}`,
+        base24kXof: calc.base24kXof,
+        weightGrams: calc.weightGrams,
+        waterGrams: calc.waterGrams,
+        density: calc.density,
+        carat: calc.carat,
+        unitPriceForCaratXof: calc.unitPriceForCaratXof,
+        totalXof: calc.totalXof,
+        goldForm,
+        lossPercent: lossVal,
+        pureGrams: calc.pureGrams,
+      });
+    }
     // Clear lot weight/purity immediately so the user can weigh Lot N+1 right away
     setWeightInput('');
     setWaterInput('');
@@ -353,6 +490,7 @@ export function CalculatorView() {
       advanceDeductedXof,
       txDate: new Date().toISOString(),
       notes: snap.notesHint,
+      photoDataUrl: lotPhotoDataUrl,
     });
 
     if (!parsed.success) {
@@ -390,6 +528,7 @@ export function CalculatorView() {
       advanceDeductedXof: advanceDeductedXof > 0 ? advanceDeductedXof : undefined,
       txDate: new Date().toISOString(),
       notes: snap.notesHint,
+      photoDataUrl: lotPhotoDataUrl,
     });
 
     setLastSavedTx(tx);
@@ -476,6 +615,38 @@ export function CalculatorView() {
   const canSaveSingle =
     calc.weightGrams > 0 && baseVal > 0 && calc.carat > 0 && !isCaratOutOfRange;
   const canSaveAction = isMultiLotReadyOnly ? weighingRows.length > 0 : canSaveSingle;
+
+  const handleExportProforma = () => {
+    const lotsToExport: WeighingLotRow[] =
+      isMultiLotReadyOnly || (weighingRows.length > 0 && !canSaveSingle)
+        ? weighingRows
+        : canSaveSingle
+        ? [
+            {
+              id: 'proforma_single',
+              label: 'Lot 1',
+              base24kXof: calc.base24kXof,
+              weightGrams: calc.weightGrams,
+              waterGrams: calc.waterGrams,
+              density: calc.density,
+              carat: calc.carat,
+              unitPriceForCaratXof: calc.unitPriceForCaratXof,
+              totalXof: calc.totalXof,
+              goldForm,
+              lossPercent: lossVal,
+              pureGrams: calc.pureGrams,
+            },
+          ]
+        : [];
+    if (lotsToExport.length === 0) return;
+    generateProformaPdf({
+      type: mode,
+      clientName: clientName.trim() || undefined,
+      lots: lotsToExport,
+      shop,
+      lang,
+    });
+  };
 
   const nextStepHint =
     isMultiLotReadyOnly
@@ -659,25 +830,61 @@ export function CalculatorView() {
               </div>
 
               <div className="flex flex-col">
-                <div className="min-h-[28px] flex items-center justify-between gap-2 mb-1.5">
+                <div className="min-h-[28px] flex items-center justify-between gap-1.5 mb-1.5">
                   <label
                     htmlFor="calc-weight-input"
                     className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap"
                   >
                     2. Poids pesé
                   </label>
-                  <select
-                    aria-label={t(lang, 'unitLabel')}
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value as GoldUnit)}
-                    className="min-h-[28px] text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700 shrink-0"
-                  >
-                    {UNIT_OPTIONS.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {scaleHandle ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleDisconnectScale()}
+                        title={`${t(lang, 'scaleDisconnect')} (${scaleHandle.deviceName})`}
+                        className="min-h-[28px] px-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Unplug className="w-3 h-3 shrink-0" />
+                        <span className="max-w-[78px] truncate">{scaleHandle.deviceName}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleConnectScale('usb')}
+                          title={t(lang, 'scaleConnectUsb')}
+                          aria-label={t(lang, 'scaleConnectUsb')}
+                          className="min-h-[28px] px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 text-slate-700 dark:text-slate-200 text-[11px] font-semibold flex items-center gap-1"
+                        >
+                          <Usb className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
+                          <span className="hidden sm:inline">USB</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleConnectScale('bluetooth')}
+                          title={t(lang, 'scaleConnectBle')}
+                          aria-label={t(lang, 'scaleConnectBle')}
+                          className="min-h-[28px] px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 text-slate-700 dark:text-slate-200 text-[11px] font-semibold flex items-center gap-1"
+                        >
+                          <Bluetooth className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
+                          <span className="hidden sm:inline">BLE</span>
+                        </button>
+                      </>
+                    )}
+                    <select
+                      aria-label={t(lang, 'unitLabel')}
+                      value={unit}
+                      onChange={(e) => setUnit(e.target.value as GoldUnit)}
+                      className="min-h-[28px] text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700 shrink-0"
+                    >
+                      {UNIT_OPTIONS.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <input
                   id="calc-weight-input"
@@ -690,6 +897,11 @@ export function CalculatorView() {
                   placeholder="0,00"
                   className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                 />
+                {scaleStatusError && (
+                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-1">
+                    {scaleStatusError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -852,25 +1064,46 @@ export function CalculatorView() {
           </div>
 
           {/* Multi-lot button right under the inputs */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              {weighingRows.length > 0
+              {editingRowId
+                ? `${t(lang, 'editLotRow')}…`
+                : weighingRows.length > 0
                 ? `${weighingRows.length} lot${weighingRows.length > 1 ? 's' : ''} en attente (${formatXof(tableTotalAmount)})`
                 : 'Plusieurs lots pour un même client ?'}
             </span>
-            <button
-              type="button"
-              onClick={handleAddToTable}
-              disabled={!canSaveSingle}
-              className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700"
-            >
-              {addedFeedback ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              ) : (
-                <Plus className="w-3.5 h-3.5 shrink-0" />
+            <div className="flex items-center gap-1.5">
+              {editingRowId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEditRow}
+                  className="min-h-[36px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                >
+                  {t(lang, 'cancelLotEdit')}
+                </button>
               )}
-              <span>{addedFeedback ? t(lang, 'rowAdded') : 'Ajouter au lot'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleAddToTable}
+                disabled={!canSaveSingle}
+                className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                {addedFeedback ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                ) : editingRowId ? (
+                  <Check className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>
+                  {addedFeedback
+                    ? t(lang, 'rowAdded')
+                    : editingRowId
+                    ? t(lang, 'updateLotRow')
+                    : 'Ajouter au lot'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1171,6 +1404,52 @@ export function CalculatorView() {
               </div>
             )}
 
+            {/* Lot Photo Attachment (Optional) */}
+            <div className="pt-1 flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/5 px-2.5 py-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {lotPhotoDataUrl ? (
+                  <img
+                    src={lotPhotoDataUrl}
+                    alt={t(lang, 'lotPhotoLabel')}
+                    className="w-9 h-9 rounded-lg object-cover border border-amber-400/50 shrink-0"
+                  />
+                ) : (
+                  <Camera className="w-4 h-4 text-amber-300 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-indigo-100 truncate">
+                    {t(lang, 'lotPhotoLabel')}
+                  </p>
+                  {lotPhotoError && (
+                    <p className="text-[10px] font-semibold text-red-300 truncate">{lotPhotoError}</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <label className="min-h-[30px] px-2.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                  <span>{lotPhotoDataUrl ? t(lang, 'lotPhotoChange') : t(lang, 'lotPhotoAttach')}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => void handleLotPhotoUpload(e)}
+                    className="hidden"
+                  />
+                </label>
+                {lotPhotoDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setLotPhotoDataUrl(undefined)}
+                    title={t(lang, 'lotPhotoRemove')}
+                    aria-label={t(lang, 'lotPhotoRemove')}
+                    className="min-h-[30px] min-w-[30px] rounded-lg border border-red-400/40 bg-red-950/40 hover:bg-red-900/50 text-red-200 flex items-center justify-center"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
             {saveError && (
               <p className="text-xs font-bold text-red-300 bg-red-950/60 border border-red-800 rounded-lg px-2.5 py-1.5">
                 {saveError}
@@ -1178,26 +1457,38 @@ export function CalculatorView() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={handleSaveDirect}
-            disabled={
-              !canSaveAction ||
-              isPaidOverTotal ||
-              isPaidInvalid ||
-              (isInsufficientStock && !allowNegativeStock)
-            }
-            className="btn-gold-shine w-full min-h-[44px] rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 font-bold text-sm px-4 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.98] transition-all shadow-md shadow-amber-500/20"
-          >
-            <Receipt className="w-4 h-4 shrink-0" />
-            <span>
-              {isMultiLotReadyOnly
-                ? `Valider ${weighingRows.length} lot${weighingRows.length > 1 ? 's' : ''} & Imprimer`
-                : mode === 'buy'
-                ? 'Enregistrer achat & Imprimer'
-                : 'Enregistrer vente & Imprimer'}
-            </span>
-          </button>
+          <div className="flex items-stretch gap-2">
+            <button
+              type="button"
+              onClick={handleExportProforma}
+              disabled={!canSaveAction}
+              title={t(lang, 'proformaPdfBtn')}
+              className="min-h-[44px] px-3 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-40 transition-colors shrink-0"
+            >
+              <FileDown className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>{t(lang, 'proformaPdfBtn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveDirect}
+              disabled={
+                !canSaveAction ||
+                isPaidOverTotal ||
+                isPaidInvalid ||
+                (isInsufficientStock && !allowNegativeStock)
+              }
+              className="btn-gold-shine flex-1 min-h-[44px] rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-slate-950 font-bold text-sm px-3 flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40 active:scale-[0.98] transition-all shadow-md shadow-amber-500/20"
+            >
+              <Receipt className="w-4 h-4 shrink-0" />
+              <span>
+                {isMultiLotReadyOnly
+                  ? `Valider ${weighingRows.length} lot${weighingRows.length > 1 ? 's' : ''} & Imprimer`
+                  : mode === 'buy'
+                  ? 'Enregistrer achat & Imprimer'
+                  : 'Enregistrer vente & Imprimer'}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1376,7 +1667,12 @@ export function CalculatorView() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
                 {weighingRows.map((row) => (
-                  <tr key={row.id} className="whitespace-nowrap">
+                  <tr
+                    key={row.id}
+                    className={`whitespace-nowrap ${
+                      editingRowId === row.id ? 'bg-amber-50/70 dark:bg-amber-950/30' : ''
+                    }`}
+                  >
                     <td className="py-2 px-3 font-sans font-semibold text-slate-900 dark:text-white">
                       {row.label}
                     </td>
@@ -1395,14 +1691,28 @@ export function CalculatorView() {
                       {formatXof(row.totalXof)}
                     </td>
                     <td className="py-2 px-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => removeWeighingRow(row.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-600"
-                        aria-label="Supprimer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditRow(row)}
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-amber-400"
+                          aria-label={t(lang, 'editLotRow')}
+                          title={t(lang, 'editLotRow')}
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingRowId === row.id) setEditingRowId(null);
+                            removeWeighingRow(row.id);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-red-600"
+                          aria-label="Supprimer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

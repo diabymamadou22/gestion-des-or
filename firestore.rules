@@ -124,6 +124,22 @@ service cloud.firestore {
         (!('jewelry' in m) || (m.jewelry is number && m.jewelry >= 0));
     }
 
+    function isValidTeamMembers(listVal) {
+      return listVal is list &&
+        listVal.size() <= 25 &&
+        (listVal.size() == 0 || (
+          listVal[0] is map &&
+          listVal[0].keys().hasAll(['uid', 'name', 'role', 'active', 'addedAt']) &&
+          listVal[0].keys().hasOnly(['uid', 'name', 'phone', 'role', 'active', 'addedAt']) &&
+          isValidId(listVal[0].uid) &&
+          listVal[0].name is string && listVal[0].name.size() >= 1 && listVal[0].name.size() <= 120 &&
+          (!('phone' in listVal[0]) || (listVal[0].phone is string && listVal[0].phone.size() <= 40)) &&
+          listVal[0].role in ['admin', 'manager', 'cashier', 'weigher', 'employee'] &&
+          listVal[0].active is bool &&
+          listVal[0].addedAt is string && listVal[0].addedAt.size() <= 40
+        ));
+    }
+
     function isValidShop(data) {
       return data.keys().hasAll([
           'id', 'name', 'ownerId', 'memberUids', 'defaultCurrency', 'defaultUnit',
@@ -131,18 +147,21 @@ service cloud.firestore {
           'nextReceiptSeq', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'name', 'address', 'phone', 'logoDataUrl', 'ownerId', 'memberUids', 'defaultCurrency',
-          'defaultUnit', 'printFormat', 'a4InvoiceDesign', 'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof',
-          'worldGoldUsdOz', 'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof',
-          'creditAlertDays', 'minStockThresholds', 'nextReceiptSeq', 'createdAt', 'updatedAt'
+          'id', 'name', 'address', 'phone', 'logoDataUrl', 'stampDataUrl', 'ownerId', 'memberUids', 'teamMembers',
+          'defaultCurrency', 'defaultUnit', 'printFormat', 'a4InvoiceDesign', 'lossPercent',
+          'buyPrice24kXof', 'sellPrice24kXof', 'worldGoldUsdOz', 'usdToXof', 'eurToXof',
+          'marginPercent', 'alertThresholdXof', 'creditAlertDays', 'minStockThresholds',
+          'nextReceiptSeq', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
         (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 350000)) &&
+        (!('stampDataUrl' in data) || (data.stampDataUrl is string && data.stampDataUrl.size() <= 350000)) &&
         isValidId(data.ownerId) &&
         isValidMemberUids(data.memberUids) &&
+        (!('teamMembers' in data) || isValidTeamMembers(data.teamMembers)) &&
         data.defaultCurrency in ['XOF', 'USD', 'EUR'] &&
         data.defaultUnit in ['g', 'kg', 'oz', 'tola', 'mithqal'] &&
         (!('printFormat' in data) || data.printFormat in ['a4', 'thermal']) &&
@@ -536,7 +555,8 @@ service cloud.firestore {
           (
             existing().ownerId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'address', 'phone', 'logoDataUrl', 'memberUids', 'defaultCurrency', 'defaultUnit', 'printFormat', 'a4InvoiceDesign',
+              'name', 'address', 'phone', 'logoDataUrl', 'stampDataUrl', 'memberUids', 'teamMembers',
+              'defaultCurrency', 'defaultUnit', 'printFormat', 'a4InvoiceDesign',
               'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof', 'worldGoldUsdOz',
               'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof', 'creditAlertDays',
               'minStockThresholds', 'nextReceiptSeq', 'updatedAt'

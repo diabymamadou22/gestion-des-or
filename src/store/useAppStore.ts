@@ -95,6 +95,7 @@ interface AppState extends LocalDatabaseSnapshot {
 
   // Weighing Lot Table
   addWeighingRow: (row: WeighingLotRow) => void;
+  updateWeighingRow: (id: string, patch: Partial<WeighingLotRow>) => void;
   removeWeighingRow: (id: string) => void;
   clearWeighingRows: () => void;
 
@@ -105,6 +106,7 @@ interface AppState extends LocalDatabaseSnapshot {
   setPinCode: (pin: string | null) => void;
   unlockWithPin: (pin: string) => boolean;
   lockApp: () => void;
+  setAutoLockMinutes: (minutes: number) => void;
   setAdminPinCode: (pin: string | null) => void;
   verifyAdminPin: (pin: string) => boolean;
   verifySecurityPin: (pin: string) => boolean;
@@ -165,6 +167,7 @@ interface AppState extends LocalDatabaseSnapshot {
       id?: string;
     }
   ) => ClientContact;
+  mergeClients: (sourceClientId: string, targetClientId: string) => void;
   deleteClient: (clientId: string) => void;
   recordClientSettlement: (
     clientId: string,
@@ -227,6 +230,7 @@ interface AppState extends LocalDatabaseSnapshot {
 
   // Sync & Backup
   runSync: () => Promise<void>;
+  applyRealtimePull: (remote: Partial<LocalDatabaseSnapshot>) => void;
   exportBackup: () => string;
   restoreBackup: (json: string) => void;
   loadMaliDemoData: () => void;
@@ -439,6 +443,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   addWeighingRow: (row) => {
     set((state) => {
       const next = { ...state, weighingRows: [...state.weighingRows, row] };
+      persistState(next);
+      return next;
+    });
+  },
+
+  updateWeighingRow: (id, patch) => {
+    set((state) => {
+      const next = {
+        ...state,
+        weighingRows: state.weighingRows.map((r) => (r.id === id ? { ...r, ...patch, id } : r)),
+      };
       persistState(next);
       return next;
     });
@@ -707,6 +722,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (state.profile.pinEnabled && state.pinHash) {
       set({ isLocked: true });
     }
+  },
+
+  setAutoLockMinutes: (minutes) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
+      const safeMinutes = Number.isFinite(minutes) ? Math.min(120, Math.max(0, Math.round(minutes))) : 0;
+      const next: AppState = {
+        ...state,
+        profile: { ...state.profile, autoLockMinutes: safeMinutes },
+      };
+      persistState(next);
+      return next;
+    });
   },
 
   setAdminPinCode: (pin) => {
@@ -1840,6 +1868,139 @@ export const useAppStore = create<AppState>((set, get) => ({
     return client;
   },
 
+  mergeClients: (sourceClientId, targetClientId) => {
+    set((state) => {
+      if (
+        !hasPermission(state.profile.role, 'canDeleteRecords') &&
+        !hasPermission(state.profile.role, 'canSettleClients')
+      ) {
+        return state;
+      }
+      if (!sourceClientId || !targetClientId || sourceClientId === targetClientId) return state;
+      const source = state.clients.find((c) => c.id === sourceClientId);
+      const target = state.clients.find((c) => c.id === targetClientId);
+      if (!source || !target) return state;
+
+      const nowMs = Date.now();
+      markEntityDeletedSinceBoot('clients', sourceClientId);
+
+      const mergedKind: ClientContact['kind'] =
+        target.kind === source.kind ? target.kind : 'both';
+      const mergedNotes = [target.notes, source.notes]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .join(' · ')
+        .slice(0, 400);
+
+      const updatedTarget: ClientContact = {
+        ...target,
+        phone: target.phone || source.phone,
+        address: target.address || source.address,
+        idNumber: target.idNumber || source.idNumber,
+        idPhotoDataUrl: target.idPhotoDataUrl || source.idPhotoDataUrl,
+        notes: mergedNotes || undefined,
+        kind: mergedKind,
+        balanceXof: Math.round(target.balanceXof + source.balanceXof),
+        localUpdatedAt: nowMs,
+      };
+
+      const changedTxs: GoldTransaction[] = [];
+      const updatedTransactions = state.transactions.map((tx) => {
+        if (tx.clientId !== sourceClientId) return tx;
+        const updatedTx: GoldTransaction = {
+          ...tx,
+          clientId: target.id,
+          clientName: target.name,
+          localUpdatedAt: nowMs,
+        };
+        changedTxs.push(updatedTx);
+        return updatedTx;
+      });
+
+      const changedAdjs: CashAdjustment[] = [];
+      const updatedCashAdjustments = state.cashAdjustments.map((adj) => {
+        if (adj.clientId !== sourceClientId) return adj;
+        const updatedAdj: CashAdjustment = {
+          ...adj,
+          clientId: target.id,
+          localUpdatedAt: nowMs,
+        };
+        changedAdjs.push(updatedAdj);
+        return updatedAdj;
+      });
+
+      const audit = makeAudit(
+        state,
+        'MERGE_CLIENTS',
+        'client',
+        target.id,
+        `Fusion de "${source.name}" dans "${target.name}" (${changedTxs.length} op.)`
+      );
+
+      let queue = enqueueSync(
+        state.syncQueue,
+        'clients',
+        updatedTarget.id,
+        updatedTarget as unknown as Record<string, unknown>,
+        'upsert',
+        state.shop.ownerId
+      );
+      queue = enqueueSync(queue, 'clients', sourceClientId, {}, 'delete', state.shop.ownerId);
+      for (const tx of changedTxs) {
+        queue = enqueueSync(
+          queue,
+          'transactions',
+          tx.id,
+          tx as unknown as Record<string, unknown>,
+          'upsert',
+          state.shop.ownerId
+        );
+      }
+      for (const adj of changedAdjs) {
+        queue = enqueueSync(
+          queue,
+          'cashAdjustments',
+          adj.id,
+          adj as unknown as Record<string, unknown>,
+          'upsert',
+          state.shop.ownerId
+        );
+      }
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        state.shop.ownerId
+      );
+
+      const next: AppState = {
+        ...state,
+        clients: state.clients
+          .filter((c) => c.id !== sourceClientId)
+          .map((c) => (c.id === targetClientId ? updatedTarget : c)),
+        transactions: updatedTransactions,
+        cashAdjustments: updatedCashAdjustments,
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
+      persistState(next);
+      return next;
+    });
+  },
+
   deleteClient: (clientId) => {
     set((state) => {
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
@@ -2825,19 +2986,63 @@ export const useAppStore = create<AppState>((set, get) => ({
   addTeamMember: (name, phone, role) => {
     set((state) => {
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
+      const cleanName = name.trim().slice(0, 120);
+      if (!cleanName) return state;
+      const cleanPhone = phone.trim().slice(0, 40);
       const member: TeamMember = {
         uid: generateSafeId('emp'),
-        name,
-        phone,
+        name: cleanName,
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
         role: normalizeUserRole(role),
         active: true,
         addedAt: new Date().toISOString(),
       };
       const updatedShop: ShopConfig = {
         ...state.shop,
-        teamMembers: [...state.shop.teamMembers, member],
+        teamMembers: [...state.shop.teamMembers, member].slice(0, 25),
       };
-      const next = { ...state, shop: updatedShop, shopLocalUpdatedAt: Date.now() };
+      const audit = makeAudit(
+        state,
+        'ADD_TEAM_MEMBER',
+        'shop',
+        updatedShop.id,
+        `Ajout opérateur : ${cleanName} (${getRoleLabel(member.role, state.profile.preferredLang, true)})`
+      );
+      let queue = enqueueSync(
+        state.syncQueue,
+        'shop',
+        updatedShop.id,
+        updatedShop as unknown as Record<string, unknown>,
+        'upsert',
+        updatedShop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        updatedShop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
       persistState(next);
       return next;
     });
@@ -2846,13 +3051,56 @@ export const useAppStore = create<AppState>((set, get) => ({
   toggleTeamMemberActive: (uid) => {
     set((state) => {
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
+      const target = state.shop.teamMembers.find((m) => m.uid === uid);
+      if (!target) return state;
       const updatedShop: ShopConfig = {
         ...state.shop,
         teamMembers: state.shop.teamMembers.map((m) =>
           m.uid === uid ? { ...m, active: !m.active } : m
         ),
       };
-      const next = { ...state, shop: updatedShop, shopLocalUpdatedAt: Date.now() };
+      const audit = makeAudit(
+        state,
+        'TOGGLE_TEAM_MEMBER',
+        'shop',
+        updatedShop.id,
+        `Opérateur ${target.name} : ${!target.active ? 'Activé' : 'Mis en pause'}`
+      );
+      let queue = enqueueSync(
+        state.syncQueue,
+        'shop',
+        updatedShop.id,
+        updatedShop as unknown as Record<string, unknown>,
+        'upsert',
+        updatedShop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        updatedShop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
       persistState(next);
       return next;
     });
@@ -2863,11 +3111,54 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins') || uid === state.profile.uid) {
         return state;
       }
+      const target = state.shop.teamMembers.find((m) => m.uid === uid);
+      if (!target) return state;
       const updatedShop: ShopConfig = {
         ...state.shop,
         teamMembers: state.shop.teamMembers.filter((m) => m.uid !== uid),
       };
-      const next = { ...state, shop: updatedShop, shopLocalUpdatedAt: Date.now() };
+      const audit = makeAudit(
+        state,
+        'REMOVE_TEAM_MEMBER',
+        'shop',
+        updatedShop.id,
+        `Suppression opérateur : ${target.name}`
+      );
+      let queue = enqueueSync(
+        state.syncQueue,
+        'shop',
+        updatedShop.id,
+        updatedShop as unknown as Record<string, unknown>,
+        'upsert',
+        updatedShop.ownerId
+      );
+      queue = enqueueSync(
+        queue,
+        'auditLogs',
+        audit.id,
+        {
+          id: audit.id,
+          shopId: audit.shopId,
+          ownerId: audit.ownerId,
+          memberUids: audit.memberUids,
+          actorUid: audit.actorUid,
+          actorName: audit.actorName,
+          actorRole: audit.actorRole,
+          action: audit.action,
+          entityType: audit.entityType,
+          entityId: audit.entityId,
+          details: audit.details,
+        },
+        'upsert',
+        updatedShop.ownerId
+      );
+      const next: AppState = {
+        ...state,
+        shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+        syncQueue: queue,
+      };
       persistState(next);
       return next;
     });
@@ -3199,6 +3490,79 @@ export const useAppStore = create<AppState>((set, get) => ({
         lastSyncError: err instanceof Error ? err.message : String(err),
       });
     }
+  },
+
+  applyRealtimePull: (remote) => {
+    set((curr) => {
+      const pendingDeletes = new Set(
+        curr.syncQueue
+          .filter((q) => q.operation === 'delete')
+          .map((q) => `${q.collection}:${q.docId}`)
+      );
+      const isNotDeleted = (col: string, id: string) =>
+        !pendingDeletes.has(`${col}:${id}`) && !deletedEntityKeysSinceBoot.has(`${col}:${id}`);
+
+      const hasPendingShopSync = curr.syncQueue.some((q) => q.collection === 'shop');
+
+      let nextShop = curr.shop;
+      if (remote.shop) {
+        nextShop = mergeShopConfig({
+          localShop: curr.shop,
+          remoteShop: remote.shop,
+          hasPendingShopSync,
+          localShopUpdatedAt: curr.shopLocalUpdatedAt,
+          shopUpdatedAtBeforePull: curr.shopLocalUpdatedAt,
+        });
+      }
+
+      const mergeLwwField = <T extends { id: string; localUpdatedAt?: number }>(
+        col: string,
+        localList: T[],
+        remoteList?: T[]
+      ): { list: T[]; conflicts: number } => {
+        if (!remoteList) return { list: localList, conflicts: 0 };
+        const filtered = remoteList.filter((item) => isNotDeleted(col, item.id));
+        const res = mergeLastWriteWins(localList, filtered);
+        return {
+          list: res.merged.sort((a, b) => (b.localUpdatedAt ?? 0) - (a.localUpdatedAt ?? 0)),
+          conflicts: res.conflictsResolved,
+        };
+      };
+
+      const txRes = mergeLwwField('transactions', curr.transactions, remote.transactions);
+      const cliRes = mergeLwwField('clients', curr.clients, remote.clients);
+      const stkRes = mergeLwwField('stockMovements', curr.stockMovements, remote.stockMovements);
+      const smlRes = mergeLwwField('smeltingLots', curr.smeltingLots, remote.smeltingLots);
+      const supRes = mergeLwwField('supplyItems', curr.supplyItems, remote.supplyItems);
+      const expRes = mergeLwwField('expenses', curr.expenses, remote.expenses);
+      const adjRes = mergeLwwField('cashAdjustments', curr.cashAdjustments, remote.cashAdjustments);
+
+      const conflictsDelta =
+        txRes.conflicts +
+        cliRes.conflicts +
+        stkRes.conflicts +
+        smlRes.conflicts +
+        supRes.conflicts +
+        expRes.conflicts +
+        adjRes.conflicts;
+
+      const next: AppState = {
+        ...curr,
+        shop: nextShop,
+        printFormat: nextShop.printFormat || curr.printFormat,
+        transactions: txRes.list,
+        clients: cliRes.list,
+        stockMovements: stkRes.list,
+        smeltingLots: smlRes.list,
+        supplyItems: supRes.list,
+        expenses: expRes.list,
+        cashAdjustments: adjRes.list,
+        lastSyncedAt: new Date().toISOString(),
+        conflictsResolvedCount: curr.conflictsResolvedCount + conflictsDelta,
+      };
+      persistState(next);
+      return next;
+    });
   },
 
   exportBackup: () => {

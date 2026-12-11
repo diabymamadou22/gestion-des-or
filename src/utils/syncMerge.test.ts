@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GoldTransaction, ShopConfig } from '../types/domain';
 import { hashPinSalted, verifyPinHash } from './cryptoPin';
+import { TRANSLATIONS } from './i18n';
 import { normalizeA4InvoiceDesign } from './invoiceDesigns';
+import { parseScaleWeightGrams } from './scaleReader';
 import {
   isUntouchedDefaultSnapshot,
   mergeLastWriteWins,
@@ -360,4 +362,110 @@ test('normalizeA4InvoiceDesign supports all 4 designs and falls back to classic'
   assert.equal(normalizeA4InvoiceDesign('official_grid'), 'official_grid');
   assert.equal(normalizeA4InvoiceDesign('unknown'), 'classic');
   assert.equal(normalizeA4InvoiceDesign(undefined), 'classic');
+});
+
+test('normalizeAndMigrateSnapshot and mergeSnapshotsNonDestructive preserve stampDataUrl and autoLockMinutes', () => {
+  const localSnap = makeDefaults();
+  localSnap.shop.stampDataUrl = 'data:image/png;base64,LOCAL_STAMP';
+  localSnap.profile.autoLockMinutes = 5;
+  localSnap.shopLocalUpdatedAt = 5000;
+
+  const idbSnap = makeDefaults();
+  idbSnap.shop.stampDataUrl = 'data:image/png;base64,IDB_STAMP';
+  idbSnap.profile.autoLockMinutes = 15;
+  idbSnap.shopLocalUpdatedAt = 9000;
+
+  const migrated = normalizeAndMigrateSnapshot(idbSnap, makeDefaults);
+  assert.equal(migrated.shop.stampDataUrl, 'data:image/png;base64,IDB_STAMP');
+  assert.equal(migrated.profile.autoLockMinutes, 15);
+
+  const merged = mergeSnapshotsNonDestructive(localSnap, idbSnap);
+  assert.equal(merged.shop.stampDataUrl, 'data:image/png;base64,IDB_STAMP');
+  assert.equal(merged.profile.autoLockMinutes, 5);
+});
+
+test('mergeShopConfig synchronizes teamMembers across devices while respecting pending local edits', () => {
+  const localShop: ShopConfig = {
+    ...makeDefaults('uid_1').shop,
+    teamMembers: [
+      { uid: 'uid_1', name: 'Patron', role: 'admin', active: true, addedAt: '2026-01-01T00:00:00.000Z' },
+      { uid: 'mem_2', name: 'Aïcha', role: 'cashier', active: true, addedAt: '2026-02-01T00:00:00.000Z' },
+    ],
+  };
+  const remoteShop: ShopConfig = {
+    ...makeDefaults('uid_1').shop,
+    teamMembers: [
+      { uid: 'uid_1', name: 'Patron', role: 'admin', active: true, addedAt: '2026-01-01T00:00:00.000Z' },
+      { uid: 'mem_3', name: 'Bakary', role: 'weigher', active: true, addedAt: '2026-03-01T00:00:00.000Z' },
+    ],
+  };
+
+  const pendingResult = mergeShopConfig({
+    localShop,
+    remoteShop,
+    hasPendingShopSync: true,
+    localShopUpdatedAt: 9000,
+    shopUpdatedAtBeforePull: 9000,
+  });
+  assert.equal(pendingResult.teamMembers.some((m) => m.uid === 'mem_2'), true);
+
+  const syncedResult = mergeShopConfig({
+    localShop,
+    remoteShop,
+    hasPendingShopSync: false,
+    localShopUpdatedAt: 4000,
+    shopUpdatedAtBeforePull: 4000,
+  });
+  assert.equal(syncedResult.teamMembers.some((m) => m.uid === 'mem_3'), true);
+});
+
+test('parseScaleWeightGrams parses RS-232 and BLE scale frames in multiple units', () => {
+  assert.equal(parseScaleWeightGrams('ST,GS, +  14.25 g'), 14.25);
+  assert.equal(parseScaleWeightGrams('W: 28,40g'), 28.4);
+  assert.equal(parseScaleWeightGrams('0.025 kg'), 25);
+  assert.equal(parseScaleWeightGrams('1.000 ozt'), 31.103);
+  assert.equal(parseScaleWeightGrams('NOISE'), null);
+});
+
+test('TRANSLATIONS has full parity across fr, bm, and en for dashboard and new workflow keys', () => {
+  const requiredKeys = [
+    'goldFormNuggets',
+    'goldFormPowder',
+    'goldFormIngot',
+    'goldFormJewelry',
+    'channelCash',
+    'channelOrange',
+    'channelMoov',
+    'channelBank',
+    'dashAvailableTreasury',
+    'dashNewWeighing',
+    'dashBuyToday',
+    'dashSellToday',
+    'dashNetEstimated',
+    'dashTradeBalanceTitle',
+    'dashStockBreakdownTitle',
+    'dashChannelBalancesTitle',
+    'dashAttentionPointsTitle',
+    'dashRecentActivityTitle',
+    'dashOpenCalculator',
+    'dashNoOpsYet',
+    'dashAllCalm',
+    'dashPeriodToday',
+    'dashPeriodWeek',
+    'dashPeriodMonth',
+    'stampLabel',
+    'autoLockLabel',
+    'teamSectionTitle',
+    'qrScanBtn',
+    'proformaPdfBtn',
+    'smeltingVoucherPdfBtn',
+    'clientMergeBtn',
+    'bilanSignatureCounter',
+    'bilanSignatureDirection',
+  ];
+  for (const key of requiredKeys) {
+    assert.ok(TRANSLATIONS.fr[key]?.trim(), `Missing fr translation for ${key}`);
+    assert.ok(TRANSLATIONS.bm[key]?.trim(), `Missing bm translation for ${key}`);
+    assert.ok(TRANSLATIONS.en[key]?.trim(), `Missing en translation for ${key}`);
+  }
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -83,6 +83,8 @@ export default function App() {
   const role = useAppStore((s) => s.profile.role);
   const displayName = useAppStore((s) => s.profile.displayName);
   const pinEnabled = useAppStore((s) => s.profile.pinEnabled);
+  const autoLockMinutes = useAppStore((s) => s.profile.autoLockMinutes ?? 0);
+  const isLocked = useAppStore((s) => s.isLocked);
   const lockApp = useAppStore((s) => s.lockApp);
   const shop = useAppStore((s) => s.shop);
   const shopName = shop.name;
@@ -99,6 +101,32 @@ export default function App() {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [isDesktopShell, setIsDesktopShell] = useState<boolean>(readDesktopShellFlag);
+  const lastActivityRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    if (!pinEnabled || autoLockMinutes <= 0 || isLocked) return;
+    lastActivityRef.current = Date.now();
+    const bumpActivity = () => {
+      lastActivityRef.current = Date.now();
+    };
+    const events: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'mousemove',
+      'touchstart',
+      'scroll',
+    ];
+    events.forEach((ev) => window.addEventListener(ev, bumpActivity, { passive: true }));
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastActivityRef.current >= autoLockMinutes * 60_000) {
+        lockApp();
+      }
+    }, 10_000);
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, bumpActivity));
+      window.clearInterval(timer);
+    };
+  }, [pinEnabled, autoLockMinutes, isLocked, lockApp]);
 
   useEffect(() => {
     const onResize = () => {

@@ -15,7 +15,7 @@ import {
   getLocalDateKey,
 } from '../../utils/financeMath';
 import { formatCurrency, formatXof } from '../../utils/goldMath';
-import { EXPENSE_CATEGORY_LABELS_FR as EXPENSE_LABELS, t } from '../../utils/i18n';
+import { labelExpenseCategory, labelPaymentShort, t } from '../../utils/i18n';
 import {
   exportTransactionsCsv,
   generateDailyReportPdf,
@@ -130,12 +130,7 @@ export function FinanceView() {
 
   const channels: PaymentMethod[] = ['cash', 'orange_money', 'moov_money', 'bank'];
 
-  const shortChannelLabel = (method: PaymentMethod) => {
-    if (method === 'cash') return 'Espèces';
-    if (method === 'orange_money') return 'Orange Money';
-    if (method === 'moov_money') return 'Moov Money';
-    return 'Banque';
-  };
+  const shortChannelLabel = (method: PaymentMethod) => labelPaymentShort(method, lang);
 
   const formatShortDate = (isoDate: string) => {
     const parts = isoDate.split('-');
@@ -369,6 +364,7 @@ export function FinanceView() {
                   period,
                   operatorName,
                   bilan: bilanMetrics,
+                  lang,
                 });
                 setPdfDownloaded(true);
                 if (pdfTimerRef.current) clearTimeout(pdfTimerRef.current);
@@ -643,9 +639,9 @@ export function FinanceView() {
                   onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
                   className="min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
                 >
-                  {(Object.keys(EXPENSE_LABELS) as ExpenseCategory[]).map((cat) => (
+                  {(['transport', 'salary', 'rent', 'security', 'equipment', 'other'] as ExpenseCategory[]).map((cat) => (
                     <option key={cat} value={cat}>
-                      {EXPENSE_LABELS[cat]}
+                      {labelExpenseCategory(cat, lang)}
                     </option>
                   ))}
                 </select>
@@ -718,7 +714,7 @@ export function FinanceView() {
                       {e.description}
                     </p>
                     <p className="text-[11px] text-slate-500 truncate">
-                      {EXPENSE_LABELS[e.category]} · {shortChannelLabel(e.paymentMethod)} ·{' '}
+                      {labelExpenseCategory(e.category, lang)} · {shortChannelLabel(e.paymentMethod)} ·{' '}
                       {formatShortDate(e.expenseDate)}
                       {e.currency && e.currency !== 'XOF' && e.originalAmount !== undefined && (
                         <span className="ml-1 font-mono font-semibold text-slate-700 dark:text-slate-300">
@@ -779,12 +775,14 @@ export function FinanceView() {
             period,
             operatorName,
             bilan: bilanMetrics,
+            lang,
           });
         }}
         shop={shop}
         periodLabel={periodLabel}
         operatorName={operatorName}
         bilan={bilanMetrics}
+        lang={lang}
       />
     </div>
   );

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileDown, Printer, X } from 'lucide-react';
-import type { ShopConfig } from '../types/domain';
+import type { Language, ShopConfig } from '../types/domain';
 import type { BilanReportMetrics } from '../utils/financeMath';
 import { formatGrams, formatXof } from '../utils/goldMath';
 import {
-  EXPENSE_CATEGORY_LABELS_FR as EXPENSE_LABELS,
-  PAYMENT_CHANNEL_LABELS_FR as CHANNEL_LABELS,
+  labelExpenseCategory,
+  labelPaymentShort,
+  t,
 } from '../utils/i18n';
+import { normalizeA4InvoiceDesign } from '../utils/invoiceDesigns';
 import { CompanyLogo } from './CompanyLogo';
 
 function formatFrDateKey(isoDateKey: string): string {
@@ -24,6 +26,7 @@ export function PrintBilanSheet({
   periodLabel,
   operatorName,
   bilan,
+  lang = 'fr',
 }: {
   open: boolean;
   onClose: () => void;
@@ -32,6 +35,7 @@ export function PrintBilanSheet({
   periodLabel: string;
   operatorName?: string;
   bilan: BilanReportMetrics;
+  lang?: Language;
 }) {
   const [iframePrintBlocked, setIframePrintBlocked] = useState(false);
   const openedAtRef = useRef<number>(Date.now());
@@ -77,6 +81,62 @@ export function PrintBilanSheet({
   );
   const profitPositive = summary.estimatedNetProfit >= 0;
   const isDailyReport = periodLabel.trim().toLowerCase() === 'jour';
+  const design = normalizeA4InvoiceDesign(shop.a4InvoiceDesign);
+  const isRoyal = design === 'royal_gold';
+  const isModern = design === 'modern_minimal';
+  const isOfficial = design === 'official_grid';
+
+  const outerFrameClass = isRoyal
+    ? 'border-2 border-amber-700/80 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    : isModern
+    ? 'border border-slate-200 rounded-2xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    : isOfficial
+    ? 'border-4 border-double border-slate-900 print:border-black rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    : 'border border-slate-300 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]';
+
+  const topBarClass = isRoyal
+    ? 'h-2 bg-slate-950'
+    : isModern
+    ? 'h-2 bg-indigo-600'
+    : 'h-2 bg-slate-950';
+
+  const subBarClass = isRoyal
+    ? 'h-1 bg-amber-500'
+    : isModern
+    ? 'h-1 bg-indigo-200'
+    : isOfficial
+    ? 'h-1 bg-slate-700'
+    : 'h-1 bg-amber-700';
+
+  const headerBorderClass = isRoyal
+    ? 'border-b-2 border-amber-600'
+    : isModern
+    ? 'border-b border-indigo-200'
+    : isOfficial
+    ? 'border-b-2 border-slate-900 print:border-black'
+    : 'border-b-2 border-amber-700';
+
+  const panelHeaderClass = isRoyal
+    ? 'bg-slate-950 text-amber-400'
+    : isModern
+    ? 'bg-indigo-700 text-white'
+    : isOfficial
+    ? 'bg-slate-950 text-white'
+    : 'bg-slate-950 text-amber-400';
+
+  const tableHeadClass = isRoyal
+    ? 'bg-slate-950 text-amber-300'
+    : isModern
+    ? 'bg-indigo-700 text-white'
+    : 'bg-slate-950 text-white';
+
+  const signatureCardClass = isRoyal
+    ? 'p-3 rounded-lg border border-amber-300 bg-amber-50/30 flex flex-col justify-between min-h-[112px]'
+    : isModern
+    ? 'p-3 rounded-xl border border-indigo-200 bg-indigo-50/20 flex flex-col justify-between min-h-[112px]'
+    : isOfficial
+    ? 'p-3 rounded-none border-2 border-slate-900 bg-white flex flex-col justify-between min-h-[112px]'
+    : 'p-3 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col justify-between min-h-[112px]';
 
   const handlePrintClick = () => {
     const startedAt = Date.now();
@@ -157,17 +217,17 @@ export function PrintBilanSheet({
         id="print-bilan-root"
         className="bg-white text-slate-950 w-full max-w-[190mm] shrink-0 mx-auto rounded-xl shadow-2xl overflow-hidden print:w-[190mm] print:max-w-[190mm] print:shadow-none print:rounded-none print:block"
       >
-        <div className="border border-slate-300 rounded-xl print:rounded-none overflow-hidden bg-white">
-          <div className="h-2 bg-slate-950" />
-          <div className="h-1 bg-amber-700" />
+        <div className={outerFrameClass}>
+          <div className={topBarClass} />
+          <div className={subBarClass} />
 
           <div className="p-4 sm:p-7 print:p-6 space-y-4 sm:space-y-5">
             {/* Executive Header */}
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b-2 border-amber-700">
+            <div className={`flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 ${headerBorderClass}`}>
               <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                 <CompanyLogo name={shop.name} logoDataUrl={shop.logoDataUrl} size="lg" />
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-800">
+                  <p className={`text-[10px] font-bold uppercase tracking-[0.18em] ${isModern ? 'text-indigo-700' : 'text-amber-800'}`}>
                     Comptoir d&apos;Or &amp; Négoce de Métaux Précieux
                   </p>
                   <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-slate-950 uppercase mt-0.5 break-words">
@@ -181,7 +241,11 @@ export function PrintBilanSheet({
               </div>
 
               <div className="sm:text-right shrink-0">
-                <span className="inline-block px-3.5 py-1.5 rounded-md bg-slate-950 text-amber-300 text-[11px] font-bold uppercase tracking-wider">
+                <span
+                  className={`inline-block px-3.5 py-1.5 ${
+                    isOfficial ? 'rounded-none' : 'rounded-md'
+                  } ${panelHeaderClass} text-[11px] font-bold uppercase tracking-wider`}
+                >
                   {isDailyReport ? 'Bilan de la journée' : 'Bilan Financier'}
                 </span>
                 <p className="font-bold text-sm sm:text-base text-slate-950 mt-2">
@@ -262,8 +326,8 @@ export function PrintBilanSheet({
 
             {/* Side-by-Side Compte de Résultat & Trésorerie */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs break-inside-avoid">
-              <div className="border border-slate-300 rounded-xl overflow-hidden bg-white">
-                <div className="bg-slate-950 text-amber-400 px-3.5 py-2 font-bold text-[10.5px] uppercase tracking-wider">
+              <div className={`border border-slate-300 ${isOfficial ? 'rounded-none' : 'rounded-xl'} overflow-hidden bg-white`}>
+                <div className={`${panelHeaderClass} px-3.5 py-2 font-bold text-[10.5px] uppercase tracking-wider`}>
                   Compte de Résultat (Période)
                 </div>
                 <div className="divide-y divide-slate-100">
@@ -316,15 +380,15 @@ export function PrintBilanSheet({
                 </div>
               </div>
 
-              <div className="border border-slate-300 rounded-xl overflow-hidden bg-white flex flex-col justify-between">
+              <div className={`border border-slate-300 ${isOfficial ? 'rounded-none' : 'rounded-xl'} overflow-hidden bg-white flex flex-col justify-between`}>
                 <div>
-                  <div className="bg-slate-950 text-amber-400 px-3.5 py-2 font-bold text-[10.5px] uppercase tracking-wider">
+                  <div className={`${panelHeaderClass} px-3.5 py-2 font-bold text-[10.5px] uppercase tracking-wider`}>
                     Trésorerie, Stock &amp; Tiers
                   </div>
                   <div className="divide-y divide-slate-100">
                     {summary.channelBalances.map((ch) => (
                       <div key={ch.method} className="px-3.5 py-2 flex justify-between gap-2">
-                        <span className="text-slate-600">{CHANNEL_LABELS[ch.method]}</span>
+                        <span className="text-slate-600">{labelPaymentShort(ch.method, lang)}</span>
                         <span
                           className={`font-mono font-bold tabular-nums ${
                             ch.balance >= 0 ? 'text-slate-950' : 'text-red-700'
@@ -400,7 +464,7 @@ export function PrintBilanSheet({
                       className="px-3 py-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2"
                     >
                       <span className="text-slate-700 font-medium">
-                        {EXPENSE_LABELS[item.category]} ({item.count})
+                        {labelExpenseCategory(item.category, lang)} ({item.count})
                       </span>
                       <span className="font-mono font-bold text-red-700 tabular-nums shrink-0">
                         {formatXof(item.totalXof)}
@@ -453,7 +517,7 @@ export function PrintBilanSheet({
                   <div className="hidden sm:block print:block">
                     <table className="w-full table-fixed text-xs border-collapse">
                       <thead>
-                        <tr className="bg-slate-950 text-white text-[10px] uppercase tracking-wider">
+                        <tr className={`${tableHeadClass} text-[10px] uppercase tracking-wider`}>
                           <th className="w-[16%] py-2 px-2.5 text-left font-bold">N° Reçu</th>
                           <th className="w-[12%] py-2 px-2 text-left font-bold">Date</th>
                           <th className="w-[9%] py-2 px-2 text-left font-bold">Type</th>
@@ -539,8 +603,8 @@ export function PrintBilanSheet({
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-950 truncate">{exp.description}</p>
                         <p className="text-[11px] text-slate-500">
-                          {formatFrDateKey(exp.expenseDate)} · {EXPENSE_LABELS[exp.category]} ·{' '}
-                          {CHANNEL_LABELS[exp.paymentMethod]}
+                          {formatFrDateKey(exp.expenseDate)} · {labelExpenseCategory(exp.category, lang)} ·{' '}
+                          {labelPaymentShort(exp.paymentMethod, lang)}
                         </p>
                       </div>
                       <span className="font-mono font-bold text-red-700 tabular-nums shrink-0">
@@ -569,7 +633,7 @@ export function PrintBilanSheet({
                         <p className="font-semibold text-slate-950 truncate">{adj.description}</p>
                         <p className="text-[11px] text-slate-500">
                           {formatFrDateKey(adj.entryDate)} · {adj.type === 'deposit' ? 'Dépôt' : 'Retrait'} ·{' '}
-                          {CHANNEL_LABELS[adj.paymentMethod]}
+                          {labelPaymentShort(adj.paymentMethod, lang)}
                         </p>
                       </div>
                       <span
@@ -588,19 +652,31 @@ export function PrintBilanSheet({
 
             {/* Signatures */}
             <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 pt-3 text-xs break-inside-avoid">
-              <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50 space-y-10">
+              <div className={signatureCardClass}>
                 <p className="font-bold uppercase tracking-wide text-slate-700 text-[10.5px]">
-                  Visa Comptable / Gérant
+                  {t(lang, 'bilanSignatureCounter')}
                 </p>
+                {shop.stampDataUrl ? (
+                  <div className="py-1 flex items-center justify-center">
+                    <img
+                      src={shop.stampDataUrl}
+                      alt=""
+                      className="h-14 w-14 object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="h-8" />
+                )}
                 <div className="border-t border-dashed border-slate-400 pt-1 text-[11px] text-slate-600">
                   {shop.name}
                   {operatorName ? ` · ${operatorName}` : ''}
                 </div>
               </div>
-              <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50 space-y-10 sm:text-right print:text-right">
+              <div className={`${signatureCardClass} sm:text-right print:text-right`}>
                 <p className="font-bold uppercase tracking-wide text-slate-700 text-[10.5px]">
-                  Approbation Direction
+                  {t(lang, 'bilanSignatureDirection')}
                 </p>
+                <div className="h-8" />
                 <div className="border-t border-dashed border-slate-400 pt-1 text-[11px] text-slate-600">
                   Bilan arrêté le {formatFrDateKey(bilan.periodEndKey)}
                 </div>

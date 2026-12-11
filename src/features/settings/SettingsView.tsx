@@ -1,13 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, FileText, ImagePlus, KeyRound, Lock, Moon, ShieldCheck, Sun, Trash2 } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  FileText,
+  ImagePlus,
+  KeyRound,
+  Lock,
+  Moon,
+  Plus,
+  ShieldCheck,
+  Stamp,
+  Sun,
+  Trash2,
+  UserCheck,
+  Users,
+  UserX,
+} from 'lucide-react';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { SyncSecurityView } from '../sync/SyncSecurityView';
 import { useAppStore } from '../../store/useAppStore';
-import type { A4InvoiceDesign, CurrencyCode, GoldUnit, Language, PrintFormat } from '../../types/domain';
+import type { A4InvoiceDesign, CurrencyCode, GoldUnit, Language, PrintFormat, UserRole } from '../../types/domain';
 import { t } from '../../utils/i18n';
 import { A4_INVOICE_DESIGNS, normalizeA4InvoiceDesign } from '../../utils/invoiceDesigns';
-import { hasPermission } from '../../utils/roles';
+import { getRoleLabel, hasPermission } from '../../utils/roles';
 import { compressImageFile, parseLocaleNumber } from '../../utils/validation';
 
 export function SettingsView() {
@@ -22,6 +38,10 @@ export function SettingsView() {
   const adminPinHash = useAppStore((s) => s.adminPinHash);
   const verifySecurityPin = useAppStore((s) => s.verifySecurityPin);
   const updateSecurityPin = useAppStore((s) => s.updateSecurityPin);
+  const setAutoLockMinutes = useAppStore((s) => s.setAutoLockMinutes);
+  const addTeamMember = useAppStore((s) => s.addTeamMember);
+  const toggleTeamMemberActive = useAppStore((s) => s.toggleTeamMemberActive);
+  const removeTeamMember = useAppStore((s) => s.removeTeamMember);
   const lockApp = useAppStore((s) => s.lockApp);
 
   const lang = profile.preferredLang;
@@ -83,6 +103,7 @@ export function SettingsView() {
   const [saved, setSaved] = useState(false);
   const [shopError, setShopError] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [stampError, setStampError] = useState<string | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [currentPin, setCurrentPin] = useState('');
@@ -91,6 +112,11 @@ export function SettingsView() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSuccess, setPinSuccess] = useState<string | null>(null);
   const currentPinInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [memberName, setMemberName] = useState('');
+  const [memberPhone, setMemberPhone] = useState('');
+  const [memberRole, setMemberRole] = useState<UserRole>('cashier');
+  const [memberError, setMemberError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -170,6 +196,46 @@ export function SettingsView() {
     } catch {
       setLogoError('Impossible de charger ce logo.');
     }
+  };
+
+  const handleStampUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isAdmin) return;
+    setStampError(null);
+    try {
+      const compressed = await compressImageFile(file, 320, true);
+      if (compressed.length > 340000) {
+        const smaller = await compressImageFile(file, 220, false);
+        if (smaller.length > 340000) {
+          setStampError('Cachet trop volumineux. Choisissez une image plus légère.');
+          return;
+        }
+        updateShopSettings({ stampDataUrl: smaller });
+      } else {
+        updateShopSettings({ stampDataUrl: compressed });
+      }
+      setSaved(true);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
+    } catch {
+      setStampError('Impossible de charger ce cachet.');
+    }
+  };
+
+  const handleAddMember = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManagePins) return;
+    const cleanName = memberName.trim();
+    if (cleanName.length < 2) {
+      setMemberError('Entrez au moins 2 caractères pour le nom.');
+      return;
+    }
+    setMemberError(null);
+    addTeamMember(cleanName, memberPhone.trim(), memberRole);
+    setMemberName('');
+    setMemberPhone('');
+    setMemberRole('cashier');
   };
 
   const handleSelectA4Design = (design: A4InvoiceDesign) => {
@@ -339,6 +405,64 @@ export function SettingsView() {
                   type="button"
                   onClick={() => updateShopSettings({ logoDataUrl: '' })}
                   title="Revenir au monogramme par défaut"
+                  className="min-h-[38px] min-w-[38px] rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-950/30"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-12 h-12 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden shrink-0">
+                {shop.stampDataUrl ? (
+                  <img
+                    src={shop.stampDataUrl}
+                    alt={t(lang, 'stampLabel')}
+                    className="w-full h-full object-contain p-1"
+                  />
+                ) : (
+                  <Stamp className="w-5 h-5 text-slate-400" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                  {t(lang, 'stampLabel')}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t(lang, 'stampDesc')}
+                </p>
+                {stampError && (
+                  <p className="text-xs font-semibold text-red-700 dark:text-red-400 mt-0.5">
+                    {stampError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <label
+                className={`min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap ${
+                  isAdmin
+                    ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700'
+                    : 'opacity-50 pointer-events-none'
+                }`}
+              >
+                <Stamp className="w-4 h-4 text-indigo-600 dark:text-amber-400" />
+                <span>{shop.stampDataUrl ? t(lang, 'lotPhotoChange') : t(lang, 'stampUploadBtn')}</span>
+                <input
+                  type="file"
+                  disabled={!isAdmin}
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  onChange={handleStampUpload}
+                  className="hidden"
+                />
+              </label>
+              {isAdmin && shop.stampDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => updateShopSettings({ stampDataUrl: '' })}
+                  title={t(lang, 'stampRemoveBtn')}
                   className="min-h-[38px] min-w-[38px] rounded-xl border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-950/30"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -732,6 +856,29 @@ export function SettingsView() {
                       className="w-4 h-4 accent-indigo-600 dark:accent-amber-400 rounded cursor-pointer"
                     />
                   </label>
+
+                  <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        {t(lang, 'autoLockLabel')}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {t(lang, 'autoLockDesc')}
+                      </p>
+                    </div>
+                    <select
+                      aria-label={t(lang, 'autoLockLabel')}
+                      value={profile.autoLockMinutes ?? 0}
+                      onChange={(e) => setAutoLockMinutes(Number(e.target.value))}
+                      className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold shrink-0"
+                    >
+                      <option value={0}>{t(lang, 'autoLockOff')}</option>
+                      <option value={2}>2 {t(lang, 'autoLockMinutesSuffix')}</option>
+                      <option value={5}>5 {t(lang, 'autoLockMinutesSuffix')}</option>
+                      <option value={15}>15 {t(lang, 'autoLockMinutesSuffix')}</option>
+                      <option value={30}>30 {t(lang, 'autoLockMinutesSuffix')}</option>
+                    </select>
+                  </div>
                 </div>
 
                 <form onSubmit={handleUpdateSecurityPin} className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -826,6 +973,132 @@ export function SettingsView() {
           </div>
         </div>
       </div>
+
+      {/* Counter Team Members Management Card */}
+      {canManagePins && (
+        <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-slate-950 dark:text-white truncate">
+                  {t(lang, 'teamSectionTitle')} ({shop.teamMembers?.length ?? 0})
+                </h2>
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddMember} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+            <input
+              type="text"
+              required
+              value={memberName}
+              onChange={(e) => {
+                setMemberName(e.target.value);
+                setMemberError(null);
+              }}
+              placeholder={t(lang, 'teamMemberNamePlaceholder')}
+              className="sm:col-span-4 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+            />
+            <input
+              type="tel"
+              value={memberPhone}
+              onChange={(e) => setMemberPhone(e.target.value)}
+              placeholder={t(lang, 'teamMemberPhonePlaceholder')}
+              className="sm:col-span-3 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono"
+            />
+            <select
+              aria-label={t(lang, 'switchRoleBtn')}
+              value={memberRole}
+              onChange={(e) => setMemberRole(e.target.value as UserRole)}
+              className="sm:col-span-3 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
+            >
+              <option value="cashier">{getRoleLabel('cashier', lang, true)}</option>
+              <option value="weigher">{getRoleLabel('weigher', lang, true)}</option>
+              <option value="manager">{getRoleLabel('manager', lang, true)}</option>
+              <option value="admin">{getRoleLabel('admin', lang, true)}</option>
+            </select>
+            <button
+              type="submit"
+              className="sm:col-span-2 min-h-[40px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>{t(lang, 'teamAddBtn')}</span>
+            </button>
+          </form>
+
+          {memberError && (
+            <p className="text-xs font-bold text-red-700 dark:text-red-400">{memberError}</p>
+          )}
+
+          {!shop.teamMembers || shop.teamMembers.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-1">
+              {t(lang, 'teamEmptyHint')}
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {shop.teamMembers.map((member) => (
+                <div
+                  key={member.uid}
+                  className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-bold truncate ${
+                          member.active
+                            ? 'text-slate-950 dark:text-white'
+                            : 'text-slate-400 line-through'
+                        }`}
+                      >
+                        {member.name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        {getRoleLabel(member.role, lang, true)}
+                      </span>
+                    </div>
+                    {member.phone && (
+                      <p className="text-xs font-mono text-slate-500 mt-0.5">{member.phone}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleTeamMemberActive(member.uid)}
+                      className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold flex items-center gap-1 whitespace-nowrap ${
+                        member.active
+                          ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                          : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {member.active ? (
+                        <UserCheck className="w-3.5 h-3.5" />
+                      ) : (
+                        <UserX className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {member.active ? t(lang, 'teamActiveLabel') : t(lang, 'teamInactiveLabel')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTeamMember(member.uid)}
+                      aria-label={t(lang, 'deleteLabel')}
+                      title={t(lang, 'deleteLabel')}
+                      className="min-h-[34px] min-w-[34px] rounded-lg border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center justify-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
         </>
         )}
       </div>
