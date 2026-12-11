@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertTriangle,
-  Bluetooth,
   Camera,
   Check,
   Eraser,
@@ -11,8 +10,6 @@ import {
   Printer,
   Receipt,
   Trash2,
-  Unplug,
-  Usb,
   X,
 } from 'lucide-react';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
@@ -39,13 +36,6 @@ import {
 import { labelGoldForm, t } from '../../utils/i18n';
 import { generateProformaPdf, generateReceiptPdf } from '../../utils/pdfExport';
 import { hasPermission } from '../../utils/roles';
-import {
-  connectBleScale,
-  connectUsbScale,
-  isWebBluetoothSupported,
-  isWebSerialSupported,
-  type ScaleConnectionHandle,
-} from '../../utils/scaleReader';
 import {
   compressImageFile,
   evaluatePartialPayment,
@@ -96,9 +86,6 @@ export function CalculatorView() {
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [lotPhotoDataUrl, setLotPhotoDataUrl] = useState<string | undefined>(undefined);
   const [lotPhotoError, setLotPhotoError] = useState<string | null>(null);
-  const [scaleHandle, setScaleHandle] = useState<ScaleConnectionHandle | null>(null);
-  const [scaleStatusError, setScaleStatusError] = useState<string | null>(null);
-  const scaleHandleRef = useRef<ScaleConnectionHandle | null>(null);
 
   // Direct finalization state (no intermediate modal required)
   const [clientName, setClientName] = useState<string>('');
@@ -120,14 +107,9 @@ export function CalculatorView() {
   const rateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    scaleHandleRef.current = scaleHandle;
-  }, [scaleHandle]);
-
-  useEffect(() => {
     return () => {
       if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
       if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
-      void scaleHandleRef.current?.disconnect();
     };
   }, []);
 
@@ -293,50 +275,6 @@ export function CalculatorView() {
     setRateSavedFeedback(true);
     if (rateTimerRef.current) clearTimeout(rateTimerRef.current);
     rateTimerRef.current = setTimeout(() => setRateSavedFeedback(false), 1800);
-  };
-
-  const handleConnectScale = async (target: 'usb' | 'bluetooth') => {
-    setScaleStatusError(null);
-    if (target === 'usb' && !isWebSerialSupported()) {
-      setScaleStatusError(t(lang, 'scaleUnsupportedHint'));
-      return;
-    }
-    if (target === 'bluetooth' && !isWebBluetoothSupported()) {
-      setScaleStatusError(t(lang, 'scaleUnsupportedHint'));
-      return;
-    }
-    try {
-      await scaleHandle?.disconnect();
-      const callbacks = {
-        onWeightGrams: (grams: number) => {
-          setUnit('g');
-          setWeightInput(String(grams));
-        },
-        onDisconnect: () => {
-          setScaleHandle(null);
-        },
-        onError: (msg: string) => {
-          setScaleStatusError(msg);
-        },
-      };
-      const handle =
-        target === 'usb'
-          ? await connectUsbScale(callbacks)
-          : await connectBleScale(callbacks);
-      setScaleHandle(handle);
-    } catch (err) {
-      if (err instanceof Error && err.name === 'NotFoundError') {
-        return;
-      }
-      setScaleStatusError(
-        err instanceof Error ? err.message : t(lang, 'scaleUnsupportedHint')
-      );
-    }
-  };
-
-  const handleDisconnectScale = async () => {
-    await scaleHandle?.disconnect();
-    setScaleHandle(null);
   };
 
   const handleLotPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -837,54 +775,18 @@ export function CalculatorView() {
                   >
                     2. Poids pesé
                   </label>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {scaleHandle ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleDisconnectScale()}
-                        title={`${t(lang, 'scaleDisconnect')} (${scaleHandle.deviceName})`}
-                        className="min-h-[28px] px-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1 whitespace-nowrap"
-                      >
-                        <Unplug className="w-3 h-3 shrink-0" />
-                        <span className="max-w-[78px] truncate">{scaleHandle.deviceName}</span>
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void handleConnectScale('usb')}
-                          title={t(lang, 'scaleConnectUsb')}
-                          aria-label={t(lang, 'scaleConnectUsb')}
-                          className="min-h-[28px] px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 text-slate-700 dark:text-slate-200 text-[11px] font-semibold flex items-center gap-1"
-                        >
-                          <Usb className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
-                          <span className="hidden sm:inline">USB</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleConnectScale('bluetooth')}
-                          title={t(lang, 'scaleConnectBle')}
-                          aria-label={t(lang, 'scaleConnectBle')}
-                          className="min-h-[28px] px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-indigo-400 text-slate-700 dark:text-slate-200 text-[11px] font-semibold flex items-center gap-1"
-                        >
-                          <Bluetooth className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
-                          <span className="hidden sm:inline">BLE</span>
-                        </button>
-                      </>
-                    )}
-                    <select
-                      aria-label={t(lang, 'unitLabel')}
-                      value={unit}
-                      onChange={(e) => setUnit(e.target.value as GoldUnit)}
-                      className="min-h-[28px] text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700 shrink-0"
-                    >
-                      {UNIT_OPTIONS.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    aria-label={t(lang, 'unitLabel')}
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value as GoldUnit)}
+                    className="min-h-[28px] text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700 shrink-0"
+                  >
+                    {UNIT_OPTIONS.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <input
                   id="calc-weight-input"
@@ -897,11 +799,6 @@ export function CalculatorView() {
                   placeholder="0,00"
                   className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                 />
-                {scaleStatusError && (
-                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-1">
-                    {scaleStatusError}
-                  </p>
-                )}
               </div>
             </div>
 
