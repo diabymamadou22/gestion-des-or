@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Lock, Moon, Sun, Trash2 } from 'lucide-react';
+import { Check, CheckCircle2, FileText, ImagePlus, KeyRound, Lock, Moon, ShieldCheck, Sun, Trash2 } from 'lucide-react';
 import { CompanyLogo } from '../../components/CompanyLogo';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { SyncSecurityView } from '../sync/SyncSecurityView';
 import { useAppStore } from '../../store/useAppStore';
-import type { CurrencyCode, GoldUnit, Language, PrintFormat } from '../../types/domain';
+import type { A4InvoiceDesign, CurrencyCode, GoldUnit, Language, PrintFormat } from '../../types/domain';
 import { t } from '../../utils/i18n';
+import { A4_INVOICE_DESIGNS, normalizeA4InvoiceDesign } from '../../utils/invoiceDesigns';
 import { hasPermission } from '../../utils/roles';
 import { compressImageFile, parseLocaleNumber } from '../../utils/validation';
 
@@ -14,12 +15,20 @@ export function SettingsView() {
   const profile = useAppStore((s) => s.profile);
   const updateShopSettings = useAppStore((s) => s.updateShopSettings);
   const updateDailyRates = useAppStore((s) => s.updateDailyRates);
+  const setA4InvoiceDesign = useAppStore((s) => s.setA4InvoiceDesign);
   const setTheme = useAppStore((s) => s.setTheme);
   const setLanguage = useAppStore((s) => s.setLanguage);
+  const pinHash = useAppStore((s) => s.pinHash);
+  const adminPinHash = useAppStore((s) => s.adminPinHash);
+  const verifySecurityPin = useAppStore((s) => s.verifySecurityPin);
+  const updateSecurityPin = useAppStore((s) => s.updateSecurityPin);
+  const lockApp = useAppStore((s) => s.lockApp);
 
   const lang = profile.preferredLang;
   const isAdmin = hasPermission(profile.role, 'canManageShop');
   const canEditRates = hasPermission(profile.role, 'canEditRates');
+  const canManagePins = hasPermission(profile.role, 'canManageTeamAndPins');
+  const hasExistingPin = Boolean(pinHash || adminPinHash);
 
   const [sectionTab, setSectionTab] = useState<'general' | 'sync'>('general');
   const [name, setName] = useState(shop.name);
@@ -28,6 +37,9 @@ export function SettingsView() {
   const [defaultCurrency, setDefaultCurrency] = useState<CurrencyCode>(shop.defaultCurrency);
   const [defaultUnit, setDefaultUnit] = useState<GoldUnit>(shop.defaultUnit);
   const [printFormat, setPrintFormat] = useState<PrintFormat>(shop.printFormat || 'a4');
+  const [a4InvoiceDesign, setA4InvoiceDesignLocal] = useState<A4InvoiceDesign>(
+    normalizeA4InvoiceDesign(shop.a4InvoiceDesign)
+  );
   const [lossPercent, setLossPercent] = useState(String(shop.lossPercent));
   const [creditAlertDays, setCreditAlertDays] = useState(String(shop.creditAlertDays ?? 7));
   const [buy24kInput, setBuy24kInput] = useState(
@@ -47,6 +59,7 @@ export function SettingsView() {
     setDefaultCurrency(shop.defaultCurrency);
     setDefaultUnit(shop.defaultUnit);
     setPrintFormat(shop.printFormat || 'a4');
+    setA4InvoiceDesignLocal(normalizeA4InvoiceDesign(shop.a4InvoiceDesign));
     setLossPercent(String(shop.lossPercent));
     setCreditAlertDays(String(shop.creditAlertDays ?? 7));
     setBuy24kInput(shop.buyPrice24kXof > 0 ? String(shop.buyPrice24kXof) : '');
@@ -59,6 +72,7 @@ export function SettingsView() {
     shop.defaultCurrency,
     shop.defaultUnit,
     shop.printFormat,
+    shop.a4InvoiceDesign,
     shop.lossPercent,
     shop.creditAlertDays,
     shop.buyPrice24kXof,
@@ -70,6 +84,13 @@ export function SettingsView() {
   const [shopError, setShopError] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinSuccess, setPinSuccess] = useState<string | null>(null);
+  const currentPinInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -94,6 +115,7 @@ export function SettingsView() {
       defaultCurrency,
       defaultUnit,
       printFormat,
+      a4InvoiceDesign,
       lossPercent: Math.min(50, Math.max(0, Number.isFinite(parsedLoss) ? parsedLoss : 0)),
       creditAlertDays: Math.min(365, Math.max(1, Math.round(Number.isFinite(parsedDays) ? parsedDays : 7))),
     });
@@ -148,6 +170,68 @@ export function SettingsView() {
     } catch {
       setLogoError('Impossible de charger ce logo.');
     }
+  };
+
+  const handleSelectA4Design = (design: A4InvoiceDesign) => {
+    if (!isAdmin) return;
+    setA4InvoiceDesignLocal(design);
+    setA4InvoiceDesign(design);
+    setSaved(true);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSaved(false), 2000);
+  };
+
+  const handleUpdateSecurityPin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManagePins) return;
+    setPinError(null);
+    setPinSuccess(null);
+
+    if (hasExistingPin && !verifySecurityPin(currentPin)) {
+      setPinError('Code actuel incorrect.');
+      return;
+    }
+    if (!/^\d{4,8}$/.test(newPin)) {
+      setPinError('Le nouveau code doit contenir 4 à 8 chiffres.');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinError('La confirmation ne correspond pas au nouveau code.');
+      return;
+    }
+
+    updateSecurityPin({ newPin });
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+    setPinSuccess('Code de sécurité mis à jour.');
+  };
+
+  const handleToggleLock = (target: 'pinEnabled' | 'adminPinEnabled', nextValue: boolean) => {
+    if (!canManagePins) return;
+    setPinError(null);
+    setPinSuccess(null);
+
+    if (nextValue && !hasExistingPin) {
+      setPinError('Définissez d’abord un code de sécurité à 4–8 chiffres ci-dessous.');
+      return;
+    }
+
+    if (!nextValue && hasExistingPin) {
+      if (!currentPin || !verifySecurityPin(currentPin)) {
+        setPinError('Saisissez votre code actuel pour désactiver cette protection.');
+        currentPinInputRef.current?.focus();
+        return;
+      }
+      setCurrentPin('');
+    }
+
+    updateSecurityPin(
+      target === 'pinEnabled' ? { pinEnabled: nextValue } : { adminPinEnabled: nextValue }
+    );
+    setPinSuccess(
+      nextValue ? 'Protection activée.' : 'Protection désactivée.'
+    );
   };
 
   return (
@@ -368,6 +452,86 @@ export function SettingsView() {
             </div>
           </div>
 
+          {/* A4 Invoice Design Picker */}
+          <div className="pt-1 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
+                <span>Modèle de facture A4 (Aperçu &amp; PDF)</span>
+              </label>
+              <span className="text-[11px] font-semibold text-slate-500">4 designs</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {A4_INVOICE_DESIGNS.map((design) => {
+                const selected = a4InvoiceDesign === design.id;
+                const accentBgClass =
+                  design.id === 'classic'
+                    ? 'bg-slate-900'
+                    : design.id === 'royal_gold'
+                    ? 'bg-amber-600'
+                    : design.id === 'modern_minimal'
+                    ? 'bg-indigo-600'
+                    : 'bg-slate-800';
+                const headerPreviewClass =
+                  design.id === 'classic'
+                    ? 'bg-white border-b border-slate-900'
+                    : design.id === 'royal_gold'
+                    ? 'bg-slate-950 border-b-2 border-amber-500'
+                    : design.id === 'modern_minimal'
+                    ? 'bg-indigo-50 border-b border-indigo-200'
+                    : 'bg-slate-100 border-b-2 border-slate-900';
+                const surfacePreviewClass =
+                  design.id === 'classic'
+                    ? 'bg-slate-100'
+                    : design.id === 'royal_gold'
+                    ? 'bg-amber-100'
+                    : design.id === 'modern_minimal'
+                    ? 'bg-indigo-100'
+                    : 'bg-slate-200';
+                return (
+                  <button
+                    key={design.id}
+                    type="button"
+                    disabled={!isAdmin}
+                    onClick={() => handleSelectA4Design(design.id)}
+                    className={`p-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 disabled:opacity-60 ${
+                      selected
+                        ? 'border-indigo-600 dark:border-amber-400 bg-indigo-50/70 dark:bg-amber-500/10 ring-1 ring-indigo-600/30 dark:ring-amber-400/30'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    {/* Mini A4 page wireframe preview */}
+                    <div className="w-10 h-13 shrink-0 rounded border border-slate-300 bg-white overflow-hidden shadow-2xs flex flex-col">
+                      <div className={`h-3.5 px-1 flex items-center justify-between ${headerPreviewClass}`}>
+                        <span className={`w-2 h-2 rounded-xs ${accentBgClass}`} />
+                        <span className={`w-3 h-1 rounded-xs ${accentBgClass}`} />
+                      </div>
+                      <div className="p-1 space-y-1 flex-1">
+                        <div className={`h-1.5 w-full rounded-xs ${surfacePreviewClass}`} />
+                        <div className="h-1 w-4/5 bg-slate-200 rounded-xs" />
+                        <div className="h-1 w-3/5 bg-slate-200 rounded-xs" />
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                          {design.labels[lang]}
+                        </span>
+                        {selected && (
+                          <Check className="w-3.5 h-3.5 shrink-0 text-indigo-600 dark:text-amber-400" />
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400 mt-0.5">
+                        {design.descriptions[lang]}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
               {t(lang, 'overdueCreditsLabel')}
@@ -438,69 +602,227 @@ export function SettingsView() {
           )}
         </form>
 
-        {/* Display, Language & App Install */}
-        <div className="md:col-span-5 p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-          <h2 className="text-base font-bold text-slate-950 dark:text-white">
-            Écran, Langue &amp; Application
-          </h2>
+        {/* Right Column: Display, Language, Install & Security Code */}
+        <div className="md:col-span-5 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <h2 className="text-base font-bold text-slate-950 dark:text-white">
+              Écran, Langue &amp; Application
+            </h2>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-              Thème d&apos;affichage
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setTheme('daylight')}
-                className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-[0.97] ${
-                  profile.theme === 'daylight'
-                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                    : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Sun className="w-4 h-4" />
-                Jour (Clair)
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-[0.97] ${
-                  profile.theme === 'dark'
-                    ? 'bg-amber-400 text-slate-950 border-amber-400 shadow-sm'
-                    : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Moon className="w-4 h-4" />
-                Nuit (Sombre)
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-              Langue de l&apos;application
-            </label>
-            <select
-              value={profile.preferredLang}
-              onChange={(e) => setLanguage(e.target.value as Language)}
-              className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold"
-            >
-              <option value="fr">Français (Mali)</option>
-              <option value="bm">Bamanankan</option>
-              <option value="en">English</option>
-            </select>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-                Installer sur téléphone / PC
-              </p>
-              <p className="text-xs text-slate-500">
-                Fonctionne même sans connexion internet
-              </p>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                Thème d&apos;affichage
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTheme('daylight')}
+                  className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-[0.97] ${
+                    profile.theme === 'daylight'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Sun className="w-4 h-4" />
+                  Jour (Clair)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  className={`min-h-[42px] rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-all active:scale-[0.97] ${
+                    profile.theme === 'dark'
+                      ? 'bg-amber-400 text-slate-950 border-amber-400 shadow-sm'
+                      : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Moon className="w-4 h-4" />
+                  Nuit (Sombre)
+                </button>
+              </div>
             </div>
-            <PWAInstallButton showInstalledStatus />
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+                Langue de l&apos;application
+              </label>
+              <select
+                value={profile.preferredLang}
+                onChange={(e) => setLanguage(e.target.value as Language)}
+                className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold"
+              >
+                <option value="fr">Français (Mali)</option>
+                <option value="bm">Bamanankan</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                  Installer sur téléphone / PC
+                </p>
+                <p className="text-xs text-slate-500">
+                  Fonctionne même sans connexion internet
+                </p>
+              </div>
+              <PWAInstallButton showInstalledStatus />
+            </div>
+          </div>
+
+          {/* Security & Masked PIN Settings Card */}
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-slate-950 dark:text-white truncate">
+                    Sécurité &amp; Code d&apos;accès
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Code actif :{' '}
+                    <span className="font-mono tracking-widest text-slate-800 dark:text-slate-200 font-bold">
+                      {hasExistingPin ? '•'.repeat(profile.pinLength || 5) : 'Non défini'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {profile.pinEnabled && pinHash && (
+                <button
+                  type="button"
+                  onClick={lockApp}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap hover:bg-slate-100 dark:hover:bg-slate-700"
+                >
+                  <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>Verrouiller</span>
+                </button>
+              )}
+            </div>
+
+            {!canManagePins ? (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-300">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Seul le Patron (Admin) peut modifier le code de sécurité.</span>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Verrouiller l&apos;application au démarrage
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(profile.pinEnabled)}
+                      onChange={(e) => handleToggleLock('pinEnabled', e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600 dark:accent-amber-400 rounded cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Protéger l&apos;accès Patron et les paramètres
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(profile.adminPinEnabled)}
+                      onChange={(e) => handleToggleLock('adminPinEnabled', e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600 dark:accent-amber-400 rounded cursor-pointer"
+                    />
+                  </label>
+                </div>
+
+                <form onSubmit={handleUpdateSecurityPin} className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                      <KeyRound className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
+                      Modifier le code de sécurité
+                    </span>
+                    <span className="text-[11px] text-slate-500">4 à 8 chiffres (masqué)</span>
+                  </div>
+
+                  {hasExistingPin && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Code actuel
+                      </label>
+                      <input
+                        ref={currentPinInputRef}
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        autoComplete="off"
+                        value={currentPin}
+                        onChange={(e) => {
+                          setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                          setPinError(null);
+                        }}
+                        placeholder="•••••"
+                        className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Nouveau code
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        autoComplete="new-password"
+                        value={newPin}
+                        onChange={(e) => {
+                          setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                          setPinError(null);
+                        }}
+                        placeholder="•••••"
+                        className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Confirmer le code
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        autoComplete="new-password"
+                        value={confirmPin}
+                        onChange={(e) => {
+                          setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                          setPinError(null);
+                        }}
+                        placeholder="•••••"
+                        className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
+                      />
+                    </div>
+                  </div>
+
+                  {pinError && (
+                    <p className="text-xs font-bold text-red-700 dark:text-red-400">{pinError}</p>
+                  )}
+                  {pinSuccess && (
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{pinSuccess}</span>
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full min-h-[40px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-xs sm:text-sm transition-colors"
+                  >
+                    Enregistrer le nouveau code
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </div>
       </div>

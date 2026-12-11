@@ -23,6 +23,7 @@ import {
   PAYMENT_CHANNEL_LABELS_FR as CHANNEL_LABEL_FR,
 } from './i18n';
 import { generateReceiptQrDataUrl } from './qrCode';
+import { normalizeA4InvoiceDesign } from './invoiceDesigns';
 
 const pdfSafe = (text: string): string => String(text ?? '').replace(/[\u202f\u00a0]/g, ' ');
 
@@ -175,7 +176,146 @@ export async function generateReceiptPdf(
     return;
   }
 
-  // A4 Portrait (210mm x 297mm) with crisp high-contrast black-and-white print styling
+  // A4 Portrait (210mm x 297mm) styled according to shop.a4InvoiceDesign
+  const design = normalizeA4InvoiceDesign(shop.a4InvoiceDesign);
+  const isRoyal = design === 'royal_gold';
+  const isModern = design === 'modern_minimal';
+  const isOfficial = design === 'official_grid';
+
+  type Rgb = [number, number, number];
+  const palette: {
+    frameDraw: Rgb;
+    radius: number;
+    headerFill: Rgb;
+    headerSubtitle: Rgb;
+    headerTitle: Rgb;
+    headerMeta: Rgb;
+    badgeFill: Rgb;
+    badgeDraw: Rgb;
+    badgeText: Rgb;
+    receiptColor: Rgb;
+    dividerPrimary: Rgb;
+    cardFill: Rgb;
+    cardDraw: Rgb;
+    cardLabel: Rgb;
+    tableHeadFill: Rgb;
+    tableHeadText: Rgb;
+    tableDraw: Rgb;
+    totalRowFill: Rgb;
+    totalRowText: Rgb;
+    totalRowLabel: Rgb;
+    accentTileFill: Rgb;
+    accentTileLabel: Rgb;
+    accentTileVal: Rgb;
+    footerLine: Rgb;
+  } = isRoyal
+    ? {
+        frameDraw: [180, 83, 9],
+        radius: 2,
+        headerFill: [15, 23, 42],
+        headerSubtitle: [251, 191, 36],
+        headerTitle: [255, 255, 255],
+        headerMeta: [203, 213, 225],
+        badgeFill: [251, 191, 36],
+        badgeDraw: [251, 191, 36],
+        badgeText: [15, 23, 42],
+        receiptColor: [253, 230, 138],
+        dividerPrimary: [217, 119, 6],
+        cardFill: [255, 251, 235],
+        cardDraw: [245, 158, 11],
+        cardLabel: [146, 64, 14],
+        tableHeadFill: [254, 243, 199],
+        tableHeadText: [15, 23, 42],
+        tableDraw: [180, 83, 9],
+        totalRowFill: [15, 23, 42],
+        totalRowText: [255, 255, 255],
+        totalRowLabel: [252, 211, 77],
+        accentTileFill: [15, 23, 42],
+        accentTileLabel: [252, 211, 77],
+        accentTileVal: [255, 255, 255],
+        footerLine: [245, 158, 11],
+      }
+    : isModern
+    ? {
+        frameDraw: [203, 213, 225],
+        radius: 3,
+        headerFill: [238, 242, 255],
+        headerSubtitle: [67, 56, 202],
+        headerTitle: [15, 23, 42],
+        headerMeta: [51, 65, 85],
+        badgeFill: [79, 70, 229],
+        badgeDraw: [79, 70, 229],
+        badgeText: [255, 255, 255],
+        receiptColor: [30, 27, 75],
+        dividerPrimary: [199, 210, 254],
+        cardFill: [248, 250, 252],
+        cardDraw: [226, 232, 240],
+        cardLabel: [67, 56, 202],
+        tableHeadFill: [238, 242, 255],
+        tableHeadText: [30, 27, 75],
+        tableDraw: [79, 70, 229],
+        totalRowFill: [79, 70, 229],
+        totalRowText: [255, 255, 255],
+        totalRowLabel: [224, 231, 255],
+        accentTileFill: [79, 70, 229],
+        accentTileLabel: [224, 231, 255],
+        accentTileVal: [255, 255, 255],
+        footerLine: [199, 210, 254],
+      }
+    : isOfficial
+    ? {
+        frameDraw: [15, 23, 42],
+        radius: 0,
+        headerFill: [241, 245, 249],
+        headerSubtitle: [30, 41, 59],
+        headerTitle: [0, 0, 0],
+        headerMeta: [15, 23, 42],
+        badgeFill: [15, 23, 42],
+        badgeDraw: [15, 23, 42],
+        badgeText: [255, 255, 255],
+        receiptColor: [0, 0, 0],
+        dividerPrimary: [0, 0, 0],
+        cardFill: [255, 255, 255],
+        cardDraw: [15, 23, 42],
+        cardLabel: [15, 23, 42],
+        tableHeadFill: [15, 23, 42],
+        tableHeadText: [255, 255, 255],
+        tableDraw: [0, 0, 0],
+        totalRowFill: [15, 23, 42],
+        totalRowText: [255, 255, 255],
+        totalRowLabel: [255, 255, 255],
+        accentTileFill: [226, 232, 240],
+        accentTileLabel: [0, 0, 0],
+        accentTileVal: [0, 0, 0],
+        footerLine: [15, 23, 42],
+      }
+    : {
+        frameDraw: [0, 0, 0],
+        radius: 2,
+        headerFill: [255, 255, 255],
+        headerSubtitle: [0, 0, 0],
+        headerTitle: [0, 0, 0],
+        headerMeta: [0, 0, 0],
+        badgeFill: [255, 255, 255],
+        badgeDraw: [0, 0, 0],
+        badgeText: [0, 0, 0],
+        receiptColor: [0, 0, 0],
+        dividerPrimary: [0, 0, 0],
+        cardFill: [255, 255, 255],
+        cardDraw: [0, 0, 0],
+        cardLabel: [0, 0, 0],
+        tableHeadFill: [242, 242, 242],
+        tableHeadText: [0, 0, 0],
+        tableDraw: [0, 0, 0],
+        totalRowFill: [242, 242, 242],
+        totalRowText: [0, 0, 0],
+        totalRowLabel: [0, 0, 0],
+        accentTileFill: [242, 242, 242],
+        accentTileLabel: [0, 0, 0],
+        accentTileVal: [0, 0, 0],
+        footerLine: [0, 0, 0],
+      };
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = 210;
   const pageH = 297;
@@ -186,22 +326,55 @@ export async function generateReceiptPdf(
   const rightX = pageW - margin - pad; // 189mm
   const innerW = rightX - leftX; // 168mm
 
-  // Outer frame (pure black crisp border)
+  // Outer frame
   doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.55);
-  doc.roundedRect(margin, 12, contentW, pageH - 24, 2, 2, 'FD');
+  doc.setDrawColor(...palette.frameDraw);
+  doc.setLineWidth(isOfficial ? 0.8 : 0.55);
+  doc.roundedRect(margin, 12, contentW, pageH - 24, palette.radius, palette.radius, 'FD');
+  if (isOfficial) {
+    doc.setLineWidth(0.3);
+    doc.rect(margin + 1.4, 13.4, contentW - 2.8, pageH - 26.8);
+  }
 
-  // Top solid black bar (clean thin rule, avoids ink bleeding)
-  doc.setFillColor(0, 0, 0);
-  doc.rect(margin, 12, contentW, 2.4, 'F');
+  // Header background band (for royal_gold, modern_minimal, official_grid)
+  const headerBandTop = 12;
+  const headerBandH = isOfficial ? 42.5 : 38;
+  if (isRoyal || isModern || isOfficial) {
+    doc.setFillColor(...palette.headerFill);
+    doc.rect(
+      margin + (isOfficial ? 1.4 : 0.2),
+      headerBandTop + (isOfficial ? 1.4 : 0.2),
+      contentW - (isOfficial ? 2.8 : 0.4),
+      headerBandH,
+      'F'
+    );
+  }
+
+  // Top accent bar / official banner
+  if (isOfficial) {
+    doc.setFillColor(15, 23, 42);
+    doc.rect(margin + 1.4, 13.4, contentW - 2.8, 5.2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(255, 255, 255);
+    doc.text("BORDEREAU OFFICIEL DE NÉGOCE D'OR", pageW / 2, 17, { align: 'center' });
+  } else {
+    doc.setFillColor(...(isRoyal ? ([245, 158, 11] as Rgb) : isModern ? ([79, 70, 229] as Rgb) : ([0, 0, 0] as Rgb)));
+    doc.rect(margin, 12, contentW, 2.5, 'F');
+  }
+
+  const contentStartY = isOfficial ? 22.5 : 21;
 
   // Company logo
   const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
   if (logoSrc) {
     try {
       const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-      doc.addImage(logoSrc, fmt, leftX, 21, 18, 18);
+      if (isRoyal) {
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(leftX - 0.8, contentStartY - 0.8, 19.6, 19.6, 1.8, 1.8, 'F');
+      }
+      doc.addImage(logoSrc, fmt, leftX, contentStartY, 18, 18);
     } catch {
       // Skip malformed image silently
     }
@@ -212,18 +385,18 @@ export async function generateReceiptPdf(
   const shopTextMaxW = 86;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(0, 0, 0);
-  doc.text("COMPTOIR D'OR & NÉGOCE DE MÉTAUX PRÉCIEUX", headerTextX, 24);
+  doc.setTextColor(...palette.headerSubtitle);
+  doc.text("COMPTOIR D'OR & NÉGOCE DE MÉTAUX PRÉCIEUX", headerTextX, contentStartY + 3);
 
   doc.setFontSize(14.5);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.headerTitle);
   const shopNameLines = (doc.splitTextToSize(pdfSafe(shop.name.toUpperCase()), shopTextMaxW) as string[]).slice(0, 2);
-  doc.text(shopNameLines, headerTextX, 30);
+  doc.text(shopNameLines, headerTextX, contentStartY + 9);
 
-  let infoY = 30 + shopNameLines.length * 5.4;
+  let infoY = contentStartY + 9 + shopNameLines.length * 5.4;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.headerMeta);
   if (shop.address) {
     const addrLines = (doc.splitTextToSize(pdfSafe(shop.address), shopTextMaxW) as string[]).slice(0, 2);
     doc.text(addrLines, headerTextX, infoY);
@@ -235,28 +408,28 @@ export async function generateReceiptPdf(
     infoY += 4.2;
   }
 
-  // Right-side document identity card (outlined crisp black-on-white badge)
+  // Right-side document identity card
   const docBadgeW = 54;
   const docBadgeX = rightX - docBadgeW;
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
+  doc.setFillColor(...palette.badgeFill);
+  doc.setDrawColor(...palette.badgeDraw);
   doc.setLineWidth(0.6);
-  doc.roundedRect(docBadgeX, 20.5, docBadgeW, 8.5, 1.5, 1.5, 'FD');
+  doc.roundedRect(docBadgeX, contentStartY - 0.5, docBadgeW, 8.5, palette.radius ? 1.5 : 0, palette.radius ? 1.5 : 0, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  doc.setTextColor(0, 0, 0);
-  doc.text(isBuy ? "BORDEREAU D'ACHAT" : 'FACTURE DE VENTE', rightX - docBadgeW / 2, 26.1, {
+  doc.setTextColor(...palette.badgeText);
+  doc.text(isBuy ? "BORDEREAU D'ACHAT" : 'FACTURE DE VENTE', rightX - docBadgeW / 2, contentStartY + 5.1, {
     align: 'center',
   });
 
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.receiptColor);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text(pdfSafe(tx.receiptNumber), rightX, 35.5, { align: 'right' });
+  doc.text(pdfSafe(tx.receiptNumber), rightX, contentStartY + 14.5, { align: 'right' });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.headerMeta);
   const dateStr = new Date(tx.txDate).toLocaleString('fr-FR', {
     day: '2-digit',
     month: '2-digit',
@@ -264,7 +437,7 @@ export async function generateReceiptPdf(
     hour: '2-digit',
     minute: '2-digit',
   });
-  doc.text(pdfSafe(`Émis le ${dateStr}`), rightX, 40.5, { align: 'right' });
+  doc.text(pdfSafe(`Émis le ${dateStr}`), rightX, contentStartY + 19.5, { align: 'right' });
 
   const statusText =
     tx.status === 'cancelled'
@@ -274,16 +447,18 @@ export async function generateReceiptPdf(
       : 'SOLDÉ';
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(0, 0, 0);
-  doc.text(`Statut : ${statusText}`, rightX, 45.4, { align: 'right' });
+  doc.setTextColor(...palette.headerTitle);
+  doc.text(`Statut : ${statusText}`, rightX, contentStartY + 24.4, { align: 'right' });
 
-  // Crisp double black header divider
-  const headerBottomY = Math.max(infoY + 2, 49.5);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.7);
-  doc.line(leftX, headerBottomY, rightX, headerBottomY);
-  doc.setLineWidth(0.25);
-  doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
+  // Header divider
+  const headerBottomY = Math.max(infoY + 2, headerBandTop + headerBandH + 1);
+  doc.setDrawColor(...palette.dividerPrimary);
+  doc.setLineWidth(isRoyal ? 1.0 : 0.7);
+  doc.line(isRoyal || isModern || isOfficial ? margin + 1.4 : leftX, headerBottomY, isRoyal || isModern || isOfficial ? pageW - margin - 1.4 : rightX, headerBottomY);
+  if (!isRoyal && !isModern) {
+    doc.setLineWidth(0.25);
+    doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
+  }
 
   // Two-column structured metadata cards (Party Details & Operation Details)
   const cardsY = headerBottomY + 5;
@@ -299,16 +474,17 @@ export async function generateReceiptPdf(
     cardW - 8
   ) as string[];
   const cardH = Math.max(25, 14 + leftCardLines.length * 4.6 + clientLines.length * 4.4);
+  const cardRadius = isOfficial ? 0 : isModern ? 2.5 : 1.5;
 
   // Left card: Tiers (Client / Orpailleur)
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.45);
-  doc.roundedRect(leftX, cardsY, cardW, cardH, 1.5, 1.5, 'FD');
+  doc.setFillColor(...palette.cardFill);
+  doc.setDrawColor(...palette.cardDraw);
+  doc.setLineWidth(isOfficial ? 0.55 : 0.45);
+  doc.roundedRect(leftX, cardsY, cardW, cardH, cardRadius, cardRadius, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.8);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.cardLabel);
   doc.text(isBuy ? 'FOURNISSEUR / ORPAILLEUR' : 'CLIENT / ACHETEUR', leftX + 4, cardsY + 5.6);
 
   doc.setFont('helvetica', 'bold');
@@ -328,14 +504,14 @@ export async function generateReceiptPdf(
 
   // Right card: Operation References
   const rightCardX = leftX + cardW + colGap;
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.45);
-  doc.roundedRect(rightCardX, cardsY, cardW, cardH, 1.5, 1.5, 'FD');
+  doc.setFillColor(...palette.cardFill);
+  doc.setDrawColor(...palette.cardDraw);
+  doc.setLineWidth(isOfficial ? 0.55 : 0.45);
+  doc.roundedRect(rightCardX, cardsY, cardW, cardH, cardRadius, cardRadius, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.8);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.cardLabel);
   doc.text("RÉFÉRENCES DE L'OPÉRATION", rightCardX + 4, cardsY + 5.6);
 
   const metaPairs: [string, string][] = [
@@ -347,22 +523,28 @@ export async function generateReceiptPdf(
   for (const [label, val] of metaPairs) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
-    doc.setTextColor(0, 0, 0);
+    doc.setTextColor(51, 65, 85);
     doc.text(label, rightCardX + 4, my);
     doc.setFont('helvetica', 'bold');
+    doc.setTextColor(0, 0, 0);
     doc.text(pdfSafe(val), rightCardX + cardW - 4, my, { align: 'right' });
     my += 4.7;
   }
 
-  // Spacious 5-column Valuation Table (outlined crisp black header & grid for B&W clarity)
+  // Spacious 5-column Valuation Table
   let y = cardsY + cardH + 6;
-  doc.setFillColor(242, 242, 242);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.5);
-  doc.rect(leftX, y, innerW, 9.5, 'FD');
+  doc.setFillColor(...palette.tableHeadFill);
+  doc.setDrawColor(...palette.tableDraw);
+  doc.setLineWidth(isModern ? 0.6 : 0.5);
+  if (isModern) {
+    doc.rect(leftX, y, innerW, 9.5, 'F');
+    doc.line(leftX, y, rightX, y);
+  } else {
+    doc.rect(leftX, y, innerW, 9.5, 'FD');
+  }
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.tableHeadText);
   doc.text('DÉSIGNATION & TITRE', leftX + 3.5, y + 6.2);
   doc.text('POIDS BRUT', leftX + 76, y + 6.2, { align: 'right' });
   doc.text('BASE 24K (/g)', leftX + 103, y + 6.2, { align: 'right' });
@@ -371,15 +553,21 @@ export async function generateReceiptPdf(
 
   y += 9.5;
   doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.45);
-  doc.rect(leftX, y, innerW, 19, 'FD');
-  // Column dividers inside table
-  doc.setLineWidth(0.3);
-  doc.line(leftX + 56, y - 9.5, leftX + 56, y + 19);
-  doc.line(leftX + 79, y - 9.5, leftX + 79, y + 19);
-  doc.line(leftX + 106, y - 9.5, leftX + 106, y + 19);
-  doc.line(leftX + 133, y - 9.5, leftX + 133, y + 19);
+  doc.setDrawColor(...palette.tableDraw);
+  doc.setLineWidth(isModern ? 0.6 : 0.45);
+  if (isModern) {
+    doc.rect(leftX, y, innerW, 19, 'F');
+    doc.line(leftX, y, rightX, y);
+    doc.line(leftX, y + 19, rightX, y + 19);
+  } else {
+    doc.rect(leftX, y, innerW, 19, 'FD');
+    // Column dividers inside table
+    doc.setLineWidth(0.3);
+    doc.line(leftX + 56, y - 9.5, leftX + 56, y + 19);
+    doc.line(leftX + 79, y - 9.5, leftX + 79, y + 19);
+    doc.line(leftX + 106, y - 9.5, leftX + 106, y + 19);
+    doc.line(leftX + 133, y - 9.5, leftX + 133, y + 19);
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
@@ -388,7 +576,7 @@ export async function generateReceiptPdf(
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(51, 65, 85);
   doc.text(
     pdfSafe(`Titre : ${caratDisplay.toFixed(1).replace('.', ',')} K (${tx.purityThousandths}‰)`),
     leftX + 3.5,
@@ -408,7 +596,7 @@ export async function generateReceiptPdf(
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...(isModern ? ([67, 56, 202] as Rgb) : isRoyal ? ([120, 53, 15] as Rgb) : ([0, 0, 0] as Rgb)));
   doc.text(pdfSafe(formatXof(tx.totalXof)), rightX - 3.5, y + 10.6, { align: 'right' });
 
   // Technical Assay Strip (4 equal tiles inside innerW)
@@ -437,19 +625,25 @@ export async function generateReceiptPdf(
 
   assayItems.forEach((item, idx) => {
     const txX = leftX + idx * (tileW + assayGap);
-    doc.setFillColor(item.accent ? 242 : 255, item.accent ? 242 : 255, item.accent ? 242 : 255);
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineWidth(item.accent ? 0.6 : 0.4);
-    doc.roundedRect(txX, y, tileW, 15.5, 1.5, 1.5, 'FD');
+    if (item.accent) {
+      doc.setFillColor(...palette.accentTileFill);
+      doc.setDrawColor(...(isRoyal ? ([245, 158, 11] as Rgb) : palette.tableDraw));
+      doc.setLineWidth(0.6);
+    } else {
+      doc.setFillColor(...palette.cardFill);
+      doc.setDrawColor(...palette.cardDraw);
+      doc.setLineWidth(0.4);
+    }
+    doc.roundedRect(txX, y, tileW, 15.5, cardRadius, cardRadius, 'FD');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.4);
-    doc.setTextColor(0, 0, 0);
+    doc.setTextColor(...(item.accent ? palette.accentTileLabel : ([51, 65, 85] as Rgb)));
     doc.text(item.label, txX + 3, y + 5.5);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.8);
-    doc.setTextColor(0, 0, 0);
+    doc.setTextColor(...(item.accent ? palette.accentTileVal : ([0, 0, 0] as Rgb)));
     doc.text(pdfSafe(item.value), txX + 3, y + 11.8);
   });
 
@@ -464,13 +658,13 @@ export async function generateReceiptPdf(
   const wordsLines = (doc.splitTextToSize(amountWordsText, wordsBoxW - 7) as string[]).slice(0, 3);
   const wordsBoxH = 11 + wordsLines.length * 4.8;
 
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
+  doc.setFillColor(...palette.cardFill);
+  doc.setDrawColor(...palette.cardDraw);
   doc.setLineWidth(0.5);
-  doc.roundedRect(leftX, y, wordsBoxW, wordsBoxH, 1.5, 1.5, 'FD');
+  doc.roundedRect(leftX, y, wordsBoxW, wordsBoxH, cardRadius, cardRadius, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.cardLabel);
   doc.text(
     isBuy
       ? 'Arrêté le présent bordereau à la somme de :'
@@ -512,9 +706,9 @@ export async function generateReceiptPdf(
     const noteLines = (doc.splitTextToSize(pdfSafe(tx.notes), wordsBoxW - 7) as string[]).slice(0, 4);
     const noteBoxH = 9.5 + noteLines.length * 4.2;
     doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(0, 0, 0);
+    doc.setDrawColor(...palette.cardDraw);
     doc.setLineWidth(0.4);
-    doc.roundedRect(leftX, leftSectionY, wordsBoxW, noteBoxH, 1.5, 1.5, 'FD');
+    doc.roundedRect(leftX, leftSectionY, wordsBoxW, noteBoxH, cardRadius, cardRadius, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(0, 0, 0);
@@ -530,20 +724,20 @@ export async function generateReceiptPdf(
   const paidStr = pdfSafe(formatXof(tx.paidXof));
   const remainStr = pdfSafe(formatXof(tx.remainingXof));
 
-  doc.setFillColor(242, 242, 242);
-  doc.setDrawColor(0, 0, 0);
+  doc.setFillColor(...palette.totalRowFill);
+  doc.setDrawColor(...palette.tableDraw);
   doc.setLineWidth(0.6);
   doc.rect(totalsX, y, totalsW, 13, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.totalRowLabel);
   doc.text(isBuy ? 'NET À PAYER' : 'TOTAL FACTURE', totalsX + 3.5, y + 8.2);
   doc.setFontSize(totalStr.length > 14 ? 10.5 : 12);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(...palette.totalRowText);
   doc.text(totalStr, rightX - 3.5, y + 8.4, { align: 'right' });
 
   doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(0, 0, 0);
+  doc.setDrawColor(...palette.cardDraw);
   doc.setLineWidth(0.45);
   doc.rect(totalsX, y + 13, totalsW, 10.5, 'FD');
   doc.setFont('helvetica', 'bold');
@@ -589,10 +783,10 @@ export async function generateReceiptPdf(
       const qrSize = 20;
       const qrX = rightX - qrSize;
       const qrY = 201;
-      doc.setDrawColor(0, 0, 0);
+      doc.setDrawColor(...palette.tableDraw);
       doc.setLineWidth(0.35);
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, 1, 1, 'FD');
+      doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, isOfficial ? 0 : 1, isOfficial ? 0 : 1, 'FD');
       doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.2);
@@ -609,16 +803,20 @@ export async function generateReceiptPdf(
   // Signature Boxes anchored cleanly near bottom of A4
   const sigY = 225;
   const sigBoxW = (innerW - 10) / 2;
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.45);
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(leftX, sigY, sigBoxW, 38, 1.5, 1.5, 'FD');
-  doc.roundedRect(rightX - sigBoxW, sigY, sigBoxW, 38, 1.5, 1.5, 'FD');
+  doc.setDrawColor(...palette.cardDraw);
+  doc.setLineWidth(isOfficial ? 0.55 : 0.45);
+  doc.setFillColor(isRoyal ? 255 : 255, isRoyal ? 252 : 255, isRoyal ? 245 : 255);
+  doc.roundedRect(leftX, sigY, sigBoxW, 38, cardRadius, cardRadius, 'FD');
+  doc.roundedRect(rightX - sigBoxW, sigY, sigBoxW, 38, cardRadius, cardRadius, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(0, 0, 0);
-  doc.text('CACHET & SIGNATURE DU COMPTOIR', leftX + 4, sigY + 6.5);
+  doc.text(
+    isOfficial ? 'VISA & CACHET DU COMPTOIR' : 'CACHET & SIGNATURE DU COMPTOIR',
+    leftX + 4,
+    sigY + 6.5
+  );
   doc.text(
     isBuy ? 'SIGNATURE DU FOURNISSEUR / ORPAILLEUR' : 'SIGNATURE DU CLIENT (LU ET APPROUVÉ)',
     rightX - 4,
@@ -640,7 +838,7 @@ export async function generateReceiptPdf(
   doc.text(pdfSafe(tx.clientName.slice(0, 34)), rightX - 4, sigY + 34.5, { align: 'right' });
 
   // Official Footer inside outer frame
-  doc.setDrawColor(0, 0, 0);
+  doc.setDrawColor(...palette.footerLine);
   doc.setLineWidth(0.45);
   doc.line(leftX, 270, rightX, 270);
   doc.setFont('helvetica', 'bold');

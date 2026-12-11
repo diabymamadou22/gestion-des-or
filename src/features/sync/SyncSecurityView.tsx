@@ -61,6 +61,7 @@ export function SyncSecurityView() {
   const canManageTeam = hasPermission(profile.role, 'canManageTeamAndPins');
   const [showAudit, setShowAudit] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [confirmLoadDemo, setConfirmLoadDemo] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [connectingCloud, setConnectingCloud] = useState(false);
@@ -456,19 +457,46 @@ export function SyncSecurityView() {
             </label>
           )}
 
-          {canManageSync && (
-            <button
-              type="button"
-              onClick={() => {
-                loadMaliDemoData();
-                setNotice('Jeu de démonstration Mali chargé.');
-              }}
-              className="min-h-[40px] px-3.5 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/50 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap hover:bg-indigo-100/70 dark:hover:bg-amber-400/20"
-            >
-              <Database className="w-4 h-4" />
-              Charger des exemples
-            </button>
-          )}
+          {canManageSync &&
+            (confirmLoadDemo ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmLoadDemo(false)}
+                  className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold whitespace-nowrap"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    loadMaliDemoData();
+                    setConfirmLoadDemo(false);
+                    setNotice('Jeu de démonstration Mali chargé.');
+                  }}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-amber-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Database className="w-4 h-4" />
+                  Confirmer exemples
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (transactionsCount > 0 || clientsCount > 0 || expensesCount > 0) {
+                    setConfirmLoadDemo(true);
+                  } else {
+                    loadMaliDemoData();
+                    setNotice('Jeu de démonstration Mali chargé.');
+                  }
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/50 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap hover:bg-indigo-100/70 dark:hover:bg-amber-400/20"
+              >
+                <Database className="w-4 h-4" />
+                Charger des exemples
+              </button>
+            ))}
 
           {canManageSync &&
             (confirmClearAll ? (

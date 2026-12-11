@@ -28,12 +28,27 @@ import type {
   UserProfile,
   WeighingLotRow,
 } from '../types/domain';
+import { hashPinSalted } from '../utils/cryptoPin';
+import { normalizeA4InvoiceDesign } from '../utils/invoiceDesigns';
 import { normalizeUserRole } from '../utils/roles';
-import { mergeLastWriteWins } from '../utils/syncMerge';
+import {
+  isUntouchedDefaultSnapshot,
+  mergeLastWriteWins,
+  mergeShopConfig,
+  mergeSnapshotsNonDestructive,
+  normalizeAndMigrateSnapshot,
+  type SnapshotDataShape,
+} from '../utils/syncMerge';
 
-export { mergeLastWriteWins };
+export {
+  isUntouchedDefaultSnapshot,
+  mergeLastWriteWins,
+  mergeShopConfig,
+  mergeSnapshotsNonDestructive,
+  normalizeAndMigrateSnapshot,
+};
 
-export interface LocalDatabaseSnapshot {
+export interface LocalDatabaseSnapshot extends SnapshotDataShape {
   profile: UserProfile;
   shop: ShopConfig;
   transactions: GoldTransaction[];
@@ -51,12 +66,26 @@ export interface LocalDatabaseSnapshot {
   pinHash?: string;
   adminPinHash?: string;
   lastSyncedAt?: string;
+  shopLocalUpdatedAt?: number;
+  schemaVersion?: number;
 }
 
 const STORAGE_KEY = 'sanugold_mali_local_db_v1';
 const IDB_NAME = 'sanugold_mali_idb_v1';
 const IDB_STORE = 'snapshot';
 const IDB_KEY = 'main';
+
+let idbHydrationComplete = false;
+let pendingIdbWrite: LocalDatabaseSnapshot | null = null;
+
+export function markIdbHydrationComplete(snapshotToFlush?: LocalDatabaseSnapshot): void {
+  idbHydrationComplete = true;
+  const target = snapshotToFlush ?? pendingIdbWrite;
+  pendingIdbWrite = null;
+  if (target) {
+    void saveSnapshotToIndexedDb(target);
+  }
+}
 
 function openIdb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -88,7 +117,7 @@ export async function loadSnapshotFromIndexedDb(): Promise<LocalDatabaseSnapshot
       req.onsuccess = () => {
         const val = req.result as LocalDatabaseSnapshot | undefined;
         if (val && val.shop && val.profile) {
-          resolve(val);
+          resolve(normalizeAndMigrateSnapshot(val, createDefaultSnapshot));
         } else {
           resolve(null);
         }
@@ -101,6 +130,10 @@ export async function loadSnapshotFromIndexedDb(): Promise<LocalDatabaseSnapshot
 }
 
 export async function saveSnapshotToIndexedDb(snapshot: LocalDatabaseSnapshot): Promise<void> {
+  if (!idbHydrationComplete) {
+    pendingIdbWrite = snapshot;
+    return;
+  }
   const dbInst = await openIdb();
   if (!dbInst) return;
   return new Promise((resolve) => {
@@ -127,6 +160,7 @@ function createQuotaSafeCopy(snapshot: LocalDatabaseSnapshot): LocalDatabaseSnap
 export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patron Comptoir'): LocalDatabaseSnapshot {
   const shopId = uid === 'local_patron' ? 'shop_local_mali' : `shop_${uid}`;
   const nowIso = new Date().toISOString();
+  const defaultPinHash = hashPinSalted('00223');
   return {
     profile: {
       uid,
@@ -135,8 +169,11 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
       shopId,
       preferredLang: 'fr',
       theme: 'daylight',
-      pinEnabled: false,
-      adminPinEnabled: false,
+      pinEnabled: true,
+      adminPinEnabled: true,
+      pinLength: 5,
+      adminPinLength: 5,
+      pinConfigured: true,
     },
     shop: {
       id: shopId,
@@ -157,6 +194,7 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
       defaultCurrency: 'XOF',
       defaultUnit: 'g',
       printFormat: 'a4',
+      a4InvoiceDesign: 'classic',
       lossPercent: 0,
       buyPrice24kXof: 0,
       sellPrice24kXof: 0,
@@ -178,7 +216,11 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
     rateHistory: [],
     auditLogs: [],
     converterHistory: [],
+    weighingRows: [],
     syncQueue: [],
+    pinHash: defaultPinHash,
+    adminPinHash: defaultPinHash,
+    schemaVersion: 2,
   };
 }
 
@@ -187,40 +229,41 @@ export class LocalRepository {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createDefaultSnapshot();
-      const parsed = JSON.parse(raw) as LocalDatabaseSnapshot;
-      if (!parsed.shop || !parsed.profile) return createDefaultSnapshot();
-      return {
-        ...parsed,
-        profile: {
-          ...parsed.profile,
-          role: normalizeUserRole(parsed.profile.role),
-        },
-        shop: {
-          ...parsed.shop,
-          teamMembers: (parsed.shop.teamMembers || []).map((m) => ({
-            ...m,
-            role: normalizeUserRole(m.role),
-          })),
-        },
-        cashAdjustments: parsed.cashAdjustments || [],
-        supplyItems: parsed.supplyItems || [],
-        smeltingLots: parsed.smeltingLots || [],
-      };
+      const parsed = JSON.parse(raw) as unknown;
+      return normalizeAndMigrateSnapshot(parsed, createDefaultSnapshot);
     } catch {
       return createDefaultSnapshot();
     }
   }
 
-  save(snapshot: LocalDatabaseSnapshot): { quotaFallbackUsed: boolean } {
-    // Sauvegarde haute capacité asynchrone dans IndexedDB
-    void saveSnapshotToIndexedDb(snapshot);
+  save(
+    snapshot: LocalDatabaseSnapshot,
+    options?: { allowOverwriteWithEmpty?: boolean }
+  ): { quotaFallbackUsed: boolean } {
+    const normalized = normalizeAndMigrateSnapshot(snapshot, createDefaultSnapshot);
+    if (!options?.allowOverwriteWithEmpty && isUntouchedDefaultSnapshot(normalized)) {
+      try {
+        const existingRaw = localStorage.getItem(STORAGE_KEY);
+        if (existingRaw) {
+          const existing = normalizeAndMigrateSnapshot(JSON.parse(existingRaw), createDefaultSnapshot);
+          if (!isUntouchedDefaultSnapshot(existing)) {
+            return { quotaFallbackUsed: false };
+          }
+        }
+      } catch {
+        // Ignore parse failures
+      }
+    }
+
+    // Sauvegarde haute capacité asynchrone dans IndexedDB (protégée jusqu'à hydratation initiale)
+    void saveSnapshotToIndexedDb(normalized);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
       return { quotaFallbackUsed: false };
     } catch {
       try {
         // Si localStorage approche 5 Mo (beaucoup de photos), on allège la copie synchrone ; IndexedDB garde 100% des photos
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(createQuotaSafeCopy(snapshot)));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(createQuotaSafeCopy(normalized)));
         return { quotaFallbackUsed: true };
       } catch (err) {
         console.error('Local storage quota exceeded:', err);
@@ -238,23 +281,7 @@ export class LocalRepository {
     if (!parsed.shop || !parsed.profile || !Array.isArray(parsed.transactions)) {
       throw new Error('Fichier de sauvegarde invalide');
     }
-    return {
-      ...parsed,
-      profile: {
-        ...parsed.profile,
-        role: normalizeUserRole(parsed.profile.role),
-      },
-      shop: {
-        ...parsed.shop,
-        teamMembers: (parsed.shop.teamMembers || []).map((m) => ({
-          ...m,
-          role: normalizeUserRole(m.role),
-        })),
-      },
-      cashAdjustments: parsed.cashAdjustments || [],
-      supplyItems: parsed.supplyItems || [],
-      smeltingLots: parsed.smeltingLots || [],
-    };
+    return normalizeAndMigrateSnapshot(parsed, createDefaultSnapshot);
   }
 }
 
@@ -318,6 +345,7 @@ export async function syncQueueItemToFirestore(
       defaultCurrency: s.defaultCurrency,
       defaultUnit: s.defaultUnit,
       printFormat: s.printFormat || 'a4',
+      a4InvoiceDesign: normalizeA4InvoiceDesign(s.a4InvoiceDesign),
       lossPercent: s.lossPercent,
       buyPrice24kXof: s.buyPrice24kXof,
       sellPrice24kXof: s.sellPrice24kXof,
@@ -508,6 +536,9 @@ export async function pullShopDataFromFirestore(
         defaultCurrency: (shopData.defaultCurrency as ShopConfig['defaultCurrency']) || 'XOF',
         defaultUnit: (shopData.defaultUnit as ShopConfig['defaultUnit']) || 'g',
         printFormat: (shopData.printFormat as ShopConfig['printFormat']) || 'a4',
+        a4InvoiceDesign: normalizeA4InvoiceDesign(
+          typeof shopData.a4InvoiceDesign === 'string' ? shopData.a4InvoiceDesign : undefined
+        ),
         lossPercent: Number(shopData.lossPercent ?? 0),
         buyPrice24kXof: Number(shopData.buyPrice24kXof ?? 0),
         sellPrice24kXof: Number(shopData.sellPrice24kXof ?? 0),

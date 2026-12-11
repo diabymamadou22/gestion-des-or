@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import { create } from 'zustand';
 import type {
+  A4InvoiceDesign,
   AuditLog,
   CashAdjustment,
   CashExpense,
@@ -26,13 +27,18 @@ import type {
   UserRole,
   WeighingLotRow,
 } from '../types/domain';
+import { normalizeA4InvoiceDesign } from '../utils/invoiceDesigns';
 import {
   createDefaultSnapshot,
+  isUntouchedDefaultSnapshot,
   loadSnapshotFromIndexedDb,
   localRepo,
+  markIdbHydrationComplete,
   mergeLastWriteWins,
+  mergeShopConfig,
+  mergeSnapshotsNonDestructive,
+  normalizeAndMigrateSnapshot,
   pullShopDataFromFirestore,
-  saveSnapshotToIndexedDb,
   syncQueueItemToFirestore,
   verifyRemoteShopAccess,
   type LocalDatabaseSnapshot,
@@ -81,6 +87,7 @@ interface AppState extends LocalDatabaseSnapshot {
   setEditingTransaction: (tx: GoldTransaction | null) => void;
   triggerDirectPrint: (tx: GoldTransaction, format?: PrintFormat) => void;
   setPrintFormat: (format: PrintFormat) => void;
+  setA4InvoiceDesign: (design: A4InvoiceDesign) => void;
   clearPrintTransaction: () => void;
   setTheme: (theme: ThemeMode) => void;
   setLanguage: (lang: Language) => void;
@@ -100,6 +107,12 @@ interface AppState extends LocalDatabaseSnapshot {
   lockApp: () => void;
   setAdminPinCode: (pin: string | null) => void;
   verifyAdminPin: (pin: string) => boolean;
+  verifySecurityPin: (pin: string) => boolean;
+  updateSecurityPin: (params: {
+    newPin?: string | null;
+    pinEnabled?: boolean;
+    adminPinEnabled?: boolean;
+  }) => void;
 
   // Business Mutations (Offline-first + Queue)
   updateShopSettings: (partial: Partial<ShopConfig>) => void;
@@ -293,11 +306,15 @@ function applyThemeToDom(theme: ThemeMode) {
 
 applyThemeToDom(initialLocal.profile.theme);
 
-let hasLocalActivitySinceBoot = false;
+const deletedEntityKeysSinceBoot = new Set<string>();
+let explicitResetSinceBoot = false;
 
-function persistState(state: AppState): boolean {
-  hasLocalActivitySinceBoot = true;
-  const result = localRepo.save({
+function markEntityDeletedSinceBoot(col: string, id: string): void {
+  deletedEntityKeysSinceBoot.add(`${col}:${id}`);
+}
+
+function extractSnapshot(state: AppState): LocalDatabaseSnapshot {
+  return {
     profile: state.profile,
     shop: state.shop,
     transactions: state.transactions,
@@ -315,7 +332,16 @@ function persistState(state: AppState): boolean {
     pinHash: state.pinHash,
     adminPinHash: state.adminPinHash,
     lastSyncedAt: state.lastSyncedAt,
-  });
+    shopLocalUpdatedAt: state.shopLocalUpdatedAt,
+    schemaVersion: 2,
+  };
+}
+
+function persistState(
+  state: AppState,
+  options?: { allowOverwriteWithEmpty?: boolean }
+): boolean {
+  const result = localRepo.save(extractSnapshot(state), options);
   return result.quotaFallbackUsed;
 }
 
@@ -380,6 +406,30 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...state,
         printFormat,
         shop: { ...state.shop, printFormat },
+        shopLocalUpdatedAt: Date.now(),
+      };
+      persistState(next);
+      return next;
+    }),
+  setA4InvoiceDesign: (design) =>
+    set((state) => {
+      const a4InvoiceDesign = normalizeA4InvoiceDesign(design);
+      const updatedShop: ShopConfig = { ...state.shop, a4InvoiceDesign };
+      const queue = hasPermission(state.profile.role, 'canManageShop')
+        ? enqueueSync(
+            state.syncQueue,
+            'shop',
+            updatedShop.id,
+            updatedShop as unknown as Record<string, unknown>,
+            'upsert',
+            updatedShop.ownerId
+          )
+        : state.syncQueue;
+      const next: AppState = {
+        ...state,
+        shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
+        syncQueue: queue,
       };
       persistState(next);
       return next;
@@ -504,7 +554,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       );
 
       let queue = state.syncQueue;
-      if (wasLocalOnly && auth.currentUser) {
+      const hasLocalDataToPush = !isUntouchedDefaultSnapshot(extractSnapshot(state));
+      if (wasLocalOnly && auth.currentUser && hasLocalDataToPush) {
         queue = enqueueSync(queue, 'shop', updatedShop.id, updatedShop as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
         for (const tx of transactions) {
           queue = enqueueSync(queue, 'transactions', tx.id, tx as unknown as Record<string, unknown>, 'upsert', resolvedOwnerId);
@@ -624,11 +675,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   setPinCode: (pin) => {
     set((state) => {
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
-      const pinHash = pin ? hashPinSalted(pin) : undefined;
-      const next = {
+      const clean = pin ? pin.replace(/\D/g, '').slice(0, 8) : null;
+      const pinHash = clean ? hashPinSalted(clean) : undefined;
+      const next: AppState = {
         ...state,
         pinHash,
-        profile: { ...state.profile, pinEnabled: Boolean(pin) },
+        profile: {
+          ...state.profile,
+          pinEnabled: Boolean(clean),
+          pinLength: clean ? clean.length : undefined,
+          pinConfigured: true,
+          pinUpdatedAt: Date.now(),
+        },
       };
       persistState(next);
       return next;
@@ -638,7 +696,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   unlockWithPin: (pin) => {
     const state = get();
     if (!state.pinHash || verifyPinHash(pin, state.pinHash)) {
-      hasLocalActivitySinceBoot = true;
       set({ isLocked: false });
       return true;
     }
@@ -648,7 +705,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   lockApp: () => {
     const state = get();
     if (state.profile.pinEnabled && state.pinHash) {
-      hasLocalActivitySinceBoot = true;
       set({ isLocked: true });
     }
   },
@@ -656,11 +712,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   setAdminPinCode: (pin) => {
     set((state) => {
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
-      const adminPinHash = pin ? hashPinSalted(pin) : undefined;
-      const next = {
+      const clean = pin ? pin.replace(/\D/g, '').slice(0, 8) : null;
+      const adminPinHash = clean ? hashPinSalted(clean) : undefined;
+      const next: AppState = {
         ...state,
         adminPinHash,
-        profile: { ...state.profile, adminPinEnabled: Boolean(pin) },
+        profile: {
+          ...state.profile,
+          adminPinEnabled: Boolean(clean),
+          adminPinLength: clean ? clean.length : undefined,
+          pinConfigured: true,
+          pinUpdatedAt: Date.now(),
+        },
       };
       persistState(next);
       return next;
@@ -669,8 +732,85 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   verifyAdminPin: (pin) => {
     const state = get();
-    if (!state.adminPinHash) return true;
-    return verifyPinHash(pin, state.adminPinHash);
+    const targetHash = state.adminPinHash || state.pinHash;
+    if (!targetHash) return true;
+    return verifyPinHash(pin, targetHash);
+  },
+
+  verifySecurityPin: (pin) => {
+    const state = get();
+    if (!state.pinHash && !state.adminPinHash) return true;
+    if (state.pinHash && verifyPinHash(pin, state.pinHash)) return true;
+    if (state.adminPinHash && verifyPinHash(pin, state.adminPinHash)) return true;
+    return false;
+  },
+
+  updateSecurityPin: ({ newPin, pinEnabled, adminPinEnabled }) => {
+    set((state) => {
+      if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
+      const clean = newPin !== undefined ? (newPin ? newPin.replace(/\D/g, '').slice(0, 8) : null) : undefined;
+      let nextPinHash = state.pinHash;
+      let nextAdminPinHash = state.adminPinHash;
+      let nextPinLength = state.profile.pinLength;
+      let nextAdminPinLength = state.profile.adminPinLength;
+
+      if (clean !== undefined) {
+        if (clean) {
+          const hashed = hashPinSalted(clean);
+          nextPinHash = hashed;
+          nextAdminPinHash = hashed;
+          nextPinLength = clean.length;
+          nextAdminPinLength = clean.length;
+        } else {
+          nextPinHash = undefined;
+          nextAdminPinHash = undefined;
+          nextPinLength = undefined;
+          nextAdminPinLength = undefined;
+        }
+      }
+
+      const resolvedPinEnabled =
+        pinEnabled !== undefined
+          ? Boolean(pinEnabled && nextPinHash)
+          : clean !== undefined
+          ? Boolean(clean)
+          : Boolean(state.profile.pinEnabled && nextPinHash);
+
+      const resolvedAdminEnabled =
+        adminPinEnabled !== undefined
+          ? Boolean(adminPinEnabled && (nextAdminPinHash || nextPinHash))
+          : clean !== undefined
+          ? Boolean(clean)
+          : Boolean(state.profile.adminPinEnabled && (nextAdminPinHash || nextPinHash));
+
+      const audit = makeAudit(
+        state,
+        'UPDATE_SECURITY_PIN',
+        'security',
+        state.profile.uid,
+        clean
+          ? 'Code de sécurité modifié (masqué)'
+          : `Paramètres de verrouillage mis à jour (Démarrage: ${resolvedPinEnabled ? 'ON' : 'OFF'}, Patron: ${resolvedAdminEnabled ? 'ON' : 'OFF'})`
+      );
+
+      const next: AppState = {
+        ...state,
+        pinHash: nextPinHash,
+        adminPinHash: nextAdminPinHash,
+        profile: {
+          ...state.profile,
+          pinEnabled: resolvedPinEnabled,
+          adminPinEnabled: resolvedAdminEnabled,
+          pinLength: nextPinLength,
+          adminPinLength: nextAdminPinLength,
+          pinConfigured: true,
+          pinUpdatedAt: Date.now(),
+        },
+        auditLogs: [audit, ...state.auditLogs].slice(0, 200),
+      };
+      persistState(next);
+      return next;
+    });
   },
 
   updateShopSettings: (partial) => {
@@ -692,6 +832,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         sanitizedPartial.lossPercent = Number.isFinite(sanitizedPartial.lossPercent)
           ? Math.min(50, Math.max(0, sanitizedPartial.lossPercent))
           : state.shop.lossPercent;
+      }
+      if (sanitizedPartial.a4InvoiceDesign !== undefined) {
+        sanitizedPartial.a4InvoiceDesign = normalizeA4InvoiceDesign(sanitizedPartial.a4InvoiceDesign);
       }
       const updatedShop: ShopConfig = { ...state.shop, ...sanitizedPartial };
       const audit = makeAudit(
@@ -732,6 +875,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const next = {
         ...state,
         shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
         printFormat: updatedShop.printFormat || state.printFormat,
         auditLogs: [audit, ...state.auditLogs].slice(0, 200),
         syncQueue: queue,
@@ -804,6 +948,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const next = {
         ...state,
         shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
         rateHistory: [...state.rateHistory, rateEntry].slice(-60),
         auditLogs: [audit, ...state.auditLogs].slice(0, 200),
         syncQueue: queue,
@@ -819,6 +964,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.rateHistory.find((r) => r.id === rateId);
       if (!target) return state;
+      markEntityDeletedSinceBoot('rateHistory', rateId);
       const audit = makeAudit(
         state,
         'DELETE_RATE_HISTORY',
@@ -891,7 +1037,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         'upsert',
         updatedShop.ownerId
       );
-      const next = { ...curr, shop: updatedShop, syncQueue: queue };
+      const next = {
+        ...curr,
+        shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
+        syncQueue: queue,
+      };
       persistState(next);
       return next;
     });
@@ -1068,6 +1219,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const next: AppState = {
         ...curr,
         shop: updatedShop,
+        shopLocalUpdatedAt: nowMs,
         transactions: [newTx, ...curr.transactions],
         stockMovements: [stockMove, ...curr.stockMovements],
         clients: updatedClients,
@@ -1382,6 +1534,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       const nowMs = Date.now();
 
       const linkedMoves = state.stockMovements.filter((m) => m.referenceTxId === txId);
+      markEntityDeletedSinceBoot('transactions', target.id);
+      for (const mv of linkedMoves) {
+        markEntityDeletedSinceBoot('stockMovements', mv.id);
+      }
 
       // If transaction was active and had unpaid balance tied to a client, reverse that balance
       const updatedClients = state.clients.map((c) => {
@@ -1490,6 +1646,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       const linkedMoves = state.stockMovements.filter(
         (m) => m.referenceTxId && targetIdSet.has(m.referenceTxId)
       );
+      for (const t of targets) {
+        markEntityDeletedSinceBoot('transactions', t.id);
+      }
+      for (const mv of linkedMoves) {
+        markEntityDeletedSinceBoot('stockMovements', mv.id);
+      }
 
       const isClearingAll = targets.length === state.transactions.length;
       const audit = makeAudit(
@@ -1683,6 +1845,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.clients.find((c) => c.id === clientId);
       if (!target) return state;
+      markEntityDeletedSinceBoot('clients', clientId);
 
       const audit = makeAudit(
         state,
@@ -1955,6 +2118,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.stockMovements.find((m) => m.id === moveId);
       if (!target) return state;
+      markEntityDeletedSinceBoot('stockMovements', moveId);
       const audit = makeAudit(
         state,
         'DELETE_STOCK_MOVEMENT',
@@ -2234,6 +2398,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.smeltingLots.find((l) => l.id === lotId);
       if (!target) return state;
+      markEntityDeletedSinceBoot('smeltingLots', lotId);
       const audit = makeAudit(
         state,
         'DELETE_SMELTING_LOT',
@@ -2416,6 +2581,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.supplyItems.find((s) => s.id === id);
       if (!target) return state;
+      markEntityDeletedSinceBoot('supplyItems', id);
       const audit = makeAudit(
         state,
         'DELETE_SUPPLY_ITEM',
@@ -2520,6 +2686,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.expenses.find((e) => e.id === expenseId);
       if (!target) return state;
+      markEntityDeletedSinceBoot('expenses', expenseId);
       const audit = makeAudit(
         state,
         'DELETE_EXPENSE',
@@ -2615,6 +2782,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canDeleteRecords')) return state;
       const target = state.cashAdjustments.find((e) => e.id === entryId);
       if (!target) return state;
+      markEntityDeletedSinceBoot('cashAdjustments', entryId);
       const audit = makeAudit(
         state,
         'DELETE_CASH_ADJUSTMENT',
@@ -2669,7 +2837,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...state.shop,
         teamMembers: [...state.shop.teamMembers, member],
       };
-      const next = { ...state, shop: updatedShop };
+      const next = { ...state, shop: updatedShop, shopLocalUpdatedAt: Date.now() };
       persistState(next);
       return next;
     });
@@ -2684,7 +2852,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           m.uid === uid ? { ...m, active: !m.active } : m
         ),
       };
-      const next = { ...state, shop: updatedShop };
+      const next = { ...state, shop: updatedShop, shopLocalUpdatedAt: Date.now() };
       persistState(next);
       return next;
     });
@@ -2699,7 +2867,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...state.shop,
         teamMembers: state.shop.teamMembers.filter((m) => m.uid !== uid),
       };
-      const next = { ...state, shop: updatedShop };
+      const next = { ...state, shop: updatedShop, shopLocalUpdatedAt: Date.now() };
       persistState(next);
       return next;
     });
@@ -2801,6 +2969,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const next: AppState = {
         ...state,
         shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
         transactions,
         clients,
         stockMovements,
@@ -2829,7 +2998,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         'upsert',
         updatedShop.ownerId
       );
-      const next: AppState = { ...state, shop: updatedShop, syncQueue: queue };
+      const next: AppState = {
+        ...state,
+        shop: updatedShop,
+        shopLocalUpdatedAt: Date.now(),
+        syncQueue: queue,
+      };
       persistState(next);
       return next;
     });
@@ -2857,6 +3031,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   runSync: async () => {
+    await idbHydrationPromise;
     const state = get();
     if (state.isSyncing) return;
     if (!state.isOnline) return;
@@ -2873,7 +3048,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
 
+      const pushStartMs = Date.now();
       const currentQueue = [...get().syncQueue];
+      const pushedIds = new Set(currentQueue.map((q) => q.id));
       const remainingQueue: SyncQueueItem[] = [];
       for (const item of currentQueue) {
         try {
@@ -2888,16 +3065,28 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
 
+      const shopUpdatedAtBeforePull = get().shopLocalUpdatedAt ?? 0;
+
       // Pull remote & merge with Last-Write-Wins
       let conflicts = get().conflictsResolvedCount;
       const remote = await pullShopDataFromFirestore(get().shop.id, auth.currentUser.uid);
       if (remote) {
-        const pendingDeletes = new Set(
-          remainingQueue
-            .filter((q) => q.operation === 'delete')
-            .map((q) => `${q.collection}:${q.docId}`)
-        );
         set((curr) => {
+          const inFlightQueue = curr.syncQueue.filter(
+            (q) => !pushedIds.has(q.id) || q.localUpdatedAt > pushStartMs
+          );
+          const mergedQueueMap = new Map<string, SyncQueueItem>();
+          for (const q of remainingQueue) mergedQueueMap.set(q.id, q);
+          for (const q of inFlightQueue) mergedQueueMap.set(q.id, q);
+          const effectiveQueue = Array.from(mergedQueueMap.values());
+
+          const pendingDeletes = new Set(
+            effectiveQueue
+              .filter((q) => q.operation === 'delete')
+              .map((q) => `${q.collection}:${q.docId}`)
+          );
+          const hasPendingShopSync = effectiveQueue.some((q) => q.collection === 'shop');
+
           const mergedTx = mergeLastWriteWins(
             curr.transactions,
             (remote.transactions ?? []).filter((t) => !pendingDeletes.has(`transactions:${t.id}`))
@@ -2937,23 +3126,21 @@ export const useAppStore = create<AppState>((set, get) => ({
             mergedExp.conflictsResolved +
             mergedCashAdj.conflictsResolved;
 
-          const mergedShop: ShopConfig = remote.shop
-            ? {
-                ...remote.shop,
-                teamMembers:
-                  curr.shop.teamMembers.length > 0
-                    ? curr.shop.teamMembers
-                    : remote.shop.teamMembers,
-                nextReceiptSeq: Math.max(
-                  curr.shop.nextReceiptSeq,
-                  remote.shop.nextReceiptSeq || 1
-                ),
-              }
-            : curr.shop;
+          const mergedShop = mergeShopConfig({
+            localShop: curr.shop,
+            remoteShop: remote.shop,
+            hasPendingShopSync,
+            localShopUpdatedAt: curr.shopLocalUpdatedAt,
+            shopUpdatedAtBeforePull,
+          });
 
           const rateMap = new Map<string, RateHistoryEntry>();
           for (const r of curr.rateHistory) rateMap.set(r.id, r);
-          for (const r of remote.rateHistory ?? []) rateMap.set(r.id, r);
+          for (const r of remote.rateHistory ?? []) {
+            if (!pendingDeletes.has(`rateHistory:${r.id}`)) {
+              rateMap.set(r.id, r);
+            }
+          }
           const mergedRateHistory = Array.from(rateMap.values())
             .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime())
             .slice(-60);
@@ -2980,7 +3167,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             ),
             rateHistory: mergedRateHistory,
             auditLogs: mergedAuditLogs,
-            syncQueue: remainingQueue,
+            syncQueue: effectiveQueue,
             isSyncing: false,
             lastSyncedAt: new Date().toISOString(),
             conflictsResolvedCount: conflicts,
@@ -2990,9 +3177,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         });
       } else {
         set((curr) => {
+          const inFlightQueue = curr.syncQueue.filter(
+            (q) => !pushedIds.has(q.id) || q.localUpdatedAt > pushStartMs
+          );
+          const mergedQueueMap = new Map<string, SyncQueueItem>();
+          for (const q of remainingQueue) mergedQueueMap.set(q.id, q);
+          for (const q of inFlightQueue) mergedQueueMap.set(q.id, q);
           const next = {
             ...curr,
-            syncQueue: remainingQueue,
+            syncQueue: Array.from(mergedQueueMap.values()),
             isSyncing: false,
             lastSyncedAt: new Date().toISOString(),
           };
@@ -3014,6 +3207,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const next: AppState = {
         ...state,
         shop: { ...state.shop, lastBackupExportAt: nowIso },
+        shopLocalUpdatedAt: Date.now(),
       };
       persistState(next);
       return next;
@@ -3024,6 +3218,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   restoreBackup: (json) => {
     if (!hasPermission(get().profile.role, 'canManageSyncAndBackup')) return;
     const parsed = localRepo.parseBackupJson(json);
+    explicitResetSinceBoot = true;
     applyThemeToDom(parsed.profile.theme);
     set((curr) => {
       const next: AppState = {
@@ -3031,9 +3226,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...parsed,
         supplyItems: parsed.supplyItems || [],
         smeltingLots: parsed.smeltingLots || [],
+        cashAdjustments: parsed.cashAdjustments || [],
+        weighingRows: parsed.weighingRows || [],
+        shopLocalUpdatedAt: parsed.shopLocalUpdatedAt || Date.now(),
         isLocked: false,
       };
-      persistState(next);
+      markIdbHydrationComplete(extractSnapshot(next));
+      persistState(next, { allowOverwriteWithEmpty: true });
       return next;
     });
   },
@@ -3300,6 +3499,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   clearAllAddedData: () => {
+    explicitResetSinceBoot = true;
     set((state) => {
       if (!hasPermission(state.profile.role, 'canManageSyncAndBackup')) return state;
       let queue = [...state.syncQueue];
@@ -3339,6 +3539,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const next: AppState = {
         ...state,
         shop: resetShop,
+        shopLocalUpdatedAt: Date.now(),
         transactions: [],
         clients: [],
         stockMovements: [],
@@ -3351,95 +3552,140 @@ export const useAppStore = create<AppState>((set, get) => ({
         converterHistory: [],
         syncQueue: queue,
       };
-      persistState(next);
+      markIdbHydrationComplete(extractSnapshot(next));
+      persistState(next, { allowOverwriteWithEmpty: true });
       return next;
     });
   },
 }));
 
-// Hydratation haute capacité asynchrone depuis IndexedDB (conserve photos et reçus volumineux)
-if (typeof window !== 'undefined') {
-  void loadSnapshotFromIndexedDb().then((idbSnap) => {
-    if (!idbSnap) {
-      // Première migration : sauvegarder l'état localStorage actuel vers IndexedDB
-      const curr = useAppStore.getState();
-      void saveSnapshotToIndexedDb({
-        profile: curr.profile,
-        shop: curr.shop,
-        transactions: curr.transactions,
-        clients: curr.clients,
-        stockMovements: curr.stockMovements,
-        smeltingLots: curr.smeltingLots,
-        supplyItems: curr.supplyItems,
-        expenses: curr.expenses,
-        cashAdjustments: curr.cashAdjustments,
-        rateHistory: curr.rateHistory,
-        auditLogs: curr.auditLogs,
-        converterHistory: curr.converterHistory,
-        weighingRows: curr.weighingRows,
-        syncQueue: curr.syncQueue,
-        pinHash: curr.pinHash,
-        adminPinHash: curr.adminPinHash,
-        lastSyncedAt: curr.lastSyncedAt,
-      });
-      return;
-    }
+// Hydratation haute capacité asynchrone et fusion non destructive depuis IndexedDB
+export const idbHydrationPromise: Promise<void> =
+  typeof window !== 'undefined'
+    ? loadSnapshotFromIndexedDb()
+        .then((idbSnap) => {
+          const curr = useAppStore.getState();
+          if (!idbSnap) {
+            markIdbHydrationComplete(extractSnapshot(curr));
+            return;
+          }
 
-    // Ne restaure depuis IndexedDB que s'il n'y a eu aucune action locale depuis le démarrage
-    if (hasLocalActivitySinceBoot) return;
-    const curr = useAppStore.getState();
-    const idbScore =
-      (idbSnap.transactions?.length || 0) +
-      (idbSnap.clients?.length || 0) +
-      (idbSnap.expenses?.length || 0) +
-      (idbSnap.stockMovements?.length || 0) +
-      (idbSnap.smeltingLots?.length || 0) +
-      (idbSnap.supplyItems?.length || 0) +
-      (idbSnap.cashAdjustments?.length || 0) +
-      (idbSnap.weighingRows?.length || 0) +
-      (idbSnap.converterHistory?.length || 0);
-    const localScore =
-      curr.transactions.length +
-      curr.clients.length +
-      curr.expenses.length +
-      curr.stockMovements.length +
-      curr.smeltingLots.length +
-      curr.supplyItems.length +
-      curr.cashAdjustments.length +
-      curr.weighingRows.length +
-      curr.converterHistory.length;
+          const normalizedIdb = normalizeAndMigrateSnapshot(idbSnap, createDefaultSnapshot);
+          const mergedSnap = mergeSnapshotsNonDestructive(
+            extractSnapshot(curr),
+            normalizedIdb,
+            {
+              deletedEntityKeys: deletedEntityKeysSinceBoot,
+              explicitResetSinceBoot,
+            }
+          );
 
-    const idbHasMedia =
-      Boolean(idbSnap.shop.logoDataUrl) ||
-      idbSnap.transactions.some((t) => Boolean(t.photoDataUrl)) ||
-      idbSnap.clients.some((c) => Boolean(c.idPhotoDataUrl));
+          // Si un utilisateur Firebase est déjà connecté, rattacher proprement d'éventuelles données locales restaurées
+          const activeCloudUid = curr.cloudUid || auth.currentUser?.uid || null;
+          let finalQueue = mergedSnap.syncQueue;
+          let finalTransactions = mergedSnap.transactions;
+          let finalClients = mergedSnap.clients;
+          let finalStockMovements = mergedSnap.stockMovements;
+          let finalSmeltingLots = mergedSnap.smeltingLots || [];
+          let finalSupplyItems = mergedSnap.supplyItems || [];
+          let finalExpenses = mergedSnap.expenses;
+          let finalCashAdjustments = mergedSnap.cashAdjustments || [];
+          let finalRateHistory = mergedSnap.rateHistory;
+          let finalShop = mergedSnap.shop;
 
-    if (idbScore > localScore || (idbScore >= localScore && idbHasMedia)) {
-      applyThemeToDom(idbSnap.profile.theme);
-      useAppStore.setState({
-        ...idbSnap,
-        profile: {
-          ...idbSnap.profile,
-          role: normalizeUserRole(idbSnap.profile.role),
-        },
-        shop: {
-          ...idbSnap.shop,
-          teamMembers: (idbSnap.shop.teamMembers || []).map((m) => ({
-            ...m,
-            role: normalizeUserRole(m.role),
-          })),
-        },
-        cashAdjustments: idbSnap.cashAdjustments || [],
-        supplyItems: idbSnap.supplyItems || [],
-        smeltingLots: idbSnap.smeltingLots || [],
-        weighingRows: idbSnap.weighingRows || [],
-        syncQueue: idbSnap.syncQueue || [],
-        isLocked:
-          curr.isLocked === false && curr.profile.pinEnabled
-            ? false
-            : Boolean(idbSnap.profile.pinEnabled && idbSnap.pinHash),
-        printFormat: idbSnap.shop.printFormat || 'a4',
-      });
-    }
-  });
-}
+          if (activeCloudUid && auth.currentUser) {
+            const targetOwner =
+              finalShop.ownerId === 'local_patron' ? activeCloudUid : finalShop.ownerId;
+            const targetShopId =
+              finalShop.id === 'shop_local_mali' ? `shop_${activeCloudUid}` : finalShop.id;
+            const targetMembers = Array.from(
+              new Set([targetOwner, activeCloudUid, ...finalShop.memberUids.filter((m) => m !== 'local_patron')])
+            ).slice(0, 20);
+            if (finalShop.ownerId === 'local_patron' || finalShop.id === 'shop_local_mali') {
+              finalShop = {
+                ...finalShop,
+                id: targetShopId,
+                ownerId: targetOwner,
+                memberUids: targetMembers,
+              };
+              finalQueue = enqueueSync(
+                finalQueue,
+                'shop',
+                finalShop.id,
+                finalShop as unknown as Record<string, unknown>,
+                'upsert',
+                targetOwner
+              );
+            }
+            const migrateAndQueue = <
+              T extends { id: string; shopId?: string; ownerId?: string; memberUids?: string[] }
+            >(
+              col: SyncEntityCollection,
+              items: T[]
+            ): T[] =>
+              items.map((item) => {
+                if (item.ownerId !== 'local_patron' && item.shopId && item.ownerId) return item;
+                const migrated: T = {
+                  ...item,
+                  shopId: targetShopId,
+                  ownerId: targetOwner,
+                  memberUids: targetMembers,
+                };
+                finalQueue = enqueueSync(
+                  finalQueue,
+                  col,
+                  migrated.id,
+                  migrated as unknown as Record<string, unknown>,
+                  'upsert',
+                  targetOwner
+                );
+                return migrated;
+              });
+
+            finalTransactions = migrateAndQueue('transactions', finalTransactions);
+            finalClients = migrateAndQueue('clients', finalClients);
+            finalStockMovements = migrateAndQueue('stockMovements', finalStockMovements);
+            finalSmeltingLots = migrateAndQueue('smeltingLots', finalSmeltingLots);
+            finalSupplyItems = migrateAndQueue('supplyItems', finalSupplyItems);
+            finalExpenses = migrateAndQueue('expenses', finalExpenses);
+            finalCashAdjustments = migrateAndQueue('cashAdjustments', finalCashAdjustments);
+            finalRateHistory = migrateAndQueue('rateHistory', finalRateHistory);
+          }
+
+          const resolvedSnap: LocalDatabaseSnapshot = {
+            ...mergedSnap,
+            shop: finalShop,
+            profile: { ...mergedSnap.profile, shopId: finalShop.id },
+            transactions: finalTransactions,
+            clients: finalClients,
+            stockMovements: finalStockMovements,
+            smeltingLots: finalSmeltingLots,
+            supplyItems: finalSupplyItems,
+            expenses: finalExpenses,
+            cashAdjustments: finalCashAdjustments,
+            rateHistory: finalRateHistory,
+            syncQueue: finalQueue,
+          };
+
+          applyThemeToDom(resolvedSnap.profile.theme);
+          useAppStore.setState({
+            ...resolvedSnap,
+            cashAdjustments: resolvedSnap.cashAdjustments || [],
+            supplyItems: resolvedSnap.supplyItems || [],
+            smeltingLots: resolvedSnap.smeltingLots || [],
+            weighingRows: resolvedSnap.weighingRows || [],
+            syncQueue: resolvedSnap.syncQueue || [],
+            isLocked:
+              curr.isLocked === false && curr.profile.pinEnabled
+                ? false
+                : Boolean(resolvedSnap.profile.pinEnabled && resolvedSnap.pinHash),
+            printFormat: resolvedSnap.shop.printFormat || 'a4',
+          });
+
+          markIdbHydrationComplete(resolvedSnap);
+          localRepo.save(resolvedSnap);
+        })
+        .catch(() => {
+          markIdbHydrationComplete(extractSnapshot(useAppStore.getState()));
+        })
+    : Promise.resolve();

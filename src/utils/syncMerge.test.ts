@@ -1,0 +1,363 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { GoldTransaction, ShopConfig } from '../types/domain';
+import { hashPinSalted, verifyPinHash } from './cryptoPin';
+import { normalizeA4InvoiceDesign } from './invoiceDesigns';
+import {
+  isUntouchedDefaultSnapshot,
+  mergeLastWriteWins,
+  mergeShopConfig,
+  mergeSnapshotsNonDestructive,
+  normalizeAndMigrateSnapshot,
+  type SnapshotDataShape,
+} from './syncMerge';
+
+function makeDefaults(uid = 'local_patron', displayName = 'Patron Comptoir'): SnapshotDataShape {
+  const shopId = uid === 'local_patron' ? 'shop_local_mali' : `shop_${uid}`;
+  return {
+    profile: {
+      uid,
+      displayName,
+      role: 'admin',
+      shopId,
+      preferredLang: 'fr',
+      theme: 'daylight',
+      pinEnabled: false,
+      adminPinEnabled: false,
+    },
+    shop: {
+      id: shopId,
+      name: 'Comptoir SanuGold Bamako',
+      address: 'Grand Marché · Rue 112, Bamako, Mali',
+      phone: '+223 70 00 00 00',
+      ownerId: uid,
+      memberUids: [uid],
+      teamMembers: [
+        {
+          uid,
+          name: displayName,
+          role: 'admin',
+          active: true,
+          addedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      defaultCurrency: 'XOF',
+      defaultUnit: 'g',
+      printFormat: 'a4',
+      a4InvoiceDesign: 'classic',
+      lossPercent: 0,
+      buyPrice24kXof: 0,
+      sellPrice24kXof: 0,
+      worldGoldUsdOz: 0,
+      usdToXof: 608,
+      eurToXof: 655.957,
+      marginPercent: 3.5,
+      alertThresholdXof: 0,
+      creditAlertDays: 7,
+      nextReceiptSeq: 1,
+    },
+    transactions: [],
+    clients: [],
+    stockMovements: [],
+    smeltingLots: [],
+    supplyItems: [],
+    expenses: [],
+    cashAdjustments: [],
+    rateHistory: [],
+    auditLogs: [],
+    converterHistory: [],
+    weighingRows: [],
+    syncQueue: [],
+    schemaVersion: 2,
+  };
+}
+
+function makeSampleTx(overrides: Partial<GoldTransaction> = {}): GoldTransaction {
+  return {
+    id: 'tx_1',
+    receiptNumber: 'SG-2026-0001',
+    shopId: 'shop_local_mali',
+    ownerId: 'local_patron',
+    memberUids: ['local_patron'],
+    createdByUid: 'local_patron',
+    createdByName: 'Patron Comptoir',
+    type: 'buy',
+    status: 'active',
+    clientName: 'Moussa Keïta',
+    goldForm: 'nuggets',
+    grossWeightGrams: 15,
+    purityThousandths: 916,
+    pureWeightGrams: 13.74,
+    lossPercent: 0,
+    netPureWeightGrams: 13.74,
+    unitPriceXof: 70000,
+    totalXof: 961800,
+    paidXof: 961800,
+    remainingXof: 0,
+    paymentMethod: 'cash',
+    txDate: '2026-11-10T10:00:00.000Z',
+    localUpdatedAt: 1000,
+    ...overrides,
+  };
+}
+
+test('normalizeAndMigrateSnapshot preserves legacy records and backfills new fields without modifying existing values', () => {
+  const legacySaved = {
+    profile: {
+      uid: 'local_patron',
+      displayName: 'Comptoir Diaby',
+      role: 'admin',
+      shopId: 'shop_local_mali',
+      preferredLang: 'fr',
+      theme: 'dark',
+      pinEnabled: true,
+    },
+    shop: {
+      id: 'shop_local_mali',
+      name: 'SanuGold Kéniéba',
+      address: 'Kéniéba Centre',
+      phone: '+223 76 11 22 33',
+      ownerId: 'local_patron',
+      memberUids: ['local_patron'],
+      defaultCurrency: 'XOF',
+      defaultUnit: 'g',
+      lossPercent: 1.5,
+      buyPrice24kXof: 68500,
+      sellPrice24kXof: 71000,
+      worldGoldUsdOz: 2650,
+      usdToXof: 610,
+      eurToXof: 655.957,
+      marginPercent: 3.5,
+      alertThresholdXof: 65000,
+      nextReceiptSeq: 2,
+    },
+    transactions: [
+      makeSampleTx({ id: 'tx_old_7', receiptNumber: 'SG-2026-0007', totalXof: 1200000 }),
+    ],
+    clients: [],
+    stockMovements: [],
+    expenses: [],
+    rateHistory: [],
+    auditLogs: [],
+    converterHistory: [],
+    syncQueue: [],
+    pinHash: 'salted:hash',
+  };
+
+  const migrated = normalizeAndMigrateSnapshot(legacySaved, makeDefaults);
+
+  assert.equal(migrated.shop.name, 'SanuGold Kéniéba');
+  assert.equal(migrated.shop.buyPrice24kXof, 68500);
+  assert.equal(migrated.shop.lossPercent, 1.5);
+  assert.equal(migrated.shop.creditAlertDays, 7);
+  assert.equal(migrated.shop.printFormat, 'a4');
+  assert.equal(migrated.shop.a4InvoiceDesign, 'classic');
+  assert.equal(migrated.shop.nextReceiptSeq, 8);
+  assert.equal(migrated.profile.theme, 'dark');
+  assert.equal(migrated.pinHash, 'salted:hash');
+  assert.equal(migrated.transactions.length, 1);
+  assert.equal(migrated.transactions[0].totalXof, 1200000);
+  assert.deepEqual(migrated.smeltingLots, []);
+  assert.deepEqual(migrated.supplyItems, []);
+  assert.deepEqual(migrated.cashAdjustments, []);
+  assert.deepEqual(migrated.weighingRows, []);
+});
+
+test('normalizeAndMigrateSnapshot initializes default masked PIN on existing data without prior PIN without altering business records', () => {
+  const existingSaved = makeDefaults();
+  existingSaved.shop.name = 'Comptoir Siguiri Or';
+  existingSaved.shop.buyPrice24kXof = 71000;
+  existingSaved.transactions = [makeSampleTx({ id: 'tx_existing_1', totalXof: 500000 })];
+
+  const migrated = normalizeAndMigrateSnapshot(existingSaved, makeDefaults);
+
+  assert.equal(migrated.shop.name, 'Comptoir Siguiri Or');
+  assert.equal(migrated.shop.buyPrice24kXof, 71000);
+  assert.equal(migrated.transactions.length, 1);
+  assert.equal(migrated.transactions[0].totalXof, 500000);
+  assert.equal(migrated.profile.pinEnabled, true);
+  assert.equal(migrated.profile.adminPinEnabled, true);
+  assert.equal(migrated.profile.pinConfigured, true);
+  assert.equal(migrated.profile.pinLength, 5);
+  assert.ok(migrated.pinHash);
+  assert.equal(verifyPinHash('00223', migrated.pinHash!), true);
+  assert.equal(verifyPinHash('99999', migrated.pinHash!), false);
+});
+
+test('mergeSnapshotsNonDestructive never overwrites IndexedDB data when localStorage is empty/untouched', () => {
+  const emptyLocal = makeDefaults();
+  const idbSaved = makeDefaults();
+  idbSaved.shop.name = 'Comptoir Bamako Or';
+  idbSaved.shop.buyPrice24kXof = 72000;
+  idbSaved.shop.logoDataUrl = 'data:image/png;base64,LOGO';
+  idbSaved.shopLocalUpdatedAt = 5000;
+  idbSaved.transactions = [
+    makeSampleTx({ id: 'tx_1', photoDataUrl: 'data:image/jpeg;base64,PHOTO1', localUpdatedAt: 4000 }),
+  ];
+
+  assert.equal(isUntouchedDefaultSnapshot(emptyLocal), true);
+  assert.equal(isUntouchedDefaultSnapshot(idbSaved), false);
+
+  const merged = mergeSnapshotsNonDestructive(emptyLocal, idbSaved);
+  assert.equal(merged.shop.name, 'Comptoir Bamako Or');
+  assert.equal(merged.shop.buyPrice24kXof, 72000);
+  assert.equal(merged.shop.logoDataUrl, 'data:image/png;base64,LOGO');
+  assert.equal(merged.transactions.length, 1);
+  assert.equal(merged.transactions[0].photoDataUrl, 'data:image/jpeg;base64,PHOTO1');
+});
+
+test('mergeSnapshotsNonDestructive combines records from both localStorage and IndexedDB and preserves quota-stripped photos', () => {
+  const localSnap = makeDefaults();
+  localSnap.shop.name = 'Comptoir Mali';
+  localSnap.shopLocalUpdatedAt = 6000;
+  localSnap.transactions = [
+    // Quota fallback stripped photoDataUrl in localStorage
+    makeSampleTx({ id: 'tx_existing', photoDataUrl: undefined, localUpdatedAt: 2000 }),
+    // New transaction created immediately at boot before IDB resolved
+    makeSampleTx({ id: 'tx_new_boot', receiptNumber: 'SG-2026-0002', localUpdatedAt: 6000 }),
+  ];
+
+  const idbSnap = makeDefaults();
+  idbSnap.shop.name = 'Comptoir Mali';
+  idbSnap.shop.logoDataUrl = 'data:image/png;base64,IDB_LOGO';
+  idbSnap.shopLocalUpdatedAt = 5000;
+  idbSnap.transactions = [
+    makeSampleTx({
+      id: 'tx_existing',
+      photoDataUrl: 'data:image/jpeg;base64,FULL_PHOTO',
+      localUpdatedAt: 2000,
+    }),
+    makeSampleTx({
+      id: 'tx_older_only_idb',
+      receiptNumber: 'SG-2026-0000',
+      localUpdatedAt: 1000,
+    }),
+  ];
+
+  const merged = mergeSnapshotsNonDestructive(localSnap, idbSnap);
+  assert.equal(merged.transactions.length, 3);
+  const existingTx = merged.transactions.find((t) => t.id === 'tx_existing');
+  assert.equal(existingTx?.photoDataUrl, 'data:image/jpeg;base64,FULL_PHOTO');
+  assert.equal(merged.shop.logoDataUrl, 'data:image/png;base64,IDB_LOGO');
+  assert.equal(merged.shop.nextReceiptSeq, 3);
+});
+
+test('mergeSnapshotsNonDestructive respects newer pinUpdatedAt when PIN is changed or disabled', () => {
+  const oldPinHash = hashPinSalted('00223');
+  const newPinHash = hashPinSalted('778899');
+
+  const localSnap = makeDefaults();
+  localSnap.shop.name = 'Comptoir Mali';
+  localSnap.pinHash = newPinHash;
+  localSnap.adminPinHash = newPinHash;
+  localSnap.profile.pinEnabled = false;
+  localSnap.profile.adminPinEnabled = true;
+  localSnap.profile.pinLength = 6;
+  localSnap.profile.pinConfigured = true;
+  localSnap.profile.pinUpdatedAt = 9000;
+
+  const idbSnap = makeDefaults();
+  idbSnap.shop.name = 'Comptoir Mali';
+  idbSnap.pinHash = oldPinHash;
+  idbSnap.adminPinHash = oldPinHash;
+  idbSnap.profile.pinEnabled = true;
+  idbSnap.profile.adminPinEnabled = true;
+  idbSnap.profile.pinLength = 5;
+  idbSnap.profile.pinConfigured = true;
+  idbSnap.profile.pinUpdatedAt = 3000;
+
+  const merged = mergeSnapshotsNonDestructive(localSnap, idbSnap);
+  assert.equal(merged.profile.pinEnabled, false);
+  assert.equal(merged.profile.adminPinEnabled, true);
+  assert.equal(merged.profile.pinLength, 6);
+  assert.equal(verifyPinHash('778899', merged.pinHash!), true);
+});
+
+test('mergeSnapshotsNonDestructive respects explicit deletions since boot', () => {
+  const localSnap = makeDefaults();
+  localSnap.shopLocalUpdatedAt = 7000;
+  localSnap.transactions = [makeSampleTx({ id: 'tx_keep', localUpdatedAt: 2000 })];
+
+  const idbSnap = makeDefaults();
+  idbSnap.transactions = [
+    makeSampleTx({ id: 'tx_keep', localUpdatedAt: 2000 }),
+    makeSampleTx({ id: 'tx_deleted', localUpdatedAt: 1500 }),
+  ];
+
+  const merged = mergeSnapshotsNonDestructive(localSnap, idbSnap, {
+    deletedEntityKeys: new Set(['transactions:tx_deleted']),
+  });
+  assert.deepEqual(
+    merged.transactions.map((t) => t.id),
+    ['tx_keep']
+  );
+});
+
+test('mergeShopConfig protects pending local shop edits from being overwritten by remote pull', () => {
+  const localShop: ShopConfig = {
+    ...makeDefaults('uid_1').shop,
+    name: 'Mon Nouveau Nom Local',
+    buyPrice24kXof: 73500,
+    sellPrice24kXof: 76000,
+    a4InvoiceDesign: 'royal_gold',
+    lastRateFetchAt: '2026-12-11T10:00:00.000Z',
+    lastBackupExportAt: '2026-12-10T18:00:00.000Z',
+    nextReceiptSeq: 12,
+  };
+  const remoteShop: ShopConfig = {
+    ...makeDefaults('uid_1').shop,
+    name: 'Ancien Nom Cloud',
+    buyPrice24kXof: 69000,
+    sellPrice24kXof: 71000,
+    a4InvoiceDesign: 'classic',
+    teamMembers: [],
+    nextReceiptSeq: 15,
+  };
+
+  const mergedPending = mergeShopConfig({
+    localShop,
+    remoteShop,
+    hasPendingShopSync: true,
+    localShopUpdatedAt: 9000,
+    shopUpdatedAtBeforePull: 9000,
+  });
+
+  assert.equal(mergedPending.name, 'Mon Nouveau Nom Local');
+  assert.equal(mergedPending.buyPrice24kXof, 73500);
+  assert.equal(mergedPending.a4InvoiceDesign, 'royal_gold');
+  assert.equal(mergedPending.nextReceiptSeq, 15);
+  assert.equal(mergedPending.teamMembers.length, 1);
+  assert.equal(mergedPending.lastBackupExportAt, '2026-12-10T18:00:00.000Z');
+
+  const mergedSynced = mergeShopConfig({
+    localShop,
+    remoteShop,
+    hasPendingShopSync: false,
+    localShopUpdatedAt: 9000,
+    shopUpdatedAtBeforePull: 9000,
+  });
+
+  assert.equal(mergedSynced.name, 'Ancien Nom Cloud');
+  assert.equal(mergedSynced.buyPrice24kXof, 69000);
+  assert.equal(mergedSynced.teamMembers.length, 1);
+  assert.equal(mergedSynced.lastRateFetchAt, '2026-12-11T10:00:00.000Z');
+  assert.equal(mergedSynced.lastBackupExportAt, '2026-12-10T18:00:00.000Z');
+});
+
+test('mergeLastWriteWins preserves local edits when timestamps are newer than remote', () => {
+  const local = [makeSampleTx({ id: 'tx_1', totalXof: 1050000, localUpdatedAt: 5000 })];
+  const remote = [makeSampleTx({ id: 'tx_1', totalXof: 961800, localUpdatedAt: 3000 })];
+  const res = mergeLastWriteWins(local, remote);
+  assert.equal(res.merged.length, 1);
+  assert.equal(res.merged[0].totalXof, 1050000);
+  assert.equal(res.conflictsResolved, 0);
+});
+
+test('normalizeA4InvoiceDesign supports all 4 designs and falls back to classic', () => {
+  assert.equal(normalizeA4InvoiceDesign('classic'), 'classic');
+  assert.equal(normalizeA4InvoiceDesign('royal_gold'), 'royal_gold');
+  assert.equal(normalizeA4InvoiceDesign('modern_minimal'), 'modern_minimal');
+  assert.equal(normalizeA4InvoiceDesign('official_grid'), 'official_grid');
+  assert.equal(normalizeA4InvoiceDesign('unknown'), 'classic');
+  assert.equal(normalizeA4InvoiceDesign(undefined), 'classic');
+});

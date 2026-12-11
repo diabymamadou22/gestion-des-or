@@ -23,8 +23,19 @@ export function useNetworkSync(): void {
     };
     const handleOffline = () => setOnlineStatus(false);
 
+    const handleVisibilityOrHide = () => {
+      if (document.visibilityState === 'hidden' && navigator.onLine && auth.currentUser) {
+        const queueLen = useAppStore.getState().syncQueue.length;
+        if (queueLen > 0) {
+          void runSync();
+        }
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibilityOrHide);
+    window.addEventListener('pagehide', handleVisibilityOrHide);
 
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
       if (user) {
@@ -40,6 +51,8 @@ export function useNetworkSync(): void {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+      window.removeEventListener('pagehide', handleVisibilityOrHide);
       unsubscribeAuth();
     };
   }, [setOnlineStatus, setAuthUser, runSync]);

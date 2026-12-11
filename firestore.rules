@@ -132,7 +132,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'name', 'address', 'phone', 'logoDataUrl', 'ownerId', 'memberUids', 'defaultCurrency',
-          'defaultUnit', 'printFormat', 'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof',
+          'defaultUnit', 'printFormat', 'a4InvoiceDesign', 'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof',
           'worldGoldUsdOz', 'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof',
           'creditAlertDays', 'minStockThresholds', 'nextReceiptSeq', 'createdAt', 'updatedAt'
         ]) &&
@@ -146,6 +146,7 @@ service cloud.firestore {
         data.defaultCurrency in ['XOF', 'USD', 'EUR'] &&
         data.defaultUnit in ['g', 'kg', 'oz', 'tola', 'mithqal'] &&
         (!('printFormat' in data) || data.printFormat in ['a4', 'thermal']) &&
+        (!('a4InvoiceDesign' in data) || data.a4InvoiceDesign in ['classic', 'royal_gold', 'modern_minimal', 'official_grid']) &&
         data.lossPercent is number && data.lossPercent >= 0 && data.lossPercent <= 50 &&
         data.buyPrice24kXof is number && data.buyPrice24kXof >= 0 &&
         data.sellPrice24kXof is number && data.sellPrice24kXof >= 0 &&
@@ -535,7 +536,7 @@ service cloud.firestore {
           (
             existing().ownerId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'address', 'phone', 'logoDataUrl', 'memberUids', 'defaultCurrency', 'defaultUnit', 'printFormat',
+              'name', 'address', 'phone', 'logoDataUrl', 'memberUids', 'defaultCurrency', 'defaultUnit', 'printFormat', 'a4InvoiceDesign',
               'lossPercent', 'buyPrice24kXof', 'sellPrice24kXof', 'worldGoldUsdOz',
               'usdToXof', 'eurToXof', 'marginPercent', 'alertThresholdXof', 'creditAlertDays',
               'minStockThresholds', 'nextReceiptSeq', 'updatedAt'

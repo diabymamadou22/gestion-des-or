@@ -56,6 +56,7 @@
         "defaultCurrency": { "type": "string", "enum": ["XOF", "USD", "EUR"] },
         "defaultUnit": { "type": "string", "enum": ["g", "kg", "oz", "tola", "mithqal"] },
         "printFormat": { "type": "string", "enum": ["a4", "thermal"] },
+        "a4InvoiceDesign": { "type": "string", "enum": ["classic", "royal_gold", "modern_minimal", "official_grid"] },
         "lossPercent": { "type": "number" },
         "buyPrice24kXof": { "type": "number" },
         "sellPrice24kXof": { "type": "number" },

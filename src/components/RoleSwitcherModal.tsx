@@ -174,11 +174,12 @@ export function RoleSwitcherModal() {
             <input
               type="password"
               inputMode="numeric"
-              maxLength={4}
+              autoComplete="off"
+              maxLength={8}
               autoFocus
               value={pinInput}
-              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="••••"
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 8))}
+              placeholder="•••••"
               className="w-full min-h-[44px] px-3 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono text-lg font-bold tracking-[0.4em]"
             />
             <div className="flex gap-2">

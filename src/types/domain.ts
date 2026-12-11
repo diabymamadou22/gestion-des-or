@@ -12,6 +12,7 @@ export type StockMovementType = 'purchase' | 'sale' | 'adjustment' | 'smelting';
 export type ExpenseCategory = 'transport' | 'salary' | 'rent' | 'security' | 'equipment' | 'other';
 export type CashAdjustmentType = 'deposit' | 'withdrawal';
 export type PrintFormat = 'a4' | 'thermal';
+export type A4InvoiceDesign = 'classic' | 'royal_gold' | 'modern_minimal' | 'official_grid';
 export type SupplyCategory = 'acid' | 'scale' | 'crucible' | 'consumable' | 'other';
 export type SmeltingLotStatus = 'in_progress' | 'completed';
 export type CashAdjustmentKind = 'standard' | 'advance' | 'settlement';
@@ -63,6 +64,10 @@ export interface UserProfile {
   theme: ThemeMode;
   pinEnabled: boolean;
   adminPinEnabled?: boolean;
+  pinLength?: number;
+  adminPinLength?: number;
+  pinConfigured?: boolean;
+  pinUpdatedAt?: number;
   email?: string;
   phone?: string;
 }
@@ -88,6 +93,7 @@ export interface ShopConfig {
   defaultCurrency: CurrencyCode;
   defaultUnit: GoldUnit;
   printFormat?: PrintFormat;
+  a4InvoiceDesign?: A4InvoiceDesign;
   lossPercent: number;
   buyPrice24kXof: number;
   sellPrice24kXof: number;
