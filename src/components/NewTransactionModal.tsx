@@ -13,7 +13,9 @@ import { useAppStore } from '../store/useAppStore';
 import type { CurrencyCode, GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
   calculateMaliExcelRow,
+  formatCaratExact,
   formatCurrency,
+  formatDensityExact,
   formatGrams,
   formatXof,
 } from '../utils/goldMath';
@@ -589,7 +591,7 @@ export function NewTransactionModal() {
                     <div className="min-h-[42px] px-3 rounded-xl bg-gradient-to-r from-amber-50 to-amber-100/70 dark:from-amber-400/15 dark:to-amber-400/5 border border-amber-300/80 dark:border-amber-400/40 flex items-center justify-between text-xs font-mono font-bold text-amber-800 dark:text-amber-300">
                       <span>Carat :</span>
                       <span>
-                        {calc.density > 0 ? `${calc.carat.toFixed(1).replace('.', ',')} K` : '—'}
+                        {calc.density > 0 ? `${formatCaratExact(calc.carat)} K` : '—'}
                       </span>
                     </div>
                   </div>
@@ -605,7 +607,7 @@ export function NewTransactionModal() {
                 <p className="text-xs sm:text-sm font-mono text-slate-200 tabular-nums truncate">
                   {formatGrams(calc.weightGrams, 2)} ·{' '}
                   <span className="text-amber-400 font-bold">
-                    {finalCarat > 0 ? `${finalCarat.toFixed(1).replace('.', ',')} K` : '—'}
+                    {finalCarat > 0 ? `${formatCaratExact(finalCarat)} K` : '—'}
                   </span>{' '}
                   · Or fin {formatGrams(finalPureGrams, 2)}
                 </p>
@@ -614,7 +616,7 @@ export function NewTransactionModal() {
                   {calc.unitPriceForCaratXof > 0
                     ? `${Math.round(calc.unitPriceForCaratXof).toLocaleString('fr-FR')} FCFA`
                     : '—'}
-                  {calc.density > 0 ? ` · Densité ${calc.density.toFixed(2).replace('.', ',')}` : ''}
+                  {calc.density > 0 ? ` · Densité ${formatDensityExact(calc.density)}` : ''}
                 </p>
               </div>
               <div className="text-right shrink-0">

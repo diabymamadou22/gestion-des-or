@@ -28,7 +28,9 @@ import {
   aggregateWeighingLots,
   calculateMaliExcelRow,
   convertWeightToGrams,
+  formatCaratExact,
   formatCurrency,
+  formatDensityExact,
   formatGrams,
   formatXof,
   GOLD_BAREME_COLUMNS,
@@ -870,19 +872,19 @@ export function CalculatorView() {
                   )}
                 </div>
                 <div
-                  key={calc.density > 0 ? `ready-${calc.carat.toFixed(1)}` : 'idle'}
+                  key={calc.density > 0 ? `ready-${calc.carat}` : 'idle'}
                   className={`mt-auto min-h-[44px] px-3.5 rounded-xl bg-gradient-to-r from-amber-50 to-amber-100/70 dark:from-amber-400/15 dark:to-amber-400/5 border border-amber-300/80 dark:border-amber-400/40 flex items-center justify-between gap-2 ${
                     calc.density > 0 ? 'animate-pop-in' : ''
                   }`}
                 >
                   <span className="text-xs font-semibold text-amber-950 dark:text-amber-200 whitespace-nowrap">
                     {calc.density > 0
-                      ? `Densité ${calc.density.toFixed(2).replace('.', ',')}`
+                      ? `Densité ${formatDensityExact(calc.density)}`
                       : 'Mesure eau'}
                   </span>
                   <span className="font-mono text-sm sm:text-base font-bold text-amber-800 dark:text-amber-400 tabular-nums whitespace-nowrap">
                     {calc.density > 0
-                      ? `${calc.carat.toFixed(1).replace('.', ',')} K`
+                      ? `${formatCaratExact(calc.carat)} K`
                       : 'En attente…'}
                   </span>
                 </div>
@@ -1031,9 +1033,9 @@ export function CalculatorView() {
                 <p className="text-slate-400">Carat</p>
                 <p className="font-mono font-bold text-amber-400 tabular-nums mt-0.5">
                   {isMultiLotReadyOnly && multiLotAgg
-                    ? `${multiLotAgg.weightedCarat.toFixed(1).replace('.', ',')} K`
+                    ? `${formatCaratExact(multiLotAgg.weightedCarat)} K`
                     : calc.carat > 0
-                    ? `${calc.carat.toFixed(1).replace('.', ',')} K`
+                    ? `${formatCaratExact(calc.carat)} K`
                     : '—'}
                 </p>
               </div>
@@ -1437,13 +1439,7 @@ export function CalculatorView() {
           </div>
 
           <div className="overflow-x-auto p-2.5">
-            <div
-              className={`grid gap-1.5 ${
-                baremeRange === 'low'
-                  ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 min-w-[680px]'
-                  : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 min-w-[760px]'
-              }`}
-            >
+            <div className="grid gap-1.5 grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 min-w-[680px]">
               {GOLD_BAREME_COLUMNS.filter((col) =>
                 baremeRange === 'low' ? col.baseCarat <= 16 : col.baseCarat >= 17
               ).map((col) => (
@@ -1462,20 +1458,21 @@ export function CalculatorView() {
                     <div className="divide-y divide-slate-100 dark:divide-slate-800">
                       {col.steps.map((step) => {
                         const isMatch = calc.exactStep?.carat === step.carat;
-                        const maxStr =
-                          col.baseCarat === 24
-                            ? '≥ 19,32'
-                            : `${step.maxDensity.toFixed(2).replace('.', ',')}`;
+                        const maxStr = `${step.maxDensity.toFixed(2).replace('.', ',')}`;
                         const minStr = `${step.minDensity.toFixed(2).replace('.', ',')}`;
+                        const caratDisplay =
+                          step.carat === 24
+                            ? '24'
+                            : step.carat.toFixed(2).replace('.', ',');
                         return (
                           <button
                             key={step.carat}
                             type="button"
                             onClick={() => {
                               setWaterInput('');
-                              setManualCaratInput(step.carat.toFixed(1));
+                              setManualCaratInput(String(step.carat));
                             }}
-                            title={`Appliquer ${step.carat.toFixed(2).replace('.', ',')} carats`}
+                            title={`Appliquer ${caratDisplay} carats`}
                             className={`w-full grid grid-cols-2 items-center px-1 py-0.5 text-[11px] font-mono tabular-nums transition-colors hover:bg-amber-50/70 dark:hover:bg-amber-950/30 ${
                               isMatch
                                 ? 'bg-amber-100 dark:bg-amber-950/60 ring-1 ring-inset ring-amber-500 font-bold'
@@ -1483,8 +1480,8 @@ export function CalculatorView() {
                             }`}
                           >
                             <span className="text-left leading-tight text-slate-900 dark:text-slate-100">
-                              {col.baseCarat === 24 ? (
-                                <span className="font-bold">{maxStr}</span>
+                              {step.densityLabel ? (
+                                <span className="font-bold">{step.densityLabel}</span>
                               ) : (
                                 <>
                                   <span className="block font-semibold">{maxStr}</span>
@@ -1495,7 +1492,7 @@ export function CalculatorView() {
                               )}
                             </span>
                             <span className="text-right font-bold text-red-700 dark:text-red-400">
-                              {step.carat.toFixed(2).replace('.', ',')}
+                              {caratDisplay}
                             </span>
                           </button>
                         );
@@ -1579,7 +1576,7 @@ export function CalculatorView() {
                       {row.waterGrams > 0 ? `${row.waterGrams.toFixed(2)} g` : '—'}
                     </td>
                     <td className="py-2 px-3 text-right font-bold text-amber-800 dark:text-amber-400">
-                      {row.carat.toFixed(1)}K
+                      {formatCaratExact(row.carat)}K
                     </td>
                     <td className="py-2 px-3 text-right">
                       {Math.round(row.unitPriceForCaratXof).toLocaleString('fr-FR')}

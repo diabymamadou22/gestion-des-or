@@ -6,6 +6,8 @@ import {
   calculateMaliExcelRow,
   computeWorldGramPriceXof,
   estimateCaratFromDensity,
+  formatCaratExact,
+  formatDensityExact,
 } from './goldMath';
 import { hashPinLegacy, hashPinSalted, verifyPinHash } from './cryptoPin';
 import { parseLocaleNumber, TransactionInputSchema } from './validation';
@@ -157,4 +159,48 @@ test('parseLocaleNumber parses commas, dots, French thousands spaces, and reject
   assert.equal(Number.isNaN(parseLocaleNumber('abc')), true);
   assert.equal(Number.isNaN(parseLocaleNumber('12a')), true);
   assert.equal(Number.isNaN(parseLocaleNumber('12,3.4')), true);
+});
+
+test('estimateCaratFromDensity matches exact printed values on official 24-10K bareme', () => {
+  // 24/23 CARATS column
+  assert.equal(estimateCaratFromDensity(19.3), 24);
+  assert.equal(estimateCaratFromDensity(19.2), 23.75);
+  assert.equal(estimateCaratFromDensity(19.1), 23.6);
+  assert.equal(estimateCaratFromDensity(19.0), 23.4);
+  assert.equal(estimateCaratFromDensity(18.97), 23.4);
+  assert.equal(estimateCaratFromDensity(18.96), 23.3);
+  assert.equal(estimateCaratFromDensity(18.91), 23.3);
+  assert.equal(estimateCaratFromDensity(18.90), 23.2);
+  assert.equal(estimateCaratFromDensity(18.84), 23.2);
+  assert.equal(estimateCaratFromDensity(18.83), 23.1);
+  assert.equal(estimateCaratFromDensity(18.78), 23.1);
+  assert.equal(estimateCaratFromDensity(18.77), 23.0);
+  assert.equal(estimateCaratFromDensity(18.72), 23.0);
+
+  // 22..17 CARATS exact column boundaries
+  assert.equal(estimateCaratFromDensity(18.71), 22.9);
+  assert.equal(estimateCaratFromDensity(18.10), 22.0);
+  assert.equal(estimateCaratFromDensity(18.09), 21.9);
+  assert.equal(estimateCaratFromDensity(18.05), 21.9);
+  assert.equal(estimateCaratFromDensity(17.53), 21.0);
+  assert.equal(estimateCaratFromDensity(17.52), 20.9);
+  assert.equal(estimateCaratFromDensity(16.99), 20.0);
+  assert.equal(estimateCaratFromDensity(16.98), 19.9);
+  assert.equal(estimateCaratFromDensity(16.49), 19.0);
+  assert.equal(estimateCaratFromDensity(16.48), 18.9);
+  assert.equal(estimateCaratFromDensity(16.01), 18.0);
+  assert.equal(estimateCaratFromDensity(16.00), 17.9);
+  assert.equal(estimateCaratFromDensity(15.56), 17.0);
+
+  // Seamless handoff to 16..10K
+  assert.equal(estimateCaratFromDensity(15.55), 16.9);
+  assert.equal(estimateCaratFromDensity(13.00), 10.0);
+
+  // Non-rounding check: 17.756 keeps prefix 17.75 (21.30) without rounding up to 17.76 (21.40)
+  assert.equal(estimateCaratFromDensity(17.756), 21.3);
+  assert.equal(formatDensityExact(17.756), '17,756');
+  assert.equal(formatDensityExact(17.72), '17,72');
+  assert.equal(formatCaratExact(21.3), '21,30');
+  assert.equal(formatCaratExact(23.75), '23,75');
+  assert.equal(formatCaratExact(24), '24');
 });

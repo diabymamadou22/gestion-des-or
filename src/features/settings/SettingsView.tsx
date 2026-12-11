@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
   FileText,
   ImagePlus,
   KeyRound,
@@ -21,6 +23,7 @@ import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { SyncSecurityView } from '../sync/SyncSecurityView';
 import { useAppStore } from '../../store/useAppStore';
 import type { A4InvoiceDesign, CurrencyCode, GoldUnit, Language, PrintFormat, UserRole } from '../../types/domain';
+import { unsealPin } from '../../utils/cryptoPin';
 import { t } from '../../utils/i18n';
 import { A4_INVOICE_DESIGNS, normalizeA4InvoiceDesign } from '../../utils/invoiceDesigns';
 import { getRoleLabel, hasPermission } from '../../utils/roles';
@@ -36,6 +39,7 @@ export function SettingsView() {
   const setLanguage = useAppStore((s) => s.setLanguage);
   const pinHash = useAppStore((s) => s.pinHash);
   const adminPinHash = useAppStore((s) => s.adminPinHash);
+  const sealedPin = useAppStore((s) => s.sealedPin);
   const verifySecurityPin = useAppStore((s) => s.verifySecurityPin);
   const updateSecurityPin = useAppStore((s) => s.updateSecurityPin);
   const setAutoLockMinutes = useAppStore((s) => s.setAutoLockMinutes);
@@ -49,6 +53,7 @@ export function SettingsView() {
   const canEditRates = hasPermission(profile.role, 'canEditRates');
   const canManagePins = hasPermission(profile.role, 'canManageTeamAndPins');
   const hasExistingPin = Boolean(pinHash || adminPinHash);
+  const revealedPin = unsealPin(sealedPin);
 
   const [sectionTab, setSectionTab] = useState<'general' | 'sync'>('general');
   const [name, setName] = useState(shop.name);
@@ -109,6 +114,11 @@ export function SettingsView() {
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [showActivePin, setShowActivePin] = useState(false);
+  const [showCurrentPin, setShowCurrentPin] = useState(false);
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
+  const [confirmDeletePin, setConfirmDeletePin] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSuccess, setPinSuccess] = useState<string | null>(null);
   const currentPinInputRef = useRef<HTMLInputElement | null>(null);
@@ -266,11 +276,40 @@ export function SettingsView() {
       return;
     }
 
+    const wasExisting = hasExistingPin;
     updateSecurityPin({ newPin });
     setCurrentPin('');
     setNewPin('');
     setConfirmPin('');
-    setPinSuccess('Code de sécurité mis à jour.');
+    setShowActivePin(false);
+    setShowCurrentPin(false);
+    setShowNewPin(false);
+    setShowConfirmPin(false);
+    setConfirmDeletePin(false);
+    setPinSuccess(wasExisting ? 'Mot de passe modifié.' : 'Mot de passe créé et activé.');
+  };
+
+  const handleDeleteSecurityPin = () => {
+    if (!canManagePins || !hasExistingPin) return;
+    setPinError(null);
+    setPinSuccess(null);
+
+    if (currentPin.length > 0 && !verifySecurityPin(currentPin)) {
+      setPinError('Code actuel incorrect.');
+      setConfirmDeletePin(false);
+      return;
+    }
+
+    updateSecurityPin({ newPin: null });
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+    setShowActivePin(false);
+    setShowCurrentPin(false);
+    setShowNewPin(false);
+    setShowConfirmPin(false);
+    setConfirmDeletePin(false);
+    setPinSuccess('Mot de passe supprimé.');
   };
 
   const handleToggleLock = (target: 'pinEnabled' | 'adminPinEnabled', nextValue: boolean) => {
@@ -804,12 +843,30 @@ export function SettingsView() {
                   <h2 className="text-base font-bold text-slate-950 dark:text-white truncate">
                     Sécurité &amp; Code d&apos;accès
                   </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Code actif :{' '}
-                    <span className="font-mono tracking-widest text-slate-800 dark:text-slate-200 font-bold">
-                      {hasExistingPin ? '•'.repeat(profile.pinLength || 5) : 'Non défini'}
-                    </span>
-                  </p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-[11px] text-slate-500">
+                      Code actif :{' '}
+                      <span className="font-mono tracking-widest text-slate-800 dark:text-slate-200 font-bold">
+                        {hasExistingPin
+                          ? showActivePin
+                            ? revealedPin ?? 'Masqué (code personnalisé)'
+                            : '•'.repeat(profile.pinLength || 5)
+                          : 'Non défini'}
+                      </span>
+                    </p>
+                    {hasExistingPin && canManagePins && (
+                      <button
+                        type="button"
+                        onClick={() => setShowActivePin((prev) => !prev)}
+                        aria-label={showActivePin ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                        title={showActivePin ? 'Masquer le mot de passe' : 'Voir le mot de passe'}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                      >
+                        {showActivePin ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        <span>{showActivePin ? 'Masquer' : 'Voir'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -885,9 +942,9 @@ export function SettingsView() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
                       <KeyRound className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
-                      Modifier le code de sécurité
+                      {hasExistingPin ? 'Modifier le mot de passe' : 'Créer un mot de passe'}
                     </span>
-                    <span className="text-[11px] text-slate-500">4 à 8 chiffres (masqué)</span>
+                    <span className="text-[11px] text-slate-500">4 à 8 chiffres</span>
                   </div>
 
                   {hasExistingPin && (
@@ -895,20 +952,30 @@ export function SettingsView() {
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                         Code actuel
                       </label>
-                      <input
-                        ref={currentPinInputRef}
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={8}
-                        autoComplete="off"
-                        value={currentPin}
-                        onChange={(e) => {
-                          setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 8));
-                          setPinError(null);
-                        }}
-                        placeholder="•••••"
-                        className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
-                      />
+                      <div className="relative">
+                        <input
+                          ref={currentPinInputRef}
+                          type={showCurrentPin ? 'text' : 'password'}
+                          inputMode="numeric"
+                          maxLength={8}
+                          autoComplete="off"
+                          value={currentPin}
+                          onChange={(e) => {
+                            setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            setPinError(null);
+                          }}
+                          placeholder="•••••"
+                          className="w-full min-h-[40px] pl-3 pr-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPin((prev) => !prev)}
+                          aria-label={showCurrentPin ? 'Masquer le code actuel' : 'Afficher le code actuel'}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                        >
+                          {showCurrentPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -917,37 +984,57 @@ export function SettingsView() {
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                         Nouveau code
                       </label>
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={8}
-                        autoComplete="new-password"
-                        value={newPin}
-                        onChange={(e) => {
-                          setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8));
-                          setPinError(null);
-                        }}
-                        placeholder="•••••"
-                        className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showNewPin ? 'text' : 'password'}
+                          inputMode="numeric"
+                          maxLength={8}
+                          autoComplete="new-password"
+                          value={newPin}
+                          onChange={(e) => {
+                            setNewPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            setPinError(null);
+                          }}
+                          placeholder="•••••"
+                          className="w-full min-h-[40px] pl-3 pr-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPin((prev) => !prev)}
+                          aria-label={showNewPin ? 'Masquer le nouveau code' : 'Afficher le nouveau code'}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                        >
+                          {showNewPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                         Confirmer le code
                       </label>
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={8}
-                        autoComplete="new-password"
-                        value={confirmPin}
-                        onChange={(e) => {
-                          setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 8));
-                          setPinError(null);
-                        }}
-                        placeholder="•••••"
-                        className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showConfirmPin ? 'text' : 'password'}
+                          inputMode="numeric"
+                          maxLength={8}
+                          autoComplete="new-password"
+                          value={confirmPin}
+                          onChange={(e) => {
+                            setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 8));
+                            setPinError(null);
+                          }}
+                          placeholder="•••••"
+                          className="w-full min-h-[40px] pl-3 pr-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm tracking-[0.28em]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPin((prev) => !prev)}
+                          aria-label={showConfirmPin ? 'Masquer la confirmation' : 'Afficher la confirmation'}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                        >
+                          {showConfirmPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -965,8 +1052,47 @@ export function SettingsView() {
                     type="submit"
                     className="w-full min-h-[40px] rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-xs sm:text-sm transition-colors"
                   >
-                    Enregistrer le nouveau code
+                    {hasExistingPin ? 'Enregistrer le nouveau mot de passe' : 'Enregistrer le mot de passe'}
                   </button>
+
+                  {hasExistingPin && (
+                    !confirmDeletePin ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinError(null);
+                          setPinSuccess(null);
+                          setConfirmDeletePin(true);
+                        }}
+                        className="w-full min-h-[38px] rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/20 hover:bg-red-100/70 dark:hover:bg-red-950/40 text-red-700 dark:text-red-400 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Supprimer le mot de passe</span>
+                      </button>
+                    ) : (
+                      <div className="p-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/80 dark:bg-red-950/30 space-y-2">
+                        <p className="text-[11px] font-semibold text-red-800 dark:text-red-300">
+                          Supprimer le mot de passe désactivera le verrouillage au démarrage et la protection Patron.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePin(false)}
+                            className="min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-700"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDeleteSecurityPin}
+                            className="min-h-[36px] rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                          >
+                            Confirmer la suppression
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  )}
                 </form>
               </>
             )}

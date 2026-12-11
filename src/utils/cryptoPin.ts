@@ -138,3 +138,37 @@ export function verifyPinHash(pin: string, storedHash?: string): boolean {
   }
   return false;
 }
+
+const SEAL_SECRET = 'SanuGold_Mali_24K_Seal_v1';
+
+export function sealPin(pin: string): string {
+  const bytes = new TextEncoder().encode(pin);
+  const key = new TextEncoder().encode(SEAL_SECRET);
+  const out = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i += 1) {
+    out[i] = bytes[i] ^ key[i % key.length];
+  }
+  let binary = '';
+  for (let i = 0; i < out.length; i += 1) {
+    binary += String.fromCharCode(out[i]);
+  }
+  return `s1$${btoa(binary)}`;
+}
+
+export function unsealPin(sealed?: string): string | null {
+  if (!sealed || typeof sealed !== 'string' || !sealed.startsWith('s1$')) {
+    return null;
+  }
+  try {
+    const raw = atob(sealed.slice(3));
+    const key = new TextEncoder().encode(SEAL_SECRET);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) {
+      out[i] = raw.charCodeAt(i) ^ key[i % key.length];
+    }
+    const decoded = new TextDecoder().decode(out);
+    return /^\d{4,8}$/.test(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}

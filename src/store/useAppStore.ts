@@ -45,7 +45,7 @@ import {
 } from '../database/repository';
 import { auth, testConnection } from '../services/firebaseClient';
 import { fetchLiveMarketRates, type FetchedMarketRates } from '../services/marketRateService';
-import { hashPinSalted, verifyPinHash } from '../utils/cryptoPin';
+import { hashPinSalted, sealPin, verifyPinHash } from '../utils/cryptoPin';
 import { computeClientSettlementPlan } from '../utils/financeMath';
 import { getAppleStatusBarStyle, getThemeColorHex } from '../utils/pwaHelpers';
 import {
@@ -335,6 +335,7 @@ function extractSnapshot(state: AppState): LocalDatabaseSnapshot {
     syncQueue: state.syncQueue,
     pinHash: state.pinHash,
     adminPinHash: state.adminPinHash,
+    sealedPin: state.sealedPin,
     lastSyncedAt: state.lastSyncedAt,
     shopLocalUpdatedAt: state.shopLocalUpdatedAt,
     schemaVersion: 2,
@@ -692,9 +693,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
       const clean = pin ? pin.replace(/\D/g, '').slice(0, 8) : null;
       const pinHash = clean ? hashPinSalted(clean) : undefined;
+      const sealedPin = clean ? sealPin(clean) : (state.adminPinHash ? state.sealedPin : undefined);
       const next: AppState = {
         ...state,
         pinHash,
+        sealedPin,
+        isLocked: pinHash ? state.isLocked : false,
         profile: {
           ...state.profile,
           pinEnabled: Boolean(clean),
@@ -742,9 +746,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!hasPermission(state.profile.role, 'canManageTeamAndPins')) return state;
       const clean = pin ? pin.replace(/\D/g, '').slice(0, 8) : null;
       const adminPinHash = clean ? hashPinSalted(clean) : undefined;
+      const sealedPin = clean ? sealPin(clean) : (state.pinHash ? state.sealedPin : undefined);
       const next: AppState = {
         ...state,
         adminPinHash,
+        sealedPin,
         profile: {
           ...state.profile,
           adminPinEnabled: Boolean(clean),
@@ -779,6 +785,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const clean = newPin !== undefined ? (newPin ? newPin.replace(/\D/g, '').slice(0, 8) : null) : undefined;
       let nextPinHash = state.pinHash;
       let nextAdminPinHash = state.adminPinHash;
+      let nextSealedPin = state.sealedPin;
       let nextPinLength = state.profile.pinLength;
       let nextAdminPinLength = state.profile.adminPinLength;
 
@@ -787,11 +794,13 @@ export const useAppStore = create<AppState>((set, get) => ({
           const hashed = hashPinSalted(clean);
           nextPinHash = hashed;
           nextAdminPinHash = hashed;
+          nextSealedPin = sealPin(clean);
           nextPinLength = clean.length;
           nextAdminPinLength = clean.length;
         } else {
           nextPinHash = undefined;
           nextAdminPinHash = undefined;
+          nextSealedPin = undefined;
           nextPinLength = undefined;
           nextAdminPinLength = undefined;
         }
@@ -818,6 +827,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         state.profile.uid,
         clean
           ? 'Code de sécurité modifié (masqué)'
+          : clean === null
+          ? 'Code de sécurité supprimé'
           : `Paramètres de verrouillage mis à jour (Démarrage: ${resolvedPinEnabled ? 'ON' : 'OFF'}, Patron: ${resolvedAdminEnabled ? 'ON' : 'OFF'})`
       );
 
@@ -825,6 +836,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...state,
         pinHash: nextPinHash,
         adminPinHash: nextAdminPinHash,
+        sealedPin: nextSealedPin,
+        isLocked: nextPinHash ? state.isLocked : false,
         profile: {
           ...state.profile,
           pinEnabled: resolvedPinEnabled,

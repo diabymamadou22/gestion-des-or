@@ -15,7 +15,7 @@ import type {
   UserProfile,
   WeighingLotRow,
 } from '../types/domain';
-import { hashPinSalted } from './cryptoPin';
+import { hashPinSalted, sealPin, verifyPinHash } from './cryptoPin';
 import { normalizeA4InvoiceDesign } from './invoiceDesigns';
 import { normalizeUserRole } from './roles';
 
@@ -36,6 +36,7 @@ export interface SnapshotDataShape {
   syncQueue: SyncQueueItem[];
   pinHash?: string;
   adminPinHash?: string;
+  sealedPin?: string;
   lastSyncedAt?: string;
   shopLocalUpdatedAt?: number;
   schemaVersion?: number;
@@ -179,6 +180,7 @@ export function normalizeAndMigrateSnapshot(
 
   let pinHash = typeof raw.pinHash === 'string' && raw.pinHash ? raw.pinHash : undefined;
   let adminPinHash = typeof raw.adminPinHash === 'string' && raw.adminPinHash ? raw.adminPinHash : undefined;
+  let sealedPin = typeof raw.sealedPin === 'string' && raw.sealedPin ? raw.sealedPin : undefined;
 
   if (mergedProfile.pinConfigured) {
     mergedProfile.pinEnabled = Boolean(mergedProfile.pinEnabled && pinHash);
@@ -188,14 +190,29 @@ export function normalizeAndMigrateSnapshot(
     if (!adminPinHash && pinHash && mergedProfile.adminPinEnabled) {
       adminPinHash = pinHash;
     }
+    if (!pinHash && !adminPinHash) {
+      sealedPin = undefined;
+    } else if (!sealedPin) {
+      const targetHash = pinHash || adminPinHash;
+      if (targetHash && verifyPinHash('00223', targetHash)) {
+        sealedPin = sealPin('00223');
+      }
+    }
   } else if (pinHash || adminPinHash) {
     mergedProfile.pinConfigured = true;
     mergedProfile.pinEnabled = Boolean(mergedProfile.pinEnabled || pinHash);
     mergedProfile.adminPinEnabled = Boolean(mergedProfile.adminPinEnabled || adminPinHash);
+    if (!sealedPin) {
+      const targetHash = pinHash || adminPinHash;
+      if (targetHash && verifyPinHash('00223', targetHash)) {
+        sealedPin = sealPin('00223');
+      }
+    }
   } else {
     const defaultPinHash = hashPinSalted('00223');
     pinHash = defaultPinHash;
     adminPinHash = defaultPinHash;
+    sealedPin = sealPin('00223');
     mergedProfile.pinConfigured = true;
     mergedProfile.pinEnabled = true;
     mergedProfile.adminPinEnabled = true;
@@ -220,6 +237,7 @@ export function normalizeAndMigrateSnapshot(
     syncQueue: Array.isArray(raw.syncQueue) ? (raw.syncQueue as SyncQueueItem[]) : [],
     pinHash,
     adminPinHash,
+    sealedPin,
     lastSyncedAt: typeof raw.lastSyncedAt === 'string' ? raw.lastSyncedAt : undefined,
     shopLocalUpdatedAt:
       typeof raw.shopLocalUpdatedAt === 'number' && Number.isFinite(raw.shopLocalUpdatedAt)
@@ -414,6 +432,7 @@ export function mergeSnapshotsNonDestructive(
     syncQueue,
     pinHash: pinSourceSnap.pinHash,
     adminPinHash: pinSourceSnap.adminPinHash,
+    sealedPin: pinSourceSnap.sealedPin,
     lastSyncedAt: pickLatestIso(primary.lastSyncedAt, secondary.lastSyncedAt),
     shopLocalUpdatedAt: Math.max(pShopTs, sShopTs) || undefined,
     schemaVersion: 2,

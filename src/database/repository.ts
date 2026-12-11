@@ -30,7 +30,7 @@ import type {
   UserProfile,
   WeighingLotRow,
 } from '../types/domain';
-import { hashPinSalted } from '../utils/cryptoPin';
+import { hashPinSalted, sealPin } from '../utils/cryptoPin';
 import { normalizeA4InvoiceDesign } from '../utils/invoiceDesigns';
 import { normalizeUserRole } from '../utils/roles';
 import {
@@ -67,6 +67,7 @@ export interface LocalDatabaseSnapshot extends SnapshotDataShape {
   syncQueue: SyncQueueItem[];
   pinHash?: string;
   adminPinHash?: string;
+  sealedPin?: string;
   lastSyncedAt?: string;
   shopLocalUpdatedAt?: number;
   schemaVersion?: number;
@@ -222,6 +223,7 @@ export function createDefaultSnapshot(uid = 'local_patron', displayName = 'Patro
     syncQueue: [],
     pinHash: defaultPinHash,
     adminPinHash: defaultPinHash,
+    sealedPin: sealPin('00223'),
     schemaVersion: 2,
   };
 }

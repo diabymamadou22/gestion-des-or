@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as d3 from 'd3';
+import { max as d3Max, scaleBand, scaleLinear } from 'd3';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
@@ -137,13 +137,13 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
     x: number;
     y: number;
   } | null>(null);
+  const [animProgress, setAnimProgress] = useState(1);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(640);
 
   const activeSales = useMemo(
-    () => transactions.filter((t) => t.status === 'active' && t.type === 'sell'),
+    () => transactions.filter((tx) => tx.status === 'active' && tx.type === 'sell'),
     [transactions]
   );
 
@@ -184,153 +184,63 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
   }, []);
 
   useEffect(() => {
-    const svgEl = svgRef.current;
-    if (!svgEl) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || typeof requestAnimationFrame !== 'function') {
+      setAnimProgress(1);
+      return;
+    }
 
-    const isDark = theme === 'dark';
-    const width = containerWidth;
-    const height = 150;
-    const margin = { top: 12, right: 8, bottom: 22, left: 44 };
-    const innerWidth = Math.max(120, width - margin.left - margin.right);
-    const innerHeight = height - margin.top - margin.bottom;
+    let rafId = 0;
+    const durationMs = 460;
+    const start = performance.now();
+    setAnimProgress(0);
 
-    const svg = d3.select(svgEl);
-    svg.selectAll('*').remove();
-    svg.attr('viewBox', `0 0 ${width} ${height}`).attr('width', width).attr('height', height);
+    const tick = (now: number) => {
+      const raw = Math.min(1, (now - start) / durationMs);
+      setAnimProgress(raw);
+      if (raw < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [buckets, granularity]);
 
-    const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+  const isDark = theme === 'dark';
+  const width = containerWidth;
+  const height = 150;
+  const margin = { top: 14, right: 8, bottom: 22, left: 46 };
+  const innerWidth = Math.max(120, width - margin.left - margin.right);
+  const innerHeight = height - margin.top - margin.bottom;
 
-    const maxVal = d3.max(buckets, (d) => d.totalXof) ?? 0;
+  const gridColor = isDark ? '#1e2942' : '#e8ecf4';
+  const axisTextColor = isDark ? '#7e8ba6' : '#576582';
+  const axisDomainColor = isDark ? '#283552' : '#b8c3d9';
+  const barColor = isDark ? '#10b97a' : '#059662';
+  const barHoverColor = isDark ? '#2dd496' : '#10b97a';
+  const emptyBarColor = isDark ? '#18233d' : '#d5dce9';
+  const valueLabelColor = isDark ? '#b8c3d9' : '#283552';
+
+  const chartGeometry = useMemo(() => {
+    const maxVal = d3Max(buckets, (d) => d.totalXof) ?? 0;
     const yMax = maxVal > 0 ? maxVal * 1.15 : 100_000;
 
-    const x = d3
-      .scaleBand<string>()
+    const x = scaleBand<string>()
       .domain(buckets.map((d) => d.key))
       .range([0, innerWidth])
       .padding(0.32);
 
-    const y = d3.scaleLinear().domain([0, yMax]).nice(4).range([innerHeight, 0]);
+    const y = scaleLinear().domain([0, yMax]).nice(4).range([innerHeight, 0]);
+    const yTicks = y.ticks(4);
 
-    const gridColor = isDark ? '#1e2942' : '#e8ecf4';
-    const axisTextColor = isDark ? '#7e8ba6' : '#576582';
-    const barColor = isDark ? '#10b97a' : '#059662';
-    const barHoverColor = isDark ? '#2dd496' : '#10b97a';
-    const emptyBarColor = isDark ? '#18233d' : '#d5dce9';
+    return { x, y, yTicks };
+  }, [buckets, innerWidth, innerHeight]);
 
-    // Horizontal grid lines
-    g.append('g')
-      .call(
-        d3
-          .axisLeft(y)
-          .ticks(4)
-          .tickSize(-innerWidth)
-          .tickFormat(() => '')
-      )
-      .call((sel) => sel.select('.domain').remove())
-      .call((sel) =>
-        sel.selectAll('.tick line').attr('stroke', gridColor).attr('stroke-dasharray', '2,2')
-      );
-
-    // Y Axis
-    g.append('g')
-      .call(
-        d3
-          .axisLeft(y)
-          .ticks(4)
-          .tickSize(0)
-          .tickFormat((d) => formatShortXof(Number(d)))
-      )
-      .call((sel) => sel.select('.domain').remove())
-      .call((sel) =>
-        sel
-          .selectAll('text')
-          .attr('fill', axisTextColor)
-          .attr('font-size', '10px')
-          .attr('font-family', 'JetBrains Mono, ui-monospace, monospace')
-          .attr('dx', '-4')
-      );
-
-    // X Axis
-    const labelByKey = new Map(buckets.map((b) => [b.key, b.label]));
-    g.append('g')
-      .attr('transform', `translate(0,${innerHeight})`)
-      .call(
-        d3
-          .axisBottom(x)
-          .tickSize(0)
-          .tickFormat((k) => labelByKey.get(String(k)) ?? String(k))
-      )
-      .call((sel) => sel.select('.domain').attr('stroke', isDark ? '#283552' : '#b8c3d9'))
-      .call((sel) =>
-        sel
-          .selectAll('text')
-          .attr('fill', axisTextColor)
-          .attr('font-size', '10px')
-          .attr('font-weight', '600')
-          .attr('dy', '10')
-      );
-
-    // Bars
-    const bars = g
-      .selectAll<SVGRectElement, SalesBucket>('rect.sales-bar')
-      .data(buckets, (d) => d.key)
-      .join('rect')
-      .attr('class', 'sales-bar')
-      .attr('x', (d) => x(d.key) ?? 0)
-      .attr('width', x.bandwidth())
-      .attr('rx', 4)
-      .attr('y', innerHeight)
-      .attr('height', 0)
-      .attr('fill', (d) => (d.totalXof > 0 ? barColor : emptyBarColor))
-      .style('cursor', 'pointer');
-
-    bars
-      .transition()
-      .duration(360)
-      .delay((_, i) => i * 38)
-      .ease(d3.easeCubicOut)
-      .attr('y', (d) => (d.totalXof > 0 ? y(d.totalXof) : innerHeight - 3))
-      .attr('height', (d) => (d.totalXof > 0 ? Math.max(3, innerHeight - y(d.totalXof)) : 3));
-
-    // Value labels above non-zero bars on wider viewports
-    if (innerWidth >= 340) {
-      g.selectAll<SVGTextElement, SalesBucket>('text.bar-value')
-        .data(buckets.filter((d) => d.totalXof > 0))
-        .join('text')
-        .attr('class', 'bar-value')
-        .attr('x', (d) => (x(d.key) ?? 0) + x.bandwidth() / 2)
-        .attr('y', (d) => Math.max(10, y(d.totalXof) - 4))
-        .attr('text-anchor', 'middle')
-        .attr('fill', isDark ? '#b8c3d9' : '#283552')
-        .attr('font-size', '9.5px')
-        .attr('font-weight', '700')
-        .attr('font-family', 'JetBrains Mono, ui-monospace, monospace')
-        .text((d) => formatShortXof(d.totalXof))
-        .style('opacity', 0)
-        .transition()
-        .duration(320)
-        .delay((_, i) => 120 + i * 38)
-        .style('opacity', 1);
-    }
-
-    // Hover & touch interaction
-    bars
-      .on('mouseenter', function (_event, d) {
-        d3.select(this).attr('fill', d.totalXof > 0 ? barHoverColor : emptyBarColor);
-        const bx = (x(d.key) ?? 0) + margin.left + x.bandwidth() / 2;
-        const by = (d.totalXof > 0 ? y(d.totalXof) : innerHeight - 3) + margin.top;
-        setHovered({ bucket: d, x: bx, y: by });
-      })
-      .on('mouseleave', function (_event, d) {
-        d3.select(this).attr('fill', d.totalXof > 0 ? barColor : emptyBarColor);
-        setHovered(null);
-      })
-      .on('click', (_event, d) => {
-        const bx = (x(d.key) ?? 0) + margin.left + x.bandwidth() / 2;
-        const by = (d.totalXof > 0 ? y(d.totalXof) : innerHeight - 3) + margin.top;
-        setHovered((prev) => (prev?.bucket.key === d.key ? null : { bucket: d, x: bx, y: by }));
-      });
-  }, [buckets, containerWidth, theme]);
+  const { x, y, yTicks } = chartGeometry;
+  const bandwidth = x.bandwidth();
 
   return (
     <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
@@ -381,11 +291,128 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
 
       <div ref={containerRef} className="relative w-full overflow-hidden">
         <svg
-          ref={svgRef}
           role="img"
-          aria-label="Graphique des performances de vente"
+          aria-label={t(lang, 'salesPerformance')}
+          viewBox={`0 0 ${width} ${height}`}
+          width={width}
+          height={height}
           className="w-full h-[150px] block select-none"
-        />
+        >
+          <g transform={`translate(${margin.left},${margin.top})`}>
+            {/* Horizontal grid lines & Y axis labels */}
+            {yTicks.map((tickVal) => {
+              const tickY = y(tickVal);
+              return (
+                <g key={tickVal} transform={`translate(0,${tickY})`}>
+                  <line
+                    x1={0}
+                    x2={innerWidth}
+                    y1={0}
+                    y2={0}
+                    stroke={gridColor}
+                    strokeDasharray="2,2"
+                  />
+                  <text
+                    x={-6}
+                    y={3.5}
+                    textAnchor="end"
+                    fill={axisTextColor}
+                    fontSize={10}
+                    fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  >
+                    {formatShortXof(tickVal)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* X axis baseline & labels */}
+            <line
+              x1={0}
+              x2={innerWidth}
+              y1={innerHeight}
+              y2={innerHeight}
+              stroke={axisDomainColor}
+            />
+
+            {buckets.map((bucket, idx) => {
+              const bx = x(bucket.key) ?? 0;
+              const staggerSpan = 0.28;
+              const barDelay = buckets.length > 1 ? (idx / (buckets.length - 1)) * staggerSpan : 0;
+              const localRaw = Math.max(
+                0,
+                Math.min(1, (animProgress - barDelay) / (1 - staggerSpan))
+              );
+              const eased = 1 - Math.pow(1 - localRaw, 3);
+
+              const targetHeight =
+                bucket.totalXof > 0 ? Math.max(3, innerHeight - y(bucket.totalXof)) : 3;
+              const currentHeight = bucket.totalXof > 0 ? targetHeight * eased : 3;
+              const currentY = innerHeight - currentHeight;
+              const isHovered = hovered?.bucket.key === bucket.key;
+              const fill =
+                bucket.totalXof > 0
+                  ? isHovered
+                    ? barHoverColor
+                    : barColor
+                  : emptyBarColor;
+
+              const tooltipX = bx + margin.left + bandwidth / 2;
+              const tooltipY =
+                (bucket.totalXof > 0 ? y(bucket.totalXof) : innerHeight - 3) + margin.top;
+
+              return (
+                <g key={bucket.key}>
+                  <rect
+                    className="sales-bar cursor-pointer transition-colors duration-150"
+                    x={bx}
+                    width={bandwidth}
+                    y={currentY}
+                    height={Math.max(0, currentHeight)}
+                    rx={4}
+                    fill={fill}
+                    onMouseEnter={() => setHovered({ bucket, x: tooltipX, y: tooltipY })}
+                    onMouseLeave={() => setHovered(null)}
+                    onClick={() =>
+                      setHovered((prev) =>
+                        prev?.bucket.key === bucket.key
+                          ? null
+                          : { bucket, x: tooltipX, y: tooltipY }
+                      )
+                    }
+                  />
+
+                  {innerWidth >= 340 && bucket.totalXof > 0 && (
+                    <text
+                      x={bx + bandwidth / 2}
+                      y={Math.max(10, innerHeight - targetHeight - 4)}
+                      textAnchor="middle"
+                      fill={valueLabelColor}
+                      fontSize={9.5}
+                      fontWeight={700}
+                      fontFamily="JetBrains Mono, ui-monospace, monospace"
+                      opacity={eased}
+                      className="pointer-events-none"
+                    >
+                      {formatShortXof(bucket.totalXof)}
+                    </text>
+                  )}
+
+                  <text
+                    x={bx + bandwidth / 2}
+                    y={innerHeight + 14}
+                    textAnchor="middle"
+                    fill={axisTextColor}
+                    fontSize={10}
+                    fontWeight={600}
+                  >
+                    {bucket.label}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        </svg>
 
         {hovered && (
           <div

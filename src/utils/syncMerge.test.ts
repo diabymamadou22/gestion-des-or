@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { GoldTransaction, ShopConfig } from '../types/domain';
-import { hashPinSalted, verifyPinHash } from './cryptoPin';
+import { hashPinSalted, sealPin, unsealPin, verifyPinHash } from './cryptoPin';
 import { TRANSLATIONS } from './i18n';
 import { normalizeA4InvoiceDesign } from './invoiceDesigns';
 import { parseScaleWeightGrams } from './scaleReader';
@@ -184,6 +184,36 @@ test('normalizeAndMigrateSnapshot initializes default masked PIN on existing dat
   assert.ok(migrated.pinHash);
   assert.equal(verifyPinHash('00223', migrated.pinHash!), true);
   assert.equal(verifyPinHash('99999', migrated.pinHash!), false);
+  assert.equal(unsealPin(migrated.sealedPin), '00223');
+});
+
+test('sealPin and unsealPin roundtrip valid PINs and reject invalid values', () => {
+  const sealed = sealPin('456789');
+  assert.notEqual(sealed, '456789');
+  assert.equal(unsealPin(sealed), '456789');
+  assert.equal(unsealPin(undefined), null);
+  assert.equal(unsealPin('invalid'), null);
+});
+
+test('normalizeAndMigrateSnapshot preserves deleted PIN state and clears sealedPin without touching business records', () => {
+  const savedWithoutPin = makeDefaults();
+  savedWithoutPin.shop.name = 'Comptoir Kayes';
+  savedWithoutPin.transactions = [makeSampleTx({ id: 'tx_keep', totalXof: 750000 })];
+  savedWithoutPin.profile.pinConfigured = true;
+  savedWithoutPin.profile.pinEnabled = false;
+  savedWithoutPin.profile.adminPinEnabled = false;
+  savedWithoutPin.pinHash = undefined;
+  savedWithoutPin.adminPinHash = undefined;
+  savedWithoutPin.sealedPin = sealPin('1234');
+
+  const migrated = normalizeAndMigrateSnapshot(savedWithoutPin, makeDefaults);
+  assert.equal(migrated.shop.name, 'Comptoir Kayes');
+  assert.equal(migrated.transactions.length, 1);
+  assert.equal(migrated.pinHash, undefined);
+  assert.equal(migrated.adminPinHash, undefined);
+  assert.equal(migrated.sealedPin, undefined);
+  assert.equal(migrated.profile.pinEnabled, false);
+  assert.equal(migrated.profile.adminPinEnabled, false);
 });
 
 test('mergeSnapshotsNonDestructive never overwrites IndexedDB data when localStorage is empty/untouched', () => {
@@ -252,6 +282,7 @@ test('mergeSnapshotsNonDestructive respects newer pinUpdatedAt when PIN is chang
   localSnap.shop.name = 'Comptoir Mali';
   localSnap.pinHash = newPinHash;
   localSnap.adminPinHash = newPinHash;
+  localSnap.sealedPin = sealPin('778899');
   localSnap.profile.pinEnabled = false;
   localSnap.profile.adminPinEnabled = true;
   localSnap.profile.pinLength = 6;
@@ -262,6 +293,7 @@ test('mergeSnapshotsNonDestructive respects newer pinUpdatedAt when PIN is chang
   idbSnap.shop.name = 'Comptoir Mali';
   idbSnap.pinHash = oldPinHash;
   idbSnap.adminPinHash = oldPinHash;
+  idbSnap.sealedPin = sealPin('00223');
   idbSnap.profile.pinEnabled = true;
   idbSnap.profile.adminPinEnabled = true;
   idbSnap.profile.pinLength = 5;
@@ -273,6 +305,23 @@ test('mergeSnapshotsNonDestructive respects newer pinUpdatedAt when PIN is chang
   assert.equal(merged.profile.adminPinEnabled, true);
   assert.equal(merged.profile.pinLength, 6);
   assert.equal(verifyPinHash('778899', merged.pinHash!), true);
+  assert.equal(unsealPin(merged.sealedPin), '778899');
+
+  // Deleting PIN with newer pinUpdatedAt clears hashes and sealedPin while preserving records
+  const deletedLocal = makeDefaults();
+  deletedLocal.shop.name = 'Comptoir Mali';
+  deletedLocal.profile.pinConfigured = true;
+  deletedLocal.profile.pinEnabled = false;
+  deletedLocal.profile.adminPinEnabled = false;
+  deletedLocal.profile.pinUpdatedAt = 12000;
+  deletedLocal.transactions = [makeSampleTx({ id: 'tx_safe', totalXof: 990000 })];
+
+  const mergedDeleted = mergeSnapshotsNonDestructive(deletedLocal, merged);
+  assert.equal(mergedDeleted.pinHash, undefined);
+  assert.equal(mergedDeleted.adminPinHash, undefined);
+  assert.equal(mergedDeleted.sealedPin, undefined);
+  assert.equal(mergedDeleted.transactions.length, 1);
+  assert.equal(mergedDeleted.transactions[0].totalXof, 990000);
 });
 
 test('mergeSnapshotsNonDestructive respects explicit deletions since boot', () => {
