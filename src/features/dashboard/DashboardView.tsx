@@ -25,7 +25,7 @@ import {
   getLocalDateKey,
   type ReportPeriod,
 } from '../../utils/financeMath';
-import { formatGrams, formatXof } from '../../utils/goldMath';
+import { formatCaratExact, formatGrams, formatXof } from '../../utils/goldMath';
 import { labelGoldForm, labelPaymentShort, t } from '../../utils/i18n';
 import { generateDailyReportPdf } from '../../utils/pdfExport';
 import { canAccessTab, getRoleLabel, hasPermission } from '../../utils/roles';
@@ -66,14 +66,43 @@ export function DashboardView() {
   const role = useAppStore((s) => s.profile.role);
   const lang = useAppStore((s) => s.profile.preferredLang);
   const displayName = useAppStore((s) => s.profile.displayName);
-  const transactions = useAppStore((s) => s.transactions);
-  const expenses = useAppStore((s) => s.expenses);
-  const cashAdjustments = useAppStore((s) => s.cashAdjustments);
-  const clients = useAppStore((s) => s.clients);
-  const stockMovements = useAppStore((s) => s.stockMovements);
-  const supplyItems = useAppStore((s) => s.supplyItems);
-  const smeltingLots = useAppStore((s) => s.smeltingLots);
+  const rawTransactions = useAppStore((s) => s.transactions);
+  const rawExpenses = useAppStore((s) => s.expenses);
+  const rawCashAdjustments = useAppStore((s) => s.cashAdjustments);
+  const rawClients = useAppStore((s) => s.clients);
+  const rawStockMovements = useAppStore((s) => s.stockMovements);
+  const rawSupplyItems = useAppStore((s) => s.supplyItems);
+  const rawSmeltingLots = useAppStore((s) => s.smeltingLots);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+
+  const transactions = useMemo(
+    () => (Array.isArray(rawTransactions) ? rawTransactions : []),
+    [rawTransactions]
+  );
+  const expenses = useMemo(
+    () => (Array.isArray(rawExpenses) ? rawExpenses : []),
+    [rawExpenses]
+  );
+  const cashAdjustments = useMemo(
+    () => (Array.isArray(rawCashAdjustments) ? rawCashAdjustments : []),
+    [rawCashAdjustments]
+  );
+  const clients = useMemo(
+    () => (Array.isArray(rawClients) ? rawClients : []),
+    [rawClients]
+  );
+  const stockMovements = useMemo(
+    () => (Array.isArray(rawStockMovements) ? rawStockMovements : []),
+    [rawStockMovements]
+  );
+  const supplyItems = useMemo(
+    () => (Array.isArray(rawSupplyItems) ? rawSupplyItems : []),
+    [rawSupplyItems]
+  );
+  const smeltingLots = useMemo(
+    () => (Array.isArray(rawSmeltingLots) ? rawSmeltingLots : []),
+    [rawSmeltingLots]
+  );
 
   const [period, setPeriod] = useState<ReportPeriod>('day');
   const [dailyPdfReady, setDailyPdfReady] = useState(false);
@@ -179,8 +208,10 @@ export function DashboardView() {
       const key = getLocalDateKey(tx.txDate);
       const bucket = dayMap.get(key);
       if (bucket) {
-        bucket.volumeXof += tx.totalXof;
-        bucket.pureGrams += tx.netPureWeightGrams;
+        const total = Number(tx.totalXof);
+        const pure = Number(tx.netPureWeightGrams);
+        bucket.volumeXof += Number.isFinite(total) ? total : 0;
+        bucket.pureGrams += Number.isFinite(pure) ? pure : 0;
       }
     }
     for (const d of days) {
@@ -665,7 +696,7 @@ export function DashboardView() {
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                   <span className="font-mono tabular-nums text-[11px] font-extrabold text-slate-950 dark:text-white leading-none">
-                    {bilan.stockPureGrams.toFixed(1)}g
+                    {(Number.isFinite(bilan.stockPureGrams) ? bilan.stockPureGrams : 0).toFixed(1)}g
                   </span>
                   <span className="text-[9px] font-semibold text-slate-400 mt-0.5">24K</span>
                 </div>
@@ -811,15 +842,20 @@ export function DashboardView() {
                       </span>
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                          {tx.clientName}
+                          {tx.clientName || 'Client'}
                         </p>
                         <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
-                          {tx.receiptNumber} · {getFormLabel(lang, tx.goldForm)}
-                          {tx.carat ? ` · ${tx.carat.toFixed(1)}K` : ''} ·{' '}
-                          {new Date(tx.txDate).toLocaleDateString('fr-FR', {
-                            day: '2-digit',
-                            month: 'short',
-                          })}
+                          {tx.receiptNumber || '—'} · {getFormLabel(lang, tx.goldForm || 'nuggets')}
+                          {Number.isFinite(Number(tx.carat)) && Number(tx.carat) > 0
+                            ? ` · ${formatCaratExact(Number(tx.carat))}K`
+                            : ''}{' '}
+                          ·{' '}
+                          {(() => {
+                            const d = new Date(tx.txDate);
+                            return Number.isNaN(d.getTime())
+                              ? '—'
+                              : d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+                          })()}
                         </p>
                       </div>
                     </div>

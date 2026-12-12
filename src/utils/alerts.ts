@@ -82,7 +82,7 @@ export function computeAppAlerts(params: {
       title: g.isDeficit
         ? `Stock négatif (${g.form})`
         : `Stock d'or bas (${g.form})`,
-      detail: `${g.pureGrams.toFixed(2)} g pur${
+      detail: `${(Number.isFinite(g.pureGrams) ? g.pureGrams : 0).toFixed(2)} g pur${
         g.thresholdGrams > 0 ? ` · Seuil : ${g.thresholdGrams} g` : ''
       }`,
     });

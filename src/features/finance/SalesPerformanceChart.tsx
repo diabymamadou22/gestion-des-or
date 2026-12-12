@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { max as d3Max, scaleBand, scaleLinear } from 'd3';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldTransaction } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
@@ -79,9 +78,11 @@ function buildWeeklyBuckets(sales: GoldTransaction[], count = 8): SalesBucket[] 
     ).padStart(2, '0')}`;
     const bucket = bucketMap.get(key);
     if (bucket) {
-      bucket.totalXof += tx.totalXof;
+      const total = Number(tx.totalXof);
+      const pure = Number(tx.netPureWeightGrams);
+      bucket.totalXof += Number.isFinite(total) ? total : 0;
       bucket.count += 1;
-      bucket.pureGrams += tx.netPureWeightGrams;
+      bucket.pureGrams += Number.isFinite(pure) ? pure : 0;
     }
   }
 
@@ -119,13 +120,31 @@ function buildMonthlyBuckets(sales: GoldTransaction[], count = 6): SalesBucket[]
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const bucket = bucketMap.get(key);
     if (bucket) {
-      bucket.totalXof += tx.totalXof;
+      const total = Number(tx.totalXof);
+      const pure = Number(tx.netPureWeightGrams);
+      bucket.totalXof += Number.isFinite(total) ? total : 0;
       bucket.count += 1;
-      bucket.pureGrams += tx.netPureWeightGrams;
+      bucket.pureGrams += Number.isFinite(pure) ? pure : 0;
     }
   }
 
   return buckets;
+}
+
+function computeNiceScale(maxValue: number, tickCount = 4): { yMax: number; ticks: number[] } {
+  const safeMax = Number.isFinite(maxValue) && maxValue > 0 ? maxValue * 1.15 : 100_000;
+  const rawStep = safeMax / Math.max(1, tickCount);
+  const power = Math.floor(Math.log10(rawStep));
+  const mag = Math.pow(10, power);
+  const norm = rawStep / mag;
+  const niceFactor = norm >= 7.5 ? 10 : norm >= 3.5 ? 5 : norm >= 1.5 ? 2 : 1;
+  const step = Math.max(1, niceFactor * mag);
+  const yMax = Math.ceil(safeMax / step) * step;
+  const ticks: number[] = [];
+  for (let v = 0; v <= yMax + step * 0.001; v += step) {
+    ticks.push(Math.round(v * 1e6) / 1e6);
+  }
+  return { yMax: ticks[ticks.length - 1] || yMax, ticks };
 }
 
 export function SalesPerformanceChart({ transactions }: { transactions: GoldTransaction[] }) {
@@ -225,22 +244,27 @@ export function SalesPerformanceChart({ transactions }: { transactions: GoldTran
   const valueLabelColor = isDark ? '#b8c3d9' : '#283552';
 
   const chartGeometry = useMemo(() => {
-    const maxVal = d3Max(buckets, (d) => d.totalXof) ?? 0;
-    const yMax = maxVal > 0 ? maxVal * 1.15 : 100_000;
+    const maxVal = buckets.reduce((acc, d) => (d.totalXof > acc ? d.totalXof : acc), 0);
+    const { yMax, ticks: yTicks } = computeNiceScale(maxVal, 4);
 
-    const x = scaleBand<string>()
-      .domain(buckets.map((d) => d.key))
-      .range([0, innerWidth])
-      .padding(0.32);
+    const padding = 0.32;
+    const step = innerWidth / Math.max(1, buckets.length + padding);
+    const bandWidth = Math.max(4, step * (1 - padding));
+    const bandXByKey = new Map<string, number>();
+    buckets.forEach((b, idx) => {
+      bandXByKey.set(b.key, step * padding + idx * step);
+    });
 
-    const y = scaleLinear().domain([0, yMax]).nice(4).range([innerHeight, 0]);
-    const yTicks = y.ticks(4);
+    const x = (key: string) => bandXByKey.get(key) ?? 0;
+    const y = (val: number) => {
+      const safe = Number.isFinite(val) ? val : 0;
+      return innerHeight - (safe / (yMax || 1)) * innerHeight;
+    };
 
-    return { x, y, yTicks };
+    return { x, y, yTicks, bandwidth: bandWidth };
   }, [buckets, innerWidth, innerHeight]);
 
-  const { x, y, yTicks } = chartGeometry;
-  const bandwidth = x.bandwidth();
+  const { x, y, yTicks, bandwidth } = chartGeometry;
 
   return (
     <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">

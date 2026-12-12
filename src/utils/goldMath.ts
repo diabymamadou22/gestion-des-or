@@ -22,20 +22,25 @@ export function caratsToPurity(carats: number): number {
 }
 
 export function formatXof(amount: number): string {
-  const rounded = Math.round(amount);
+  const num = Number(amount);
+  const rounded = Number.isFinite(num) ? Math.round(num) : 0;
   return `${rounded.toLocaleString('fr-FR')} FCFA`;
 }
 
 export function formatCurrency(amount: number, currency: CurrencyCode): string {
   if (currency === 'XOF') return formatXof(amount);
+  const num = Number(amount);
+  const safe = Number.isFinite(num) ? num : 0;
   if (currency === 'USD') {
-    return `$${amount.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `$${safe.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
-  return `€${amount.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `€${safe.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function formatGrams(grams: number, decimals = 2): string {
-  return `${grams.toLocaleString('fr-FR', {
+  const num = Number(grams);
+  const safe = Number.isFinite(num) ? num : 0;
+  return `${safe.toLocaleString('fr-FR', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })} g`;

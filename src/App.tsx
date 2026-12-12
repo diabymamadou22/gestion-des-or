@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { CompanyLogo } from './components/CompanyLogo';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { NewTransactionModal } from './components/NewTransactionModal';
 import { PinLockOverlay } from './components/PinLockOverlay';
 import { PrintReceiptSheet } from './components/PrintReceiptSheet';
@@ -415,13 +416,15 @@ export default function App() {
               </div>
             )}
             <div key={activeTab} className="animate-page-enter">
-              {activeTab === 'dashboard' && <DashboardView />}
-              {activeTab === 'calculator' && <CalculatorView />}
-              {activeTab === 'history' && <HistoryView />}
-              {activeTab === 'stock' && <StockView />}
-              {activeTab === 'cash' && canAccessTab(role, 'cash') && <FinanceView />}
-              {activeTab === 'clients' && <ClientsView />}
-              {activeTab === 'settings' && <SettingsView />}
+              <ErrorBoundary resetKey={activeTab} inline>
+                {activeTab === 'dashboard' && <DashboardView />}
+                {activeTab === 'calculator' && <CalculatorView />}
+                {activeTab === 'history' && <HistoryView />}
+                {activeTab === 'stock' && <StockView />}
+                {activeTab === 'cash' && canAccessTab(role, 'cash') && <FinanceView />}
+                {activeTab === 'clients' && <ClientsView />}
+                {activeTab === 'settings' && <SettingsView />}
+              </ErrorBoundary>
             </div>
           </main>
         </div>
