@@ -26,6 +26,7 @@ import {
 import { MoneyInput } from '../../components/MoneyInput';
 import { useAppStore } from '../../store/useAppStore';
 import type { ClientContact, ClientKind, PaymentMethod } from '../../types/domain';
+import { evaluateClientDebtPayment } from '../../utils/financeMath';
 import { formatGrams, formatXof } from '../../utils/goldMath';
 import { labelClientKind, labelPaymentMethod, t } from '../../utils/i18n';
 import {
@@ -73,6 +74,7 @@ export function ClientsView() {
   const mergeClients = useAppStore((s) => s.mergeClients);
   const recordClientSettlement = useAppStore((s) => s.recordClientSettlement);
   const recordClientAdvance = useAppStore((s) => s.recordClientAdvance);
+  const recordTransactionPayment = useAppStore((s) => s.recordTransactionPayment);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'debts' | 'seller' | 'buyer'>('all');
@@ -98,6 +100,14 @@ export function ClientsView() {
   const [settleAmount, setSettleAmount] = useState('');
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash');
   const [settleError, setSettleError] = useState<string | null>(null);
+  const [settleConfirmNotice, setSettleConfirmNotice] = useState<string | null>(null);
+  const [showManualAdjust, setShowManualAdjust] = useState(false);
+  const [manualSign, setManualSign] = useState<'add' | 'reduce'>('add');
+  const [manualAmount, setManualAmount] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [txPayTargetId, setTxPayTargetId] = useState<string | null>(null);
+  const [txPayAmount, setTxPayAmount] = useState('');
+  const [txPayError, setTxPayError] = useState<string | null>(null);
   const [advanceAmount, setAdvanceAmount] = useState('');
   const [advanceNote, setAdvanceNote] = useState('');
   const [advanceError, setAdvanceError] = useState<string | null>(null);
@@ -731,12 +741,23 @@ export function ClientsView() {
                       onClick={() => {
                         setConfirmDeleteId(null);
                         setSettleError(null);
+                        setSettleConfirmNotice(null);
                         setSettleAmount('');
+                        setShowManualAdjust(false);
+                        setManualAmount('');
+                        setManualError(null);
+                        setTxPayTargetId(null);
+                        setTxPayAmount('');
+                        setTxPayError(null);
                         setSelectedClient(c);
                       }}
-                      className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                      className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold transition-colors ${
+                        c.balanceXof !== 0 && canSettleClients
+                          ? 'bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-xs'
+                          : 'border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                      }`}
                     >
-                      Fiche
+                      {c.balanceXof !== 0 && canSettleClients ? 'Régler / Fiche' : 'Fiche'}
                     </button>
                     {canDeleteRecords &&
                       (confirmDeleteId === c.id ? (
@@ -871,7 +892,7 @@ export function ClientsView() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
                   {activeSelectedClient.balanceXof > 0 ? (
@@ -898,6 +919,7 @@ export function ClientsView() {
                   <button
                     type="button"
                     onClick={() => {
+                      const fullAbs = Math.round(Math.abs(activeSelectedClient.balanceXof));
                       recordClientSettlement(
                         activeSelectedClient.id,
                         -activeSelectedClient.balanceXof,
@@ -905,68 +927,253 @@ export function ClientsView() {
                         settleMethod
                       );
                       setSettleError(null);
-                      setSelectedClient(null);
+                      setSettleAmount('');
+                      setSettleConfirmNotice(
+                        `Solde complet de ${formatXof(fullAbs)} enregistré. Compte à 0 FCFA.`
+                      );
                     }}
-                    className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline"
+                    className="text-xs font-bold text-emerald-700 dark:text-emerald-400 underline shrink-0"
                   >
-                    Mettre à 0 FCFA
+                    Tout solder (0 FCFA)
                   </button>
                 )}
               </div>
+
+              {settleConfirmNotice && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                  <span className="flex items-center gap-1.5">
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>{settleConfirmNotice}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSettleConfirmNotice(null)}
+                    className="p-0.5 text-emerald-700 dark:text-emerald-400"
+                    aria-label="Fermer confirmation"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {canSettleClients ? (
-                <div className="space-y-1.5">
-                  {settleError && (
-                    <p className="text-xs font-semibold text-red-700 dark:text-red-400">
-                      {settleError}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    <select
-                      aria-label="Canal de règlement"
-                      value={settleMethod}
-                      onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
-                      className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
-                    >
-                      {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
-                        <option key={m} value={m}>
-                          {labelPaymentMethod(m, lang)}
-                        </option>
-                      ))}
-                    </select>
-                    <MoneyInput
-                      allowNegative
-                      value={settleAmount}
-                      onValueChange={(val) => {
-                        setSettleError(null);
-                        setSettleAmount(val);
-                      }}
-                      placeholder="Ajustement (+/- FCFA)"
-                      className="flex-1 min-w-[130px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
-                    />
+                <div className="space-y-2.5">
+                  {activeSelectedClient.balanceXof !== 0 && (() => {
+                    const isReceivable = activeSelectedClient.balanceXof > 0;
+                    const debtAbs = Math.max(0, Math.round(Math.abs(activeSelectedClient.balanceXof)));
+                    const debtEval = evaluateClientDebtPayment({
+                      clientBalanceXof: activeSelectedClient.balanceXof,
+                      paidInput: settleAmount,
+                    });
+                    const hasTypedAmount = settleAmount.trim() !== '';
+
+                    return (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                            {isReceivable
+                              ? 'Encaisser une partie ou tout le crédit'
+                              : 'Payer une partie ou toute la dette'}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {[0.25, 0.5, 0.75, 1].map((ratio) => {
+                              const presetAmt =
+                                ratio === 1 ? debtAbs : Math.max(1, Math.round(debtAbs * ratio));
+                              return (
+                                <button
+                                  key={ratio}
+                                  type="button"
+                                  onClick={() => {
+                                    setSettleError(null);
+                                    setSettleConfirmNotice(null);
+                                    setSettleAmount(String(presetAmt));
+                                  }}
+                                  className="min-h-[26px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums transition-colors"
+                                >
+                                  {ratio === 1 ? 'Max' : `${Math.round(ratio * 100)}%`}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {(settleError || debtEval.exceedsDebt) && (
+                          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-red-700 dark:text-red-400">
+                            <span>{settleError || debtEval.errorMessage}</span>
+                            {debtEval.exceedsDebt && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSettleError(null);
+                                  setSettleAmount(String(debtEval.maxPayableXof));
+                                }}
+                                className="underline text-emerald-700 dark:text-emerald-400 shrink-0"
+                              >
+                                Mettre max
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            aria-label="Canal de règlement"
+                            value={settleMethod}
+                            onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
+                            className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold"
+                          >
+                            {(['cash', 'orange_money', 'moov_money', 'bank'] as PaymentMethod[]).map((m) => (
+                              <option key={m} value={m}>
+                                {labelPaymentMethod(m, lang)}
+                              </option>
+                            ))}
+                          </select>
+                          <MoneyInput
+                            value={settleAmount}
+                            onValueChange={(val) => {
+                              setSettleError(null);
+                              setSettleConfirmNotice(null);
+                              setSettleAmount(val);
+                            }}
+                            placeholder="Montant payé (FCFA)"
+                            className={`flex-1 min-w-[130px] min-h-[40px] px-3 rounded-xl border font-mono text-sm font-semibold focus:outline-none transition-colors ${
+                              debtEval.exceedsDebt
+                                ? 'border-red-500 bg-red-50/70 dark:bg-red-950/30 text-red-900 dark:text-red-200'
+                                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-950 dark:text-white'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            disabled={debtEval.exceedsDebt}
+                            onClick={() => {
+                              if (!debtEval.valid) {
+                                setSettleError(
+                                  debtEval.errorMessage || 'Veuillez saisir un montant valide.'
+                                );
+                                return;
+                              }
+                              setSettleError(null);
+                              const isPartial = debtEval.remainingDebtXof > 0;
+                              recordClientSettlement(
+                                activeSelectedClient.id,
+                                debtEval.signedDeltaXof,
+                                isPartial
+                                  ? `Règlement partiel (${formatXof(debtEval.paidAmountXof)})`
+                                  : 'Solde complet',
+                                settleMethod
+                              );
+                              setSettleAmount('');
+                              setSettleConfirmNotice(
+                                isPartial
+                                  ? `Paiement partiel de ${formatXof(debtEval.paidAmountXof)} enregistré · Reste : ${formatXof(debtEval.remainingDebtXof)}.`
+                                  : `Règlement de ${formatXof(debtEval.paidAmountXof)} enregistré · Compte soldé.`
+                              );
+                            }}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                          >
+                            <UserCheck className="w-4 h-4" />
+                            <span>{isReceivable ? 'Encaisser' : 'Payer'}</span>
+                          </button>
+                        </div>
+
+                        {hasTypedAmount && debtEval.valid && (
+                          <p className="text-xs font-medium text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                            {debtEval.remainingDebtXof > 0
+                              ? `Reste après règlement : ${formatXof(debtEval.remainingDebtXof)}`
+                              : 'Soldera entièrement la dette (0 FCFA restant)'}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Discrete Manual Balance Adjustment (without needing '-' key on mobile) */}
+                  <div>
                     <button
                       type="button"
                       onClick={() => {
-                        const amt = parseLocaleNumber(settleAmount);
-                        if (!Number.isFinite(amt) || amt === 0) {
-                          setSettleError('Montant d’ajustement invalide (différent de 0).');
-                          return;
-                        }
-                        setSettleError(null);
-                        recordClientSettlement(
-                          activeSelectedClient.id,
-                          amt,
-                          'Règlement manuel',
-                          settleMethod
-                        );
-                        setSettleAmount('');
-                        setSelectedClient(null);
+                        setShowManualAdjust(!showManualAdjust);
+                        setManualError(null);
                       }}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                      className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 underline"
                     >
-                      <UserCheck className="w-4 h-4" />
-                      Appliquer
+                      {showManualAdjust
+                        ? 'Masquer ajustement manuel'
+                        : 'Ajuster manuellement le solde (+/-)'}
                     </button>
+
+                    {showManualAdjust && (
+                      <div className="mt-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setManualSign('add')}
+                            className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold border transition-colors ${
+                              manualSign === 'add'
+                                ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            + Ajouter au solde client
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setManualSign('reduce')}
+                            className={`min-h-[32px] px-2.5 rounded-lg text-xs font-bold border transition-colors ${
+                              manualSign === 'reduce'
+                                ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-amber-400 dark:text-slate-950 dark:border-amber-400'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            - Déduire du solde client
+                          </button>
+                        </div>
+                        {manualError && (
+                          <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                            {manualError}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <MoneyInput
+                            value={manualAmount}
+                            onValueChange={(val) => {
+                              setManualError(null);
+                              setManualAmount(val);
+                            }}
+                            placeholder="Montant (FCFA)"
+                            className="flex-1 min-w-[130px] min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const amt = parseLocaleNumber(manualAmount);
+                              if (!Number.isFinite(amt) || amt <= 0) {
+                                setManualError('Montant positif requis.');
+                                return;
+                              }
+                              const signedAmt = manualSign === 'add' ? Math.round(amt) : -Math.round(amt);
+                              setManualError(null);
+                              recordClientSettlement(
+                                activeSelectedClient.id,
+                                signedAmt,
+                                'Ajustement manuel',
+                                settleMethod
+                              );
+                              setManualAmount('');
+                              setShowManualAdjust(false);
+                              setSettleConfirmNotice(
+                                `Ajustement de ${signedAmt > 0 ? '+' : '-'}${formatXof(Math.abs(signedAmt))} appliqué.`
+                              );
+                            }}
+                            className="min-h-[38px] px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-bold whitespace-nowrap"
+                          >
+                            Appliquer
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
+
                   {/* Give Field Advance (Avance terrain) */}
                   <div className="pt-2.5 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
                     <p className="text-xs font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5">
@@ -1054,18 +1261,114 @@ export function ClientsView() {
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
                   Dernières opérations
                 </p>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-36 overflow-y-auto text-xs sm:text-sm">
-                  {selectedClientTxs.slice(0, 6).map((tx) => (
-                    <div key={tx.id} className="py-1.5 flex items-center justify-between gap-2">
-                      <span>
-                        {tx.receiptNumber} · {tx.type === 'buy' ? 'Achat' : 'Vente'} ·{' '}
-                        {formatGrams(tx.grossWeightGrams)}
-                      </span>
-                      <span className="font-mono font-bold tabular-nums">
-                        {formatXof(tx.totalXof)}
-                      </span>
-                    </div>
-                  ))}
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-48 overflow-y-auto text-xs sm:text-sm">
+                  {selectedClientTxs.slice(0, 8).map((tx) => {
+                    const hasRemaining = tx.status === 'active' && tx.remainingXof > 0;
+                    const isInlineOpen = txPayTargetId === tx.id;
+                    const parsedInline = parseLocaleNumber(txPayAmount);
+                    const isInlineOver =
+                      txPayAmount.trim() !== '' &&
+                      Number.isFinite(parsedInline) &&
+                      parsedInline > tx.remainingXof;
+
+                    return (
+                      <div key={tx.id} className="py-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="block truncate">
+                              {tx.receiptNumber} · {tx.type === 'buy' ? 'Achat' : 'Vente'} ·{' '}
+                              {formatGrams(tx.grossWeightGrams)}
+                            </span>
+                            {hasRemaining && (
+                              <span className="block text-[11px] font-mono font-bold text-red-700 dark:text-red-400 tabular-nums">
+                                Reste dû : {formatXof(tx.remainingXof)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono font-bold tabular-nums">
+                              {formatXof(tx.totalXof)}
+                            </span>
+                            {canSettleClients && hasRemaining && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTxPayError(null);
+                                  if (isInlineOpen) {
+                                    setTxPayTargetId(null);
+                                    setTxPayAmount('');
+                                  } else {
+                                    setTxPayTargetId(tx.id);
+                                    setTxPayAmount('');
+                                  }
+                                }}
+                                className="min-h-[28px] px-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold"
+                              >
+                                {isInlineOpen ? 'Fermer' : 'Régler'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {isInlineOpen && hasRemaining && (
+                          <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
+                            {(txPayError || isInlineOver) && (
+                              <p className="text-[11px] font-semibold text-red-700 dark:text-red-400">
+                                {txPayError ||
+                                  `Maximum : ${formatXof(tx.remainingXof)}.`}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <MoneyInput
+                                value={txPayAmount}
+                                onValueChange={(val) => {
+                                  setTxPayError(null);
+                                  setTxPayAmount(val);
+                                }}
+                                placeholder={`Partiel (max ${formatXof(tx.remainingXof)})`}
+                                className="flex-1 min-w-[120px] min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTxPayError(null);
+                                  setTxPayAmount(String(Math.round(tx.remainingXof)));
+                                }}
+                                className="min-h-[34px] px-2 rounded-lg border border-slate-300 dark:border-slate-600 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                              >
+                                Max
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isInlineOver}
+                                onClick={() => {
+                                  if (!Number.isFinite(parsedInline) || parsedInline <= 0) {
+                                    setTxPayError('Montant positif requis.');
+                                    return;
+                                  }
+                                  if (parsedInline > tx.remainingXof) {
+                                    setTxPayError(`Maximum : ${formatXof(tx.remainingXof)}.`);
+                                    return;
+                                  }
+                                  const applied = Math.round(parsedInline);
+                                  recordTransactionPayment(tx.id, applied);
+                                  setTxPayTargetId(null);
+                                  setTxPayAmount('');
+                                  setTxPayError(null);
+                                  setSettleConfirmNotice(
+                                    `Règlement de ${formatXof(applied)} enregistré sur ${tx.receiptNumber}.`
+                                  );
+                                }}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-[11px] font-bold"
+                              >
+                                Valider
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

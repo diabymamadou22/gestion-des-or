@@ -38,6 +38,7 @@ export function HistoryView() {
   const isOnline = useAppStore((s) => s.isOnline);
   const canEditOrCancelTx = hasPermission(role, 'canEditOrCancelTx');
   const canDeleteRecords = hasPermission(role, 'canDeleteRecords');
+  const canSettleClients = hasPermission(role, 'canSettleClients');
   const lang = useAppStore((s) => s.profile.preferredLang);
   const triggerDirectPrint = useAppStore((s) => s.triggerDirectPrint);
   const setEditingTransaction = useAppStore((s) => s.setEditingTransaction);
@@ -532,9 +533,15 @@ export function HistoryView() {
                         <button
                           type="button"
                           onClick={() => setSelectedTx(tx)}
-                          className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                          className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                            tx.status === 'active' && tx.remainingXof > 0 && canSettleClients
+                              ? 'bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-xs'
+                              : 'border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                          }`}
                         >
-                          {t(lang, 'details')}
+                          {tx.status === 'active' && tx.remainingXof > 0 && canSettleClients
+                            ? 'Régler'
+                            : t(lang, 'details')}
                         </button>
                         {canDeleteRecords &&
                           (confirmRowDeleteId === tx.id ? (
@@ -710,9 +717,15 @@ export function HistoryView() {
                             <button
                               type="button"
                               onClick={() => setSelectedTx(tx)}
-                              className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                              className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                                tx.status === 'active' && tx.remainingXof > 0 && canSettleClients
+                                  ? 'bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-xs'
+                                  : 'border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              }`}
                             >
-                              {t(lang, 'details')}
+                              {tx.status === 'active' && tx.remainingXof > 0 && canSettleClients
+                                ? 'Régler'
+                                : t(lang, 'details')}
                             </button>
                             {canDeleteRecords &&
                               (confirmRowDeleteId === tx.id ? (
@@ -843,6 +856,7 @@ export function HistoryView() {
           isOnline={isOnline}
           canEditOrCancelTx={canEditOrCancelTx}
           canDeleteRecords={canDeleteRecords}
+          canSettleClients={canSettleClients}
           onClose={() => setSelectedTx(null)}
           onTriggerPrint={(tx, fmt) => triggerDirectPrint(tx, fmt)}
           onEdit={(tx) => setEditingTransaction(tx)}

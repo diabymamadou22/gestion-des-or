@@ -13,6 +13,7 @@ import {
   computeClientSettlementPlan,
   computeFinancialSummary,
   computeStockAlertSummary,
+  evaluateClientDebtPayment,
   getLocalDateKey,
   isDateInPeriod,
 } from './financeMath';
@@ -570,3 +571,93 @@ test('computeFinancialSummary remains consistent when an edited transaction redu
   const cashBal = summary.channelBalances.find((b) => b.method === 'cash')?.balance;
   assert.equal(cashBal, 400000);
 });
+
+test('evaluateClientDebtPayment handles partial payments on receivables and payables with automatic sign and overpayment guard', () => {
+  // Receivable: client owes shop +150 000 FCFA -> user types "50 000" -> signedDelta -50000, remaining 100000
+  const recvPartial = evaluateClientDebtPayment({
+    clientBalanceXof: 150000,
+    paidInput: '50 000',
+  });
+  assert.equal(recvPartial.valid, true);
+  assert.equal(recvPartial.paidAmountXof, 50000);
+  assert.equal(recvPartial.signedDeltaXof, -50000);
+  assert.equal(recvPartial.remainingDebtXof, 100000);
+  assert.equal(recvPartial.exceedsDebt, false);
+
+  // Payable: shop owes supplier -200 000 FCFA -> user types "75 000" -> signedDelta +75000, remaining 125000
+  const payPartial = evaluateClientDebtPayment({
+    clientBalanceXof: -200000,
+    paidInput: '75 000',
+  });
+  assert.equal(payPartial.valid, true);
+  assert.equal(payPartial.paidAmountXof, 75000);
+  assert.equal(payPartial.signedDeltaXof, 75000);
+  assert.equal(payPartial.remainingDebtXof, 125000);
+
+  // Overpayment blocked
+  const over = evaluateClientDebtPayment({
+    clientBalanceXof: 150000,
+    paidInput: '200 000',
+  });
+  assert.equal(over.valid, false);
+  assert.equal(over.exceedsDebt, true);
+
+  // Zero / empty / negative rejected
+  assert.equal(
+    evaluateClientDebtPayment({ clientBalanceXof: 150000, paidInput: '0' }).valid,
+    false
+  );
+  assert.equal(
+    evaluateClientDebtPayment({ clientBalanceXof: 150000, paidInput: '' }).valid,
+    false
+  );
+
+  // Integration check with computeClientSettlementPlan on partial payment
+  const nowMs = Date.now();
+  const supplier: ClientContact = {
+    ...baseShopMeta,
+    id: 'cli_sup',
+    name: 'Orpailleur Kangaba',
+    kind: 'seller',
+    balanceXof: -200000,
+    localUpdatedAt: nowMs,
+  };
+  const buyTx: GoldTransaction = {
+    ...baseShopMeta,
+    id: 'tx_buy_part',
+    receiptNumber: 'SG-2026-0401',
+    createdByUid: 'u_1',
+    createdByName: 'Patron',
+    type: 'buy',
+    status: 'active',
+    clientId: 'cli_sup',
+    clientName: 'Orpailleur Kangaba',
+    goldForm: 'nuggets',
+    grossWeightGrams: 10,
+    purityThousandths: 916.6,
+    pureWeightGrams: 9.166,
+    lossPercent: 0,
+    netPureWeightGrams: 9.166,
+    unitPriceXof: 50000,
+    totalXof: 458300,
+    paidXof: 258300,
+    remainingXof: 200000,
+    paymentMethod: 'cash',
+    txDate: new Date(nowMs - 5000).toISOString(),
+    localUpdatedAt: nowMs - 5000,
+  };
+  const plan = computeClientSettlementPlan({
+    client: supplier,
+    amountDeltaXof: payPartial.signedDeltaXof,
+    transactions: [buyTx],
+    paymentMethod: 'orange_money',
+    note: 'Paiement partiel',
+    actorUid: 'u_1',
+    nowMs,
+  });
+  assert.equal(plan.updatedClient.balanceXof, -125000);
+  assert.equal(plan.updatedTransactions[0].paidXof, 333300);
+  assert.equal(plan.updatedTransactions[0].remainingXof, 125000);
+  assert.equal(plan.createdCashAdjustment, null);
+});
+

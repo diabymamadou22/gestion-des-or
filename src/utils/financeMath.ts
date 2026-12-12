@@ -10,7 +10,7 @@ import type {
   StockMovement,
   SupplyStockItem,
 } from '../types/domain';
-import { generateSafeId } from './validation';
+import { generateSafeId, parseLocaleNumber } from './validation';
 
 export type ReportPeriod = 'day' | 'week' | 'month' | 'year';
 
@@ -540,3 +540,84 @@ export function computeCurrencyBreakdown(params: {
     net: map[c].inflow - map[c].outflow,
   }));
 }
+
+export interface ClientDebtPaymentEval {
+  valid: boolean;
+  paidAmountXof: number;
+  signedDeltaXof: number;
+  remainingDebtXof: number;
+  maxPayableXof: number;
+  exceedsDebt: boolean;
+  isInvalid: boolean;
+  errorMessage: string | null;
+}
+
+/**
+ * Evaluates a positive partial or full settlement entered by the user against a client's open debt.
+ * Automatically computes the signed delta required by computeClientSettlementPlan:
+ * - clientBalanceXof > 0 (client owes shop) => negative delta
+ * - clientBalanceXof < 0 (shop owes client) => positive delta
+ */
+export function evaluateClientDebtPayment(params: {
+  clientBalanceXof: number;
+  paidInput: string;
+}): ClientDebtPaymentEval {
+  const debtAbs = Math.max(0, Math.round(Math.abs(params.clientBalanceXof)));
+  if (debtAbs <= 0) {
+    return {
+      valid: false,
+      paidAmountXof: 0,
+      signedDeltaXof: 0,
+      remainingDebtXof: 0,
+      maxPayableXof: 0,
+      exceedsDebt: false,
+      isInvalid: true,
+      errorMessage: 'Aucune dette ouverte à régler pour ce client.',
+    };
+  }
+
+  const trimmed = params.paidInput.trim();
+  const parsed = parseLocaleNumber(trimmed);
+  if (!trimmed || !Number.isFinite(parsed) || parsed <= 0) {
+    return {
+      valid: false,
+      paidAmountXof: 0,
+      signedDeltaXof: 0,
+      remainingDebtXof: debtAbs,
+      maxPayableXof: debtAbs,
+      exceedsDebt: false,
+      isInvalid: trimmed !== '',
+      errorMessage:
+        trimmed === ''
+          ? 'Veuillez saisir un montant à régler supérieur à 0.'
+          : 'Veuillez saisir un montant valide supérieur à 0.',
+    };
+  }
+
+  const roundedPaid = Math.round(parsed);
+  if (parsed > debtAbs || roundedPaid > debtAbs) {
+    return {
+      valid: false,
+      paidAmountXof: roundedPaid,
+      signedDeltaXof: 0,
+      remainingDebtXof: 0,
+      maxPayableXof: debtAbs,
+      exceedsDebt: true,
+      isInvalid: false,
+      errorMessage: `Le montant saisi ne peut pas dépasser le solde dû (${debtAbs.toLocaleString('fr-FR')} FCFA).`,
+    };
+  }
+
+  const signedDeltaXof = params.clientBalanceXof > 0 ? -roundedPaid : roundedPaid;
+  return {
+    valid: true,
+    paidAmountXof: roundedPaid,
+    signedDeltaXof,
+    remainingDebtXof: Math.max(0, debtAbs - roundedPaid),
+    maxPayableXof: debtAbs,
+    exceedsDebt: false,
+    isInvalid: false,
+    errorMessage: null,
+  };
+}
+

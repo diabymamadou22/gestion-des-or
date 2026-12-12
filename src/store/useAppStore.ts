@@ -1770,6 +1770,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   recordTransactionPayment: (txId, additionalPaidXof) => {
     set((state) => {
+      if (!hasPermission(state.profile.role, 'canSettleClients')) return state;
       const target = state.transactions.find((t) => t.id === txId);
       if (!target || target.status !== 'active' || additionalPaidXof <= 0) return state;
       const nowMs = Date.now();
@@ -1782,8 +1783,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         localUpdatedAt: nowMs,
       };
 
+      const normalizedTargetName = target.clientName.trim().toLowerCase();
+      let matchedClientId: string | undefined;
       const updatedClients = state.clients.map((c) => {
-        if (c.id !== target.clientId || actualApplied <= 0) return c;
+        const isMatch =
+          (target.clientId && c.id === target.clientId) ||
+          (!target.clientId &&
+            normalizedTargetName.length > 0 &&
+            c.name.trim().toLowerCase() === normalizedTargetName);
+        if (!isMatch || actualApplied <= 0) return c;
+        matchedClientId = c.id;
         const delta = target.type === 'sell' ? -actualApplied : actualApplied;
         return { ...c, balanceXof: c.balanceXof + delta, localUpdatedAt: nowMs };
       });
@@ -1804,8 +1813,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         'upsert',
         state.shop.ownerId
       );
-      if (target.clientId && actualApplied > 0) {
-        const changedClient = updatedClients.find((c) => c.id === target.clientId);
+      if (matchedClientId && actualApplied > 0) {
+        const changedClient = updatedClients.find((c) => c.id === matchedClientId);
         if (changedClient) {
           queue = enqueueSync(
             queue,
