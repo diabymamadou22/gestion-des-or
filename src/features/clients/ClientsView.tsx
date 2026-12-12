@@ -23,6 +23,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useAppStore } from '../../store/useAppStore';
 import type { ClientContact, ClientKind, PaymentMethod } from '../../types/domain';
 import { formatGrams, formatXof } from '../../utils/goldMath';
@@ -932,12 +933,12 @@ export function ClientsView() {
                         </option>
                       ))}
                     </select>
-                    <input
-                      type="number"
+                    <MoneyInput
+                      allowNegative
                       value={settleAmount}
-                      onChange={(e) => {
+                      onValueChange={(val) => {
                         setSettleError(null);
-                        setSettleAmount(e.target.value);
+                        setSettleAmount(val);
                       }}
                       placeholder="Ajustement (+/- FCFA)"
                       className="flex-1 min-w-[130px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"
@@ -978,13 +979,11 @@ export function ClientsView() {
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2">
-                      <input
-                        type="number"
-                        min="1"
+                      <MoneyInput
                         value={advanceAmount}
-                        onChange={(e) => {
+                        onValueChange={(val) => {
                           setAdvanceError(null);
-                          setAdvanceAmount(e.target.value);
+                          setAdvanceAmount(val);
                         }}
                         placeholder="Montant avance (FCFA)"
                         className="flex-1 min-w-[140px] min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm"

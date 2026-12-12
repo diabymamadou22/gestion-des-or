@@ -16,7 +16,7 @@ import {
   getLocalDateKey,
 } from './financeMath';
 import { computeGoldStockDeltas } from './goldMath';
-import { evaluatePartialPayment } from './validation';
+import { evaluatePartialPayment, formatMoneyInput, parseLocaleNumber } from './validation';
 
 const baseShop: ShopConfig = {
   id: 'shop_1',
@@ -367,4 +367,20 @@ test('computeGoldStockDeltas converts gross weight and carat into signed stock d
   });
   assert.equal(customOverride.grossDeltaGrams, 50);
   assert.equal(customOverride.pureDeltaGrams, 44.125);
+});
+
+test('formatMoneyInput groups digits by 3 with spaces and roundtrips through parseLocaleNumber', () => {
+  assert.equal(formatMoneyInput('50000'), '50 000');
+  assert.equal(formatMoneyInput('1250000'), '1 250 000');
+  assert.equal(formatMoneyInput('45 000abc'), '45 000');
+  assert.equal(formatMoneyInput('1250,50', { allowDecimal: true }), '1 250,50');
+  assert.equal(formatMoneyInput('1250.5', { allowDecimal: true }), '1 250.5');
+  assert.equal(formatMoneyInput('-50000', { allowNegative: true }), '-50 000');
+  assert.equal(formatMoneyInput('-', { allowNegative: true }), '-');
+  assert.equal(formatMoneyInput('-50000'), '50 000');
+  assert.equal(formatMoneyInput('   '), '');
+
+  assert.equal(parseLocaleNumber(formatMoneyInput('1250000')), 1250000);
+  assert.equal(parseLocaleNumber(formatMoneyInput('1250,75', { allowDecimal: true })), 1250.75);
+  assert.equal(parseLocaleNumber(formatMoneyInput('-75000', { allowNegative: true })), -75000);
 });

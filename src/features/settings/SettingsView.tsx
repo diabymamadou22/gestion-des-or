@@ -19,6 +19,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { CompanyLogo } from '../../components/CompanyLogo';
+import { MoneyInput } from '../../components/MoneyInput';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { SyncSecurityView } from '../sync/SyncSecurityView';
 import { useAppStore } from '../../store/useAppStore';
@@ -715,13 +716,11 @@ export function SettingsView() {
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 Achat 24K (FCFA/g)
               </label>
-              <input
-                type="number"
-                min="0"
+              <MoneyInput
                 disabled={!isAdmin || !canEditRates}
                 value={buy24kInput}
-                onChange={(e) => setBuy24kInput(e.target.value)}
-                placeholder="Ex: 52000"
+                onValueChange={setBuy24kInput}
+                placeholder="Ex: 52 000"
                 className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm disabled:opacity-60"
               />
             </div>
@@ -729,13 +728,11 @@ export function SettingsView() {
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 Vente 24K (FCFA/g)
               </label>
-              <input
-                type="number"
-                min="0"
+              <MoneyInput
                 disabled={!isAdmin || !canEditRates}
                 value={sell24kInput}
-                onChange={(e) => setSell24kInput(e.target.value)}
-                placeholder="Ex: 55000"
+                onValueChange={setSell24kInput}
+                placeholder="Ex: 55 000"
                 className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm disabled:opacity-60"
               />
             </div>
@@ -743,12 +740,10 @@ export function SettingsView() {
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 Seuil alerte 24K
               </label>
-              <input
-                type="number"
-                min="0"
+              <MoneyInput
                 disabled={!isAdmin || !canEditRates}
                 value={alertThresholdInput}
-                onChange={(e) => setAlertThresholdInput(e.target.value)}
+                onValueChange={setAlertThresholdInput}
                 placeholder="0"
                 className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm disabled:opacity-60"
               />

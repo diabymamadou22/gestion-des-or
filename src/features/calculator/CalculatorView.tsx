@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useAppStore } from '../../store/useAppStore';
 import type {
@@ -753,18 +754,15 @@ export function CalculatorView() {
                     )
                   )}
                 </div>
-                <input
+                <MoneyInput
                   id="calc-base-input"
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min="0"
+                  allowDecimal
                   value={baseInput}
-                  onChange={(e) => {
+                  onValueChange={(val) => {
                     baseEditedRef.current = true;
-                    setBaseInput(e.target.value);
+                    setBaseInput(val);
                   }}
-                  placeholder="Ex : 45000"
+                  placeholder="Ex : 45 000"
                   className="mt-auto w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:focus:border-amber-400 dark:focus:ring-amber-400/20 focus:outline-none bg-slate-50/70 dark:bg-slate-800/80 font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums transition-colors"
                 />
               </div>
@@ -1242,14 +1240,11 @@ export function CalculatorView() {
 
               {!payFull && (
                 <div>
-                  <input
-                    type="number"
-                    min="0"
-                    max={paymentEval.maxCashAllowedXof > 0 ? paymentEval.maxCashAllowedXof : undefined}
+                  <MoneyInput
                     value={paidInput}
-                    onChange={(e) => {
+                    onValueChange={(val) => {
                       setSaveError(null);
-                      setPaidInput(e.target.value);
+                      setPaidInput(val);
                     }}
                     placeholder={
                       activeAdvanceDeductedXof > 0

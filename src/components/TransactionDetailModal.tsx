@@ -10,6 +10,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { MoneyInput } from './MoneyInput';
 import type {
   ClientContact,
   GoldTransaction,
@@ -538,14 +539,11 @@ export function TransactionDetailModal({
                 </div>
               )}
               <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="number"
-                  min="1"
-                  max={tx.remainingXof}
+                <MoneyInput
                   value={payAmount}
-                  onChange={(e) => {
+                  onValueChange={(val) => {
                     setPayError(null);
-                    setPayAmount(e.target.value);
+                    setPayAmount(val);
                   }}
                   placeholder="Montant FCFA"
                   className={`flex-1 min-h-[44px] px-3 rounded-xl border font-mono text-sm focus:outline-none transition-colors ${

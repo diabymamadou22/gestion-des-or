@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Check, Eye, FileDown, Plus, Trash2, X } from 'lucide-react';
+import { MoneyInput } from '../../components/MoneyInput';
 import { PrintBilanSheet } from '../../components/PrintBilanSheet';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useAppStore } from '../../store/useAppStore';
@@ -476,13 +477,11 @@ export function FinanceView() {
                   <option value="withdrawal">{t(lang, 'cashWithdrawal')} (-)</option>
                 </select>
                 <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
+                  <MoneyInput
+                    allowDecimal
                     required
                     value={cashAmount}
-                    onChange={(e) => setCashAmount(e.target.value)}
+                    onValueChange={setCashAmount}
                     placeholder={`Montant ${cashCurrency}`}
                     className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
@@ -646,13 +645,11 @@ export function FinanceView() {
                   ))}
                 </select>
                 <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
+                  <MoneyInput
+                    allowDecimal
                     required
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onValueChange={setAmount}
                     placeholder={`Montant ${expCurrency}`}
                     className="flex-1 min-w-0 min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />

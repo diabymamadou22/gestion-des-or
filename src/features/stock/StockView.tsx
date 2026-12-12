@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MoneyInput } from '../../components/MoneyInput';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useAppStore } from '../../store/useAppStore';
 import type { GoldForm, SupplyCategory, SupplyStockItem } from '../../types/domain';
@@ -1096,12 +1097,9 @@ export function StockView() {
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                           Frais de fonte (FCFA)
                         </label>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min="0"
+                        <MoneyInput
                           value={smeltingCost}
-                          onChange={(e) => setSmeltingCost(e.target.value)}
+                          onValueChange={setSmeltingCost}
                           placeholder="0"
                           className="w-full min-h-[38px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-sm"
                         />

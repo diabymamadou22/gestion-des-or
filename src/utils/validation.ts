@@ -119,6 +119,55 @@ export function parseLocaleNumber(raw: string): number {
   return Number.isFinite(num) ? num : Number.NaN;
 }
 
+/**
+ * Formate une saisie monétaire avec un espace tous les 3 chiffres (ex: "50 000", "1 250,50")
+ * tout en préservant les séparateurs décimaux et signes éventuels en cours de saisie.
+ */
+export function formatMoneyInput(
+  raw: string,
+  options?: { allowDecimal?: boolean; allowNegative?: boolean }
+): string {
+  const allowDecimal = options?.allowDecimal ?? false;
+  const allowNegative = options?.allowNegative ?? false;
+
+  let s = raw.replace(/[\s\u00A0\u202F]+/g, '');
+  if (!s) return '';
+
+  let sign = '';
+  if (allowNegative && (s.startsWith('-') || s.startsWith('+'))) {
+    sign = s[0];
+    s = s.slice(1);
+  } else {
+    s = s.replace(/^[+-]+/, '');
+  }
+
+  if (allowDecimal) {
+    let seenSep = false;
+    let sepChar = ',';
+    let cleaned = '';
+    for (const ch of s) {
+      if (ch >= '0' && ch <= '9') {
+        cleaned += ch;
+      } else if ((ch === ',' || ch === '.') && !seenSep) {
+        seenSep = true;
+        sepChar = ch;
+        cleaned += sepChar;
+      }
+    }
+    if (!cleaned) return sign;
+    const sepIdx = cleaned.indexOf(sepChar);
+    const intRaw = sepIdx >= 0 ? cleaned.slice(0, sepIdx) : cleaned;
+    const decRaw = sepIdx >= 0 ? cleaned.slice(sepIdx + 1) : null;
+    const intGrouped = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return decRaw !== null ? `${sign}${intGrouped}${sepChar}${decRaw}` : `${sign}${intGrouped}`;
+  }
+
+  const digits = s.replace(/\D/g, '');
+  if (!digits) return sign;
+  const intGrouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${sign}${intGrouped}`;
+}
+
 export interface PartialPaymentCheckResult {
   valid: boolean;
   cashPaidXof: number;

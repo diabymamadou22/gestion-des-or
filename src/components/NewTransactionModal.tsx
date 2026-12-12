@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { MoneyInput } from './MoneyInput';
 import { useAppStore } from '../store/useAppStore';
 import type { CurrencyCode, GoldForm, PaymentMethod, TransactionType } from '../types/domain';
 import {
@@ -441,18 +442,15 @@ export function NewTransactionModal() {
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Prix 24K (FCFA / g)
                   </label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min="1"
+                  <MoneyInput
+                    allowDecimal
                     required
                     value={unitPrice}
-                    onChange={(e) => {
+                    onValueChange={(val) => {
                       setGoldFieldsEdited(true);
-                      setUnitPrice(e.target.value);
+                      setUnitPrice(val);
                     }}
-                    placeholder="Ex : 45000"
+                    placeholder="Ex : 45 000"
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-sm font-bold"
                   />
                 </div>
@@ -746,14 +744,11 @@ export function NewTransactionModal() {
                 </div>
               ) : (
                 <div>
-                  <input
-                    type="number"
-                    min="0"
-                    max={paymentEval.maxCashAllowedXof > 0 ? paymentEval.maxCashAllowedXof : undefined}
+                  <MoneyInput
                     value={paidInput}
-                    onChange={(e) => {
+                    onValueChange={(val) => {
                       setErrorMsg(null);
-                      setPaidInput(e.target.value);
+                      setPaidInput(val);
                     }}
                     placeholder="Montant payé aujourd'hui..."
                     className={`w-full min-h-[42px] px-3 rounded-xl border font-mono text-sm font-bold focus:outline-none transition-colors ${
