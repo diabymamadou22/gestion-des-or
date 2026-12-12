@@ -3,6 +3,8 @@ import {
   Ban,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   FileDown,
   Lock,
   Pencil,
@@ -75,6 +77,7 @@ export function TransactionDetailModal({
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showMoreOnDebt, setShowMoreOnDebt] = useState(false);
 
   useEffect(() => {
     setPayAmount('');
@@ -83,6 +86,7 @@ export function TransactionDetailModal({
     setCancelReason('');
     setCancelError(null);
     setConfirmDelete(false);
+    setShowMoreOnDebt(false);
   }, [tx.id]);
 
   useEffect(() => {
@@ -316,214 +320,6 @@ export function TransactionDetailModal({
             )}
           </section>
 
-          {/* 2. Essential Two-Column Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-            {/* Gold & Assay Essentials */}
-            <dl className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Forme</dt>
-                <dd className="font-semibold text-slate-950 dark:text-white text-right">
-                  {labelGoldForm(tx.goldForm, lang)}
-                </dd>
-              </div>
-
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">{t(lang, 'weight')}</dt>
-                <dd className="font-mono font-bold tabular-nums text-slate-950 dark:text-white text-right">
-                  {formatGrams(tx.grossWeightGrams, 2)}
-                </dd>
-              </div>
-
-              {tx.waterWeightGrams !== undefined && tx.waterWeightGrams > 0 && (
-                <div className="py-2 flex items-center justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">
-                    {t(lang, 'txHydrostaticWeight')}
-                  </dt>
-                  <dd className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
-                    {tx.waterWeightGrams.toFixed(2)} g
-                  </dd>
-                </div>
-              )}
-
-              {tx.density !== undefined && tx.density > 0 && (
-                <div className="py-2 flex items-center justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">Densité</dt>
-                  <dd className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
-                    {tx.density.toFixed(4)}
-                  </dd>
-                </div>
-              )}
-
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Carat</dt>
-                <dd className="font-mono font-bold tabular-nums text-amber-800 dark:text-amber-400 text-right">
-                  {caratDisplay.toFixed(1)} K
-                </dd>
-              </div>
-
-              {tx.lossPercent > 0 && (
-                <div className="py-2 flex items-center justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">
-                    {t(lang, 'lossDeduction')}
-                  </dt>
-                  <dd className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-200 text-right">
-                    {tx.lossPercent.toFixed(1)} %
-                  </dd>
-                </div>
-              )}
-
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">Or fin (24K)</dt>
-                <dd className="font-mono font-bold tabular-nums text-slate-950 dark:text-white text-right">
-                  {formatGrams(tx.netPureWeightGrams, 2)}
-                </dd>
-              </div>
-            </dl>
-
-            {/* Rate & Traceability Essentials */}
-            <dl className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">{t(lang, 'unitPrice')}</dt>
-                <dd className="font-mono font-bold tabular-nums text-slate-950 dark:text-white text-right">
-                  {formatXof(tx.unitPriceXof)} / g
-                </dd>
-              </div>
-
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">
-                  {t(lang, 'txCaratUnitPrice')} ({caratDisplay.toFixed(1)}K)
-                </dt>
-                <dd className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
-                  {formatXof(unitCaratPriceXof)} / g
-                </dd>
-              </div>
-
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">{t(lang, 'paymentMethod')}</dt>
-                <dd className="font-semibold text-slate-950 dark:text-white text-right">
-                  {labelPaymentMethod(tx.paymentMethod, lang)}
-                </dd>
-              </div>
-
-              <div className="py-2 flex items-center justify-between gap-2">
-                <dt className="text-slate-500 dark:text-slate-400">
-                  {t(lang, 'txOperatorLabel')}
-                </dt>
-                <dd className="font-semibold text-slate-950 dark:text-white text-right truncate">
-                  {tx.createdByName}
-                </dd>
-              </div>
-
-              {matchedClient && matchedClient.balanceXof !== 0 && (
-                <div className="py-2 flex items-center justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">
-                    {t(lang, 'txClientBalanceLabel')}
-                  </dt>
-                  <dd
-                    className={`font-mono font-bold tabular-nums text-right ${
-                      matchedClient.balanceXof > 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-red-700 dark:text-red-400'
-                    }`}
-                  >
-                    {matchedClient.balanceXof > 0
-                      ? `+${formatXof(matchedClient.balanceXof)}`
-                      : `-${formatXof(Math.abs(matchedClient.balanceXof))}`}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </div>
-
-          {/* 3. Lot Photo & Notes (Only if present) */}
-          {(tx.photoDataUrl || tx.notes) && (
-            <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-3">
-              {tx.photoDataUrl && (
-                <button
-                  type="button"
-                  onClick={() => onPreviewPhoto(tx.photoDataUrl!)}
-                  className="relative w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 block"
-                  title="Agrandir la photo"
-                >
-                  <img
-                    src={tx.photoDataUrl}
-                    alt={`Pièce jointe ${tx.receiptNumber}`}
-                    referrerPolicy="no-referrer"
-                    className="w-full max-h-48 object-cover"
-                  />
-                  <span className="absolute bottom-2 right-2 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-xs font-semibold inline-flex items-center gap-1.5">
-                    <ZoomIn className="w-4 h-4" />
-                    Agrandir
-                  </span>
-                </button>
-              )}
-
-              {tx.notes && (
-                <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {t(lang, 'txNotesLabel')}
-                  </p>
-                  <p className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed break-words">
-                    {tx.notes}
-                  </p>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 4. Document Actions & Sharing */}
-          <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => void generateReceiptPdf(tx, shop, lang, 'a4', matchedClient)}
-                className="min-h-[44px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors shadow-xs"
-              >
-                <FileDown className="w-4 h-4 shrink-0" />
-                <span>PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerPrint(tx, 'a4')}
-                className="btn-gold-shine min-h-[44px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] shadow-xs"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span>{t(lang, 'printA4')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onTriggerPrint(tx, 'thermal')}
-                className="min-h-[44px] px-3 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/70 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 hover:bg-indigo-100/70 dark:hover:bg-amber-400/20 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <Printer className="w-4 h-4 shrink-0" />
-                <span>{t(lang, 'printThermal')}</span>
-              </button>
-              <a
-                href={buildWhatsappShareUrl(tx, shop)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => onWhatsappOfflineShare(e, tx)}
-                className="min-h-[44px] px-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <Share2 className="w-4 h-4 shrink-0" />
-                <span>{t(lang, 'shareWhatsapp')}</span>
-              </a>
-              {canEditOrCancelTx && !isCancelled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onEdit(tx);
-                  }}
-                  className="col-span-2 sm:col-span-2 min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-                >
-                  <Pencil className="w-4 h-4 shrink-0" />
-                  <span>{t(lang, 'edit')}</span>
-                </button>
-              )}
-            </div>
-          </section>
-
           {payConfirmNotice && (
             <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
               <span className="flex items-center gap-1.5">
@@ -541,9 +337,9 @@ export function TransactionDetailModal({
             </div>
           )}
 
-          {/* 5. Settlement Form (if active and remaining > 0) */}
+          {/* 2. Settlement Form FIRST (if active and remaining > 0) */}
           {!isCancelled && tx.remainingXof > 0 && (
-            <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <section className="space-y-2.5 pb-1">
               {canSettleClients ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -650,79 +446,309 @@ export function TransactionDetailModal({
             </section>
           )}
 
-          {/* 6. Cancel Operation (Void keeping trace) */}
-          {canEditOrCancelTx && !isCancelled && (
-            <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              <label className="block text-xs font-semibold text-amber-800 dark:text-amber-400">
-                Annuler l&apos;opération (trace barrée)
-              </label>
-              {cancelError && (
-                <p className="text-xs font-semibold text-red-700 dark:text-red-400">
-                  {cancelError}
-                </p>
-              )}
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={cancelReason}
-                  onChange={(e) => {
-                    setCancelError(null);
-                    setCancelReason(e.target.value);
-                  }}
-                  placeholder="Motif d'annulation..."
-                  className="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleCancelSubmit}
-                  className="min-h-[44px] px-4 rounded-xl border border-amber-600 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Ban className="w-4 h-4" />
-                  <span>Annuler</span>
-                </button>
-              </div>
-            </section>
+          {/* Toggle for technical details & receipts when settling an open debt */}
+          {!isCancelled && tx.remainingXof > 0 && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowMoreOnDebt((prev) => !prev)}
+                className="w-full min-h-[36px] flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              >
+                <span>Détails techniques, reçus (PDF / A4 / 80mm) &amp; options</span>
+                {showMoreOnDebt ? (
+                  <ChevronUp className="w-4 h-4 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 shrink-0" />
+                )}
+              </button>
+            </div>
           )}
 
-          {/* 7. Destructive Delete Footer */}
-          {canDeleteRecords && (
-            <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Supprime l&apos;opération et ajuste le stock.
-              </span>
-              {confirmDelete ? (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                  >
-                    {t(lang, 'keep')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDeleteTransaction(tx.id);
-                      setConfirmDelete(false);
-                      onClose();
-                    }}
-                    className="min-h-[40px] px-3.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{t(lang, 'confirm')}</span>
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="min-h-[40px] px-3.5 rounded-xl border border-red-200 dark:border-red-900/70 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{t(lang, 'deleteLabel')}</span>
-                </button>
+          {(isCancelled || tx.remainingXof <= 0 || showMoreOnDebt) && (
+            <>
+              {/* 3. Essential Two-Column Details */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                {/* Gold & Assay Essentials */}
+                <dl className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Forme</dt>
+                    <dd className="font-semibold text-slate-950 dark:text-white text-right">
+                      {labelGoldForm(tx.goldForm, lang)}
+                    </dd>
+                  </div>
+
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t(lang, 'weight')}</dt>
+                    <dd className="font-mono font-bold tabular-nums text-slate-950 dark:text-white text-right">
+                      {formatGrams(tx.grossWeightGrams, 2)}
+                    </dd>
+                  </div>
+
+                  {tx.waterWeightGrams !== undefined && tx.waterWeightGrams > 0 && (
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <dt className="text-slate-500 dark:text-slate-400">
+                        {t(lang, 'txHydrostaticWeight')}
+                      </dt>
+                      <dd className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
+                        {tx.waterWeightGrams.toFixed(2)} g
+                      </dd>
+                    </div>
+                  )}
+
+                  {tx.density !== undefined && tx.density > 0 && (
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <dt className="text-slate-500 dark:text-slate-400">Densité</dt>
+                      <dd className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
+                        {tx.density.toFixed(4)}
+                      </dd>
+                    </div>
+                  )}
+
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Carat</dt>
+                    <dd className="font-mono font-bold tabular-nums text-amber-800 dark:text-amber-400 text-right">
+                      {caratDisplay.toFixed(1)} K
+                    </dd>
+                  </div>
+
+                  {tx.lossPercent > 0 && (
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <dt className="text-slate-500 dark:text-slate-400">
+                        {t(lang, 'lossDeduction')}
+                      </dt>
+                      <dd className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-200 text-right">
+                        {tx.lossPercent.toFixed(1)} %
+                      </dd>
+                    </div>
+                  )}
+
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">Or fin (24K)</dt>
+                    <dd className="font-mono font-bold tabular-nums text-slate-950 dark:text-white text-right">
+                      {formatGrams(tx.netPureWeightGrams, 2)}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Rate & Traceability Essentials */}
+                <dl className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t(lang, 'unitPrice')}</dt>
+                    <dd className="font-mono font-bold tabular-nums text-slate-950 dark:text-white text-right">
+                      {formatXof(tx.unitPriceXof)} / g
+                    </dd>
+                  </div>
+
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">
+                      {t(lang, 'txCaratUnitPrice')} ({caratDisplay.toFixed(1)}K)
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums text-slate-950 dark:text-white text-right">
+                      {formatXof(unitCaratPriceXof)} / g
+                    </dd>
+                  </div>
+
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">{t(lang, 'paymentMethod')}</dt>
+                    <dd className="font-semibold text-slate-950 dark:text-white text-right">
+                      {labelPaymentMethod(tx.paymentMethod, lang)}
+                    </dd>
+                  </div>
+
+                  <div className="py-2 flex items-center justify-between gap-2">
+                    <dt className="text-slate-500 dark:text-slate-400">
+                      {t(lang, 'txOperatorLabel')}
+                    </dt>
+                    <dd className="font-semibold text-slate-950 dark:text-white text-right truncate">
+                      {tx.createdByName}
+                    </dd>
+                  </div>
+
+                  {matchedClient && matchedClient.balanceXof !== 0 && (
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <dt className="text-slate-500 dark:text-slate-400">
+                        {t(lang, 'txClientBalanceLabel')}
+                      </dt>
+                      <dd
+                        className={`font-mono font-bold tabular-nums text-right ${
+                          matchedClient.balanceXof > 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-red-700 dark:text-red-400'
+                        }`}
+                      >
+                        {matchedClient.balanceXof > 0
+                          ? `+${formatXof(matchedClient.balanceXof)}`
+                          : `-${formatXof(Math.abs(matchedClient.balanceXof))}`}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              {/* 4. Lot Photo & Notes (Only if present) */}
+              {(tx.photoDataUrl || tx.notes) && (
+                <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  {tx.photoDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => onPreviewPhoto(tx.photoDataUrl!)}
+                      className="relative w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 block"
+                      title="Agrandir la photo"
+                    >
+                      <img
+                        src={tx.photoDataUrl}
+                        alt={`Pièce jointe ${tx.receiptNumber}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full max-h-48 object-cover"
+                      />
+                      <span className="absolute bottom-2 right-2 min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950/80 text-white text-xs font-semibold inline-flex items-center gap-1.5">
+                        <ZoomIn className="w-4 h-4" />
+                        Agrandir
+                      </span>
+                    </button>
+                  )}
+
+                  {tx.notes && (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {t(lang, 'txNotesLabel')}
+                      </p>
+                      <p className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed break-words">
+                        {tx.notes}
+                      </p>
+                    </div>
+                  )}
+                </section>
               )}
-            </section>
+
+              {/* 5. Document Actions & Sharing */}
+              <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void generateReceiptPdf(tx, shop, lang, 'a4', matchedClient)}
+                    className="min-h-[44px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors shadow-xs"
+                  >
+                    <FileDown className="w-4 h-4 shrink-0" />
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerPrint(tx, 'a4')}
+                    className="btn-gold-shine min-h-[44px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] shadow-xs"
+                  >
+                    <Printer className="w-4 h-4 shrink-0" />
+                    <span>{t(lang, 'printA4')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTriggerPrint(tx, 'thermal')}
+                    className="min-h-[44px] px-3 rounded-xl border border-indigo-200 dark:border-amber-400/40 bg-indigo-50/70 dark:bg-amber-400/10 text-indigo-800 dark:text-amber-300 hover:bg-indigo-100/70 dark:hover:bg-amber-400/20 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Printer className="w-4 h-4 shrink-0" />
+                    <span>{t(lang, 'printThermal')}</span>
+                  </button>
+                  <a
+                    href={buildWhatsappShareUrl(tx, shop)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => onWhatsappOfflineShare(e, tx)}
+                    className="min-h-[44px] px-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                  >
+                    <Share2 className="w-4 h-4 shrink-0" />
+                    <span>{t(lang, 'shareWhatsapp')}</span>
+                  </a>
+                  {canEditOrCancelTx && !isCancelled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onEdit(tx);
+                      }}
+                      className="col-span-2 sm:col-span-2 min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <Pencil className="w-4 h-4 shrink-0" />
+                      <span>{t(lang, 'edit')}</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              {/* 6. Cancel Operation (Void keeping trace) */}
+              {canEditOrCancelTx && !isCancelled && (
+                <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <label className="block text-xs font-semibold text-amber-800 dark:text-amber-400">
+                    Annuler l&apos;opération (trace barrée)
+                  </label>
+                  {cancelError && (
+                    <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                      {cancelError}
+                    </p>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={cancelReason}
+                      onChange={(e) => {
+                        setCancelError(null);
+                        setCancelReason(e.target.value);
+                      }}
+                      placeholder="Motif d'annulation..."
+                      className="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-950 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCancelSubmit}
+                      className="min-h-[44px] px-4 rounded-xl border border-amber-600 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Ban className="w-4 h-4" />
+                      <span>Annuler</span>
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {/* 7. Destructive Delete Footer */}
+              {canDeleteRecords && (
+                <section className="pt-3.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Supprime l&apos;opération et ajuste le stock.
+                  </span>
+                  {confirmDelete ? (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                      >
+                        {t(lang, 'keep')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteTransaction(tx.id);
+                          setConfirmDelete(false);
+                          onClose();
+                        }}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'confirm')}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="min-h-[40px] px-3.5 rounded-xl border border-red-200 dark:border-red-900/70 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'deleteLabel')}</span>
+                    </button>
+                  )}
+                </section>
+              )}
+            </>
           )}
         </div>
       </div>
