@@ -90,48 +90,48 @@ export function PrintReceiptSheet() {
   const isOfficial = a4Design === 'official_grid';
 
   const outerFrameClass = isRoyal
-    ? 'border-2 border-amber-700/80 print:border-amber-700 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    ? 'border border-stone-300 print:border-stone-400 rounded-lg print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
     : isModern
-    ? 'border border-slate-200 print:border-slate-300 rounded-2xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    ? 'border border-slate-200 print:border-slate-300 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
     : isOfficial
-    ? 'border-4 border-double border-slate-900 print:border-black rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
-    : 'border-2 border-slate-900 print:border-black rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]';
+    ? 'border border-slate-800 print:border-black ring-1 ring-inset ring-slate-300 rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    : 'border border-slate-300 print:border-slate-400 rounded-lg print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]';
 
   const headerWrapperClass = isRoyal
-    ? 'bg-slate-950 text-white px-4 sm:px-7 py-4 sm:py-5 border-b-4 border-amber-500'
+    ? 'bg-white text-stone-950 px-4 sm:px-7 py-4 sm:py-5 border-b border-stone-200'
     : isModern
-    ? 'bg-indigo-50/70 px-4 sm:px-7 py-4 sm:py-5 border-b border-indigo-200'
+    ? 'bg-white text-slate-950 px-4 sm:px-7 py-4 sm:py-5 border-b border-slate-200'
     : isOfficial
-    ? 'bg-slate-100 px-4 sm:px-7 py-4 border-b-2 border-slate-900 print:border-black'
-    : 'px-4 sm:px-7 pt-4 sm:pt-7 pb-4 border-b-2 border-slate-900 print:border-black';
+    ? 'bg-white text-slate-950 px-4 sm:px-7 py-4 border-b border-slate-400 print:border-black'
+    : 'bg-white text-slate-950 px-4 sm:px-7 pt-4 sm:pt-6 pb-4 border-b border-slate-300 print:border-slate-400';
 
   const cardSurfaceClass = isRoyal
-    ? 'p-3 sm:p-3.5 rounded-lg bg-amber-50/60 border border-amber-300 space-y-1 min-w-0'
+    ? 'p-3 sm:p-3.5 rounded-lg bg-stone-50/40 border border-stone-200 space-y-1 min-w-0'
     : isModern
-    ? 'p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1 min-w-0'
+    ? 'p-3 sm:p-3.5 rounded-lg bg-slate-50/40 border border-slate-100 space-y-1 min-w-0'
     : isOfficial
-    ? 'p-3 sm:p-3.5 rounded-none bg-white border-2 border-slate-900 print:border-black space-y-1 min-w-0'
-    : 'p-3 sm:p-3.5 rounded-lg bg-white border-2 border-slate-300 print:border-black space-y-1 min-w-0';
+    ? 'p-3 sm:p-3.5 rounded-none bg-white border border-slate-300 print:border-slate-500 space-y-1 min-w-0'
+    : 'p-3 sm:p-3.5 rounded-lg bg-white border border-slate-200 print:border-slate-300 space-y-1 min-w-0';
 
   const assayTileClass = (accent?: boolean) => {
     if (isRoyal) {
       return accent
-        ? 'p-2.5 rounded-lg bg-slate-950 text-white border border-amber-500'
-        : 'p-2.5 rounded-lg bg-amber-50/50 border border-amber-300 text-black';
+        ? 'p-2.5 rounded-lg bg-stone-50 border border-amber-700/50 text-stone-950'
+        : 'p-2.5 rounded-lg bg-white border border-stone-200 text-stone-950';
     }
     if (isModern) {
       return accent
-        ? 'p-2.5 rounded-xl bg-indigo-600 text-white border border-indigo-600'
-        : 'p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-black';
+        ? 'p-2.5 rounded-lg bg-slate-50 border border-slate-300 text-slate-950'
+        : 'p-2.5 rounded-lg bg-white border border-slate-200 text-slate-950';
     }
     if (isOfficial) {
       return accent
-        ? 'p-2.5 rounded-none bg-slate-200 border-2 border-slate-900 print:border-black text-black'
-        : 'p-2.5 rounded-none bg-white border border-slate-900 print:border-black text-black';
+        ? 'p-2.5 rounded-none bg-slate-50 border border-slate-500 print:border-black text-slate-950'
+        : 'p-2.5 rounded-none bg-white border border-slate-300 print:border-slate-500 text-slate-950';
     }
     return accent
-      ? 'p-2.5 rounded-lg bg-slate-100 print:bg-white border-2 border-slate-900 print:border-black text-black'
-      : 'p-2.5 rounded-lg bg-white border-2 border-slate-300 print:border-black text-black';
+      ? 'p-2.5 rounded-lg bg-slate-50 print:bg-white border border-slate-400 print:border-black text-slate-950'
+      : 'p-2.5 rounded-lg bg-white border border-slate-200 print:border-slate-300 text-slate-950';
   };
 
   const handleBluetoothPrint = async () => {
@@ -264,12 +264,12 @@ export function PrintReceiptSheet() {
               const active = a4Design === d.id;
               const dotClass =
                 d.id === 'classic'
-                  ? 'bg-slate-900'
+                  ? 'bg-slate-800'
                   : d.id === 'royal_gold'
-                  ? 'bg-amber-500'
+                  ? 'bg-amber-700'
                   : d.id === 'modern_minimal'
-                  ? 'bg-indigo-600'
-                  : 'bg-slate-700';
+                  ? 'bg-slate-400'
+                  : 'bg-slate-600';
               return (
                 <button
                   key={d.id}
@@ -432,21 +432,21 @@ export function PrintReceiptSheet() {
       ) : (
         <div
           id="print-receipt-root"
-          className="bg-white text-black w-full max-w-[190mm] shrink-0 mx-auto rounded-xl shadow-2xl overflow-hidden print:w-[190mm] print:max-w-[190mm] print:shadow-none print:rounded-none print:block"
+          className="bg-white text-slate-950 w-full max-w-[190mm] shrink-0 mx-auto rounded-xl shadow-2xl overflow-hidden print:w-[190mm] print:max-w-[190mm] print:shadow-none print:rounded-none print:block"
         >
           {/* Outer A4 Frame */}
           <div className={outerFrameClass}>
-            {/* Top Accent Bar */}
+            {/* Subtle Top Rule */}
             {isRoyal ? (
-              <div className="h-2 bg-amber-500 print:h-1.5" />
+              <div className="h-[3px] bg-amber-700/80 print:h-[2px]" />
             ) : isModern ? (
-              <div className="h-2 bg-indigo-600 print:h-1.5" />
+              <div className="h-[2px] bg-slate-300 print:h-[1.5px]" />
             ) : isOfficial ? (
-              <div className="bg-slate-900 text-white text-[10px] font-extrabold tracking-[0.22em] uppercase text-center py-1">
+              <div className="bg-slate-50 border-b border-slate-300 text-slate-700 text-[9.5px] font-bold tracking-[0.2em] uppercase text-center py-1">
                 Bordereau Officiel de Négoce d&apos;Or
               </div>
             ) : (
-              <div className="h-2 bg-slate-950 print:bg-black print:h-1.5" />
+              <div className="h-[2px] bg-slate-900 print:bg-black print:h-[1.5px]" />
             )}
 
             {/* Header Block */}
@@ -456,60 +456,48 @@ export function PrintReceiptSheet() {
                   <CompanyLogo name={shop.name} logoDataUrl={shop.logoDataUrl} size="lg" />
                   <div className="min-w-0">
                     <p
-                      className={`text-[11px] font-bold uppercase tracking-[0.14em] ${
+                      className={`text-[10.5px] font-semibold uppercase tracking-[0.14em] ${
                         isRoyal
-                          ? 'text-amber-400'
+                          ? 'text-amber-800'
                           : isModern
-                          ? 'text-indigo-700'
-                          : 'text-slate-800 print:text-black'
+                          ? 'text-slate-500'
+                          : 'text-slate-600 print:text-slate-700'
                       }`}
                     >
                       Comptoir d&apos;Or &amp; Négoce de Métaux Précieux
                     </p>
-                    <h1
-                      className={`text-lg sm:text-xl font-display font-extrabold tracking-tight uppercase mt-0.5 break-words ${
-                        isRoyal ? 'text-white' : 'text-black'
-                      }`}
-                    >
+                    <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight uppercase mt-0.5 break-words text-slate-950">
                       {shop.name}
                     </h1>
-                    <div
-                      className={`text-xs sm:text-sm font-medium mt-1 space-y-0.5 break-words ${
-                        isRoyal ? 'text-slate-300' : 'text-slate-900 print:text-black'
-                      }`}
-                    >
+                    <div className="text-xs sm:text-sm font-normal mt-1 space-y-0.5 break-words text-slate-600 print:text-slate-800">
                       {shop.address && <p>{shop.address}</p>}
-                      {shop.phone && <p className="font-semibold">Tél : {shop.phone}</p>}
+                      {shop.phone && <p className="font-medium text-slate-700">Tél : {shop.phone}</p>}
                     </div>
                   </div>
                 </div>
 
                 <div className="sm:text-right shrink-0">
                   <span
-                    className={`inline-block px-3.5 py-1.5 text-xs font-extrabold uppercase tracking-wider ${
+                    className={`inline-block px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
                       isRoyal
-                        ? 'rounded-md bg-amber-400 text-slate-950'
+                        ? 'rounded border border-amber-700/50 bg-stone-50 text-amber-900'
                         : isModern
-                        ? 'rounded-lg bg-indigo-600 text-white'
+                        ? 'rounded-md border border-slate-300 bg-slate-50 text-slate-800'
                         : isOfficial
-                        ? 'rounded-none bg-slate-900 text-white border border-slate-900'
-                        : 'rounded-md bg-white text-black border-2 border-slate-950 print:border-black'
+                        ? 'rounded-none border border-slate-800 bg-white text-slate-900'
+                        : 'rounded border border-slate-800 bg-white text-slate-950 print:border-black'
                     }`}
                   >
                     {isBuy ? "Bordereau d'Achat" : 'Facture de Vente'}
                   </span>
                   <p
-                    className={`font-mono font-extrabold text-base sm:text-lg mt-2 ${
-                      isRoyal ? 'text-amber-300' : isModern ? 'text-indigo-950' : 'text-black'
+                    className={`font-mono font-bold text-base sm:text-lg mt-2 ${
+                      isRoyal ? 'text-amber-900' : 'text-slate-950'
                     }`}
                   >
                     {tx.receiptNumber}
                   </p>
-                  <p
-                    className={`text-xs font-semibold ${
-                      isRoyal ? 'text-slate-300' : 'text-slate-800 print:text-black'
-                    }`}
-                  >
+                  <p className="text-xs text-slate-600 print:text-slate-800">
                     Émis le{' '}
                     {new Date(tx.txDate).toLocaleString('fr-FR', {
                       day: '2-digit',
@@ -519,11 +507,7 @@ export function PrintReceiptSheet() {
                       minute: '2-digit',
                     })}
                   </p>
-                  <p
-                    className={`text-xs font-extrabold uppercase tracking-wide mt-0.5 ${
-                      isRoyal ? 'text-white' : 'text-black'
-                    }`}
-                  >
+                  <p className="text-xs font-bold uppercase tracking-wide mt-0.5 text-slate-900">
                     Statut :{' '}
                     {tx.status === 'cancelled'
                       ? 'Document Annulé'
@@ -540,31 +524,31 @@ export function PrintReceiptSheet() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
                 <div className={cardSurfaceClass}>
                   <p
-                    className={`uppercase tracking-wider font-extrabold text-[11px] ${
+                    className={`uppercase tracking-wider font-bold text-[10.5px] ${
                       isRoyal
-                        ? 'text-amber-900'
+                        ? 'text-amber-800'
                         : isModern
-                        ? 'text-indigo-700'
-                        : 'text-slate-800 print:text-black'
+                        ? 'text-slate-500'
+                        : 'text-slate-600 print:text-slate-800'
                     }`}
                   >
                     {isBuy ? 'Fournisseur / Orpailleur' : 'Client / Acheteur'}
                   </p>
-                  <p className="text-sm sm:text-base font-extrabold text-black break-words">
+                  <p className="text-sm sm:text-base font-bold text-slate-950 break-words">
                     {tx.clientName}
                   </p>
                   {matchedClient?.phone && (
-                    <p className="font-medium text-slate-900 print:text-black">
+                    <p className="font-normal text-slate-700 print:text-black">
                       Tél : {matchedClient.phone}
                     </p>
                   )}
                   {matchedClient?.address && (
-                    <p className="font-medium text-slate-900 print:text-black break-words">
+                    <p className="font-normal text-slate-700 print:text-black break-words">
                       Adresse : {matchedClient.address}
                     </p>
                   )}
                   {matchedClient?.idNumber && (
-                    <p className="text-slate-900 print:text-black font-mono font-semibold text-xs">
+                    <p className="text-slate-700 print:text-black font-mono text-xs">
                       Pièce N° : {matchedClient.idNumber}
                     </p>
                   )}
@@ -572,94 +556,92 @@ export function PrintReceiptSheet() {
 
                 <div className={cardSurfaceClass}>
                   <p
-                    className={`uppercase tracking-wider font-extrabold text-[11px] ${
+                    className={`uppercase tracking-wider font-bold text-[10.5px] ${
                       isRoyal
-                        ? 'text-amber-900'
+                        ? 'text-amber-800'
                         : isModern
-                        ? 'text-indigo-700'
-                        : 'text-slate-800 print:text-black'
+                        ? 'text-slate-500'
+                        : 'text-slate-600 print:text-slate-800'
                     }`}
                   >
                     Références de l&apos;opération
                   </p>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-700 print:text-black">Nature</span>
-                    <span className="font-bold text-black text-right">
+                    <span className="text-slate-600 print:text-slate-800">Nature</span>
+                    <span className="font-semibold text-slate-950 text-right">
                       Or ({labelGoldForm(tx.goldForm, lang)})
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-700 print:text-black">
+                    <span className="text-slate-600 print:text-slate-800">
                       Mode de règlement
                     </span>
-                    <span className="font-bold text-black text-right">
+                    <span className="font-semibold text-slate-950 text-right">
                       {labelPaymentMethod(tx.paymentMethod, lang)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-700 print:text-black">Opérateur</span>
-                    <span className="font-bold text-black text-right truncate">
+                    <span className="text-slate-600 print:text-slate-800">Opérateur</span>
+                    <span className="font-semibold text-slate-950 text-right truncate">
                       {tx.createdByName}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Mobile Valuation Card (No horizontal scroll on narrow screens) */}
+              {/* Mobile Valuation Card */}
               <div
                 className={`sm:hidden print:hidden overflow-hidden bg-white ${
                   isRoyal
-                    ? 'rounded-lg border-2 border-amber-700'
+                    ? 'rounded-lg border border-stone-300'
                     : isModern
-                    ? 'rounded-xl border border-indigo-200'
+                    ? 'rounded-lg border border-slate-200'
                     : isOfficial
-                    ? 'rounded-none border-2 border-slate-900'
-                    : 'rounded-lg border-2 border-slate-900'
+                    ? 'rounded-none border border-slate-400'
+                    : 'rounded-lg border border-slate-300'
                 }`}
               >
                 <div
-                  className={`px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider ${
+                  className={`px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider border-b ${
                     isRoyal
-                      ? 'bg-slate-950 text-amber-300'
-                      : isModern
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-950 text-white'
+                      ? 'bg-stone-50 text-stone-900 border-stone-200'
+                      : 'bg-slate-50 text-slate-900 border-slate-200'
                   }`}
                 >
                   <span>Désignation &amp; Évaluation</span>
-                  <span>{formatXof(tx.totalXof)}</span>
+                  <span className="font-mono">{formatXof(tx.totalXof)}</span>
                 </div>
                 <div className="p-3 space-y-2 text-xs">
                   <div>
-                    <p className="font-extrabold text-black text-sm">
+                    <p className="font-bold text-slate-950 text-sm">
                       Or — {labelGoldForm(tx.goldForm, lang)}
                     </p>
-                    <p className="font-bold text-slate-800">
+                    <p className="font-medium text-slate-700">
                       Titre : {caratDisplay.toFixed(1).replace('.', ',')} K ({tx.purityThousandths}‰)
                     </p>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-300 font-mono tabular-nums">
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 font-mono tabular-nums">
                     <div>
-                      <p className="font-sans text-[11px] font-bold uppercase text-slate-700">
+                      <p className="font-sans text-[10.5px] font-semibold uppercase text-slate-500">
                         Poids brut
                       </p>
-                      <p className="font-extrabold text-black">
+                      <p className="font-bold text-slate-950">
                         {formatGrams(tx.grossWeightGrams, 2)}
                       </p>
                     </div>
                     <div>
-                      <p className="font-sans text-[11px] font-bold uppercase text-slate-700">
+                      <p className="font-sans text-[10.5px] font-semibold uppercase text-slate-500">
                         Base 24K
                       </p>
-                      <p className="font-bold text-black">
+                      <p className="font-semibold text-slate-900">
                         {Math.round(tx.unitPriceXof).toLocaleString('fr-FR')} F
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-sans text-[11px] font-bold uppercase text-slate-700">
+                      <p className="font-sans text-[10.5px] font-semibold uppercase text-slate-500">
                         Prix unit.
                       </p>
-                      <p className="font-bold text-black">
+                      <p className="font-semibold text-slate-900">
                         {unitCaratPrice.toLocaleString('fr-FR')} F
                       </p>
                     </div>
@@ -672,95 +654,97 @@ export function PrintReceiptSheet() {
                 <table
                   className={`w-full table-fixed text-xs sm:text-sm border-collapse ${
                     isRoyal
-                      ? 'border-2 border-amber-700'
+                      ? 'border border-stone-300'
                       : isModern
-                      ? 'border-y-2 border-indigo-600'
-                      : 'border-2 border-slate-900 print:border-black'
+                      ? 'border-y border-slate-300'
+                      : isOfficial
+                      ? 'border border-slate-500 print:border-black'
+                      : 'border border-slate-300 print:border-slate-500'
                   }`}
                 >
                   <thead>
                     <tr
-                      className={`text-[11px] uppercase tracking-wider ${
+                      className={`text-[10.5px] uppercase tracking-wider ${
                         isRoyal
-                          ? 'bg-amber-100 text-slate-950 border-b-2 border-amber-700'
+                          ? 'bg-stone-50 text-stone-800 border-b border-stone-300'
                           : isModern
-                          ? 'bg-indigo-50 text-indigo-950 border-b border-indigo-200'
+                          ? 'bg-white text-slate-600 border-b border-slate-300'
                           : isOfficial
-                          ? 'bg-slate-900 text-white border-b-2 border-slate-900 print:border-black'
-                          : 'bg-slate-100 print:bg-white text-black border-b-2 border-slate-900 print:border-black'
+                          ? 'bg-slate-50 text-slate-900 border-b border-slate-400 print:border-black'
+                          : 'bg-slate-50 print:bg-white text-slate-800 border-b border-slate-300 print:border-black'
                       }`}
                     >
                       <th
-                        className={`w-[34%] py-2.5 px-3 text-left font-extrabold ${
-                          isModern ? '' : isOfficial ? 'border-r border-slate-700' : 'border-r border-slate-400 print:border-black'
+                        className={`w-[34%] py-2.5 px-3 text-left font-bold ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         Désignation &amp; Titre
                       </th>
                       <th
-                        className={`w-[14%] py-2.5 px-2.5 text-right font-extrabold ${
-                          isModern ? '' : isOfficial ? 'border-r border-slate-700' : 'border-r border-slate-400 print:border-black'
+                        className={`w-[14%] py-2.5 px-2.5 text-right font-bold ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         Poids brut
                       </th>
                       <th
-                        className={`w-[16%] py-2.5 px-2.5 text-right font-extrabold ${
-                          isModern ? '' : isOfficial ? 'border-r border-slate-700' : 'border-r border-slate-400 print:border-black'
+                        className={`w-[16%] py-2.5 px-2.5 text-right font-bold ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         Base 24K (/g)
                       </th>
                       <th
-                        className={`w-[17%] py-2.5 px-2.5 text-right font-extrabold ${
-                          isModern ? '' : isOfficial ? 'border-r border-slate-700' : 'border-r border-slate-400 print:border-black'
+                        className={`w-[17%] py-2.5 px-2.5 text-right font-bold ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         Prix unit. (/g)
                       </th>
-                      <th className="w-[19%] py-2.5 px-3 text-right font-extrabold">
+                      <th className="w-[19%] py-2.5 px-3 text-right font-bold">
                         Montant Total
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="font-mono tabular-nums bg-white text-black">
+                  <tbody className="font-mono tabular-nums bg-white text-slate-950">
                     <tr>
                       <td
                         className={`py-3 px-3 font-sans align-top ${
-                          isModern ? '' : 'border-r border-slate-300 print:border-black'
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
-                        <p className="font-extrabold text-black text-sm">
+                        <p className="font-bold text-slate-950 text-sm">
                           Or — {labelGoldForm(tx.goldForm, lang)}
                         </p>
-                        <p className="text-xs font-bold text-slate-800 print:text-black mt-0.5">
+                        <p className="text-xs font-medium text-slate-600 print:text-slate-800 mt-0.5">
                           Titre : {caratDisplay.toFixed(1).replace('.', ',')} K ({tx.purityThousandths}‰)
                         </p>
                       </td>
                       <td
-                        className={`py-3 px-2.5 text-right font-bold text-black align-middle ${
-                          isModern ? '' : 'border-r border-slate-300 print:border-black'
+                        className={`py-3 px-2.5 text-right font-semibold text-slate-950 align-middle ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         {formatGrams(tx.grossWeightGrams, 2)}
                       </td>
                       <td
-                        className={`py-3 px-2.5 text-right font-bold text-black align-middle ${
-                          isModern ? '' : 'border-r border-slate-300 print:border-black'
+                        className={`py-3 px-2.5 text-right font-semibold text-slate-950 align-middle ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         {Math.round(tx.unitPriceXof).toLocaleString('fr-FR')} F
                       </td>
                       <td
-                        className={`py-3 px-2.5 text-right font-bold text-black align-middle ${
-                          isModern ? '' : 'border-r border-slate-300 print:border-black'
+                        className={`py-3 px-2.5 text-right font-semibold text-slate-950 align-middle ${
+                          isModern ? '' : isRoyal ? 'border-r border-stone-200' : 'border-r border-slate-200 print:border-slate-400'
                         }`}
                       >
                         {unitCaratPrice.toLocaleString('fr-FR')} F
                       </td>
                       <td
-                        className={`py-3 px-3 text-right font-extrabold text-sm sm:text-base align-middle ${
-                          isRoyal ? 'text-amber-950' : isModern ? 'text-indigo-700' : 'text-black'
+                        className={`py-3 px-3 text-right font-bold text-sm sm:text-base align-middle ${
+                          isRoyal ? 'text-amber-900' : 'text-slate-950'
                         }`}
                       >
                         {formatXof(tx.totalXof)}
@@ -773,44 +757,40 @@ export function PrintReceiptSheet() {
               {/* 4-Column Technical Assay Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className={assayTileClass(false)}>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700 print:text-black">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 print:text-slate-700">
                     Pesée Eaux
                   </p>
-                  <p className="font-mono font-extrabold text-sm text-black mt-0.5">
+                  <p className="font-mono font-bold text-sm text-slate-950 mt-0.5">
                     {tx.waterWeightGrams && tx.waterWeightGrams > 0
                       ? `${tx.waterWeightGrams.toFixed(2)} g`
                       : 'Non mesurée'}
                   </p>
                 </div>
                 <div className={assayTileClass(false)}>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700 print:text-black">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 print:text-slate-700">
                     Densité mesurée
                   </p>
-                  <p className="font-mono font-extrabold text-sm text-black mt-0.5">
+                  <p className="font-mono font-bold text-sm text-slate-950 mt-0.5">
                     {tx.density && tx.density > 0 ? `${tx.density.toFixed(3)} g/cm³` : '—'}
                   </p>
                 </div>
                 <div className={assayTileClass(false)}>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700 print:text-black">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 print:text-slate-700">
                     Perte / Fonte
                   </p>
-                  <p className="font-mono font-extrabold text-sm text-black mt-0.5">
+                  <p className="font-mono font-bold text-sm text-slate-950 mt-0.5">
                     {tx.lossPercent.toFixed(1)} %
                   </p>
                 </div>
                 <div className={assayTileClass(true)}>
                   <p
-                    className={`text-[11px] font-extrabold uppercase tracking-wide ${
-                      isRoyal ? 'text-amber-300' : isModern ? 'text-indigo-100' : 'text-black'
+                    className={`text-[10.5px] font-bold uppercase tracking-wide ${
+                      isRoyal ? 'text-amber-800' : 'text-slate-600'
                     }`}
                   >
                     Or fin net (24K)
                   </p>
-                  <p
-                    className={`font-mono font-extrabold text-sm mt-0.5 ${
-                      isRoyal || isModern ? 'text-white' : 'text-black'
-                    }`}
-                  >
+                  <p className="font-mono font-bold text-sm text-slate-950 mt-0.5">
                     {formatGrams(tx.netPureWeightGrams, 2)}
                   </p>
                 </div>
@@ -822,32 +802,30 @@ export function PrintReceiptSheet() {
                   <div
                     className={`p-3 space-y-1 ${
                       isRoyal
-                        ? 'rounded-lg bg-amber-50/50 border border-amber-400'
+                        ? 'rounded-lg bg-stone-50/50 border border-stone-200'
                         : isModern
-                        ? 'rounded-xl bg-slate-50 border border-slate-200'
+                        ? 'rounded-lg bg-slate-50/50 border border-slate-200'
                         : isOfficial
-                        ? 'rounded-none bg-white border-2 border-slate-900 print:border-black'
-                        : 'rounded-lg bg-white border-2 border-slate-400 print:border-black'
+                        ? 'rounded-none bg-white border border-slate-300 print:border-slate-500'
+                        : 'rounded-lg bg-white border border-slate-200 print:border-slate-400'
                     }`}
                   >
                     <p
-                      className={`text-[11px] font-extrabold uppercase tracking-wide ${
+                      className={`text-[10.5px] font-bold uppercase tracking-wide ${
                         isRoyal
-                          ? 'text-amber-900'
-                          : isModern
-                          ? 'text-indigo-700'
-                          : 'text-slate-800 print:text-black'
+                          ? 'text-amber-800'
+                          : 'text-slate-600 print:text-slate-800'
                       }`}
                     >
                       {isBuy
                         ? 'Arrêté le présent bordereau à la somme de :'
                         : 'Arrêté la présente facture à la somme de :'}
                     </p>
-                    <p className="font-extrabold text-black leading-snug">{amountWords}</p>
+                    <p className="font-bold text-slate-950 leading-snug">{amountWords}</p>
                   </div>
 
                   {hasUsdEur && (
-                    <p className="text-xs font-semibold text-slate-800 print:text-black font-mono tabular-nums">
+                    <p className="text-xs font-medium text-slate-700 print:text-black font-mono tabular-nums">
                       Contre-valeur :{' '}
                       {(tx.totalXof / shop.usdToXof).toLocaleString('fr-FR', {
                         minimumFractionDigits: 2,
@@ -866,18 +844,18 @@ export function PrintReceiptSheet() {
                     <div
                       className={`p-3 bg-white break-words ${
                         isRoyal
-                          ? 'rounded-lg border border-amber-300'
+                          ? 'rounded-lg border border-stone-200'
                           : isModern
-                          ? 'rounded-xl border border-slate-200'
+                          ? 'rounded-lg border border-slate-200'
                           : isOfficial
-                          ? 'rounded-none border border-slate-900 print:border-black'
-                          : 'rounded-lg border-2 border-slate-300 print:border-black'
+                          ? 'rounded-none border border-slate-300 print:border-slate-500'
+                          : 'rounded-lg border border-slate-200 print:border-slate-400'
                       }`}
                     >
-                      <span className="font-extrabold text-black block text-[11px] uppercase tracking-wide mb-0.5">
+                      <span className="font-bold text-slate-600 block text-[10.5px] uppercase tracking-wide mb-0.5">
                         Observation
                       </span>
-                      <p className="font-medium text-black leading-relaxed">{tx.notes}</p>
+                      <p className="font-normal text-slate-900 leading-relaxed">{tx.notes}</p>
                     </div>
                   )}
                 </div>
@@ -885,73 +863,73 @@ export function PrintReceiptSheet() {
                 <div
                   className={`sm:col-span-5 overflow-hidden text-sm bg-white ${
                     isRoyal
-                      ? 'border-2 border-amber-700 rounded-xl print:rounded-none'
+                      ? 'border border-stone-300 rounded-lg print:rounded-none'
                       : isModern
-                      ? 'border border-indigo-200 rounded-xl print:rounded-none'
+                      ? 'border border-slate-200 rounded-lg print:rounded-none'
                       : isOfficial
-                      ? 'border-2 border-slate-900 print:border-black rounded-none'
-                      : 'border-2 border-slate-900 print:border-black rounded-xl print:rounded-none'
+                      ? 'border border-slate-500 print:border-black rounded-none'
+                      : 'border border-slate-300 print:border-slate-500 rounded-lg print:rounded-none'
                   }`}
                 >
                   <div
                     className={`px-3.5 py-2.5 flex items-center justify-between gap-2 ${
                       isRoyal
-                        ? 'bg-slate-950 text-white border-b-2 border-amber-500'
+                        ? 'bg-stone-50 text-stone-950 border-b border-amber-700/40'
                         : isModern
-                        ? 'bg-indigo-600 text-white'
+                        ? 'bg-slate-50 text-slate-950 border-b border-slate-200'
                         : isOfficial
-                        ? 'bg-slate-900 text-white border-b-2 border-slate-900 print:border-black'
-                        : 'bg-slate-100 print:bg-white text-black border-b-2 border-slate-900 print:border-black'
+                        ? 'bg-slate-50 text-slate-950 border-b border-slate-400 print:border-black'
+                        : 'bg-slate-50 print:bg-white text-slate-950 border-b border-slate-300 print:border-black'
                     }`}
                   >
                     <span
-                      className={`text-xs font-extrabold uppercase tracking-wider ${
-                        isRoyal ? 'text-amber-300' : isModern || isOfficial ? 'text-white' : 'text-black'
+                      className={`text-xs font-bold uppercase tracking-wider ${
+                        isRoyal ? 'text-amber-900' : 'text-slate-700'
                       }`}
                     >
                       {isBuy ? 'Net à payer' : 'Total Facture'}
                     </span>
                     <span
-                      className={`font-mono font-extrabold text-base sm:text-lg tabular-nums ${
-                        isRoyal || isModern || isOfficial ? 'text-white' : 'text-black'
+                      className={`font-mono font-bold text-base sm:text-lg tabular-nums ${
+                        isRoyal ? 'text-amber-900' : 'text-slate-950'
                       }`}
                     >
                       {formatXof(tx.totalXof)}
                     </span>
                   </div>
                   {tx.currency && tx.currency !== 'XOF' && tx.originalTotalAmount !== undefined && (
-                    <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-slate-300 print:border-black bg-white text-xs">
-                      <span className="font-semibold text-slate-800 print:text-black">
+                    <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-slate-200 print:border-slate-400 bg-white text-xs">
+                      <span className="text-slate-600 print:text-slate-800">
                         Montant devise ({tx.currency})
                       </span>
-                      <span className="font-mono font-bold tabular-nums text-black">
+                      <span className="font-mono font-semibold tabular-nums text-slate-950">
                         {formatCurrency(tx.originalTotalAmount, tx.currency)}
                       </span>
                     </div>
                   )}
-                  <div className="px-3.5 py-2 flex items-center justify-between border-b border-slate-300 print:border-black bg-white text-xs sm:text-sm">
-                    <span className="font-semibold text-slate-800 print:text-black">
+                  <div className="px-3.5 py-2 flex items-center justify-between border-b border-slate-200 print:border-slate-400 bg-white text-xs sm:text-sm">
+                    <span className="text-slate-600 print:text-slate-800">
                       {isBuy ? 'Montant versé' : 'Montant encaissé'}
                     </span>
-                    <span className="font-mono font-bold tabular-nums text-black">
+                    <span className="font-mono font-semibold tabular-nums text-slate-950">
                       {formatXof(tx.paidXof)}
                     </span>
                   </div>
                   {tx.advanceDeductedXof && tx.advanceDeductedXof > 0 && (
-                    <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-slate-300 print:border-black bg-white text-xs">
-                      <span className="font-semibold text-slate-800 print:text-black">
+                    <div className="px-3.5 py-1.5 flex items-center justify-between border-b border-slate-200 print:border-slate-400 bg-white text-xs">
+                      <span className="text-slate-600 print:text-slate-800">
                         Avance terrain déduite
                       </span>
-                      <span className="font-mono font-bold tabular-nums text-black">
+                      <span className="font-mono font-semibold tabular-nums text-slate-950">
                         {formatXof(tx.advanceDeductedXof)}
                       </span>
                     </div>
                   )}
                   <div className="px-3.5 py-2 flex items-center justify-between bg-white text-xs sm:text-sm">
-                    <span className="font-extrabold text-black">
+                    <span className="font-bold text-slate-950">
                       {isBuy ? 'Reste à payer' : 'Reste à encaisser'}
                     </span>
-                    <span className="font-mono font-extrabold tabular-nums text-black">
+                    <span className="font-mono font-bold tabular-nums text-slate-950">
                       {formatXof(tx.remainingXof)}
                     </span>
                   </div>
@@ -961,17 +939,17 @@ export function PrintReceiptSheet() {
               {/* Dual Signature Boxes */}
               <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 pt-3 text-xs">
                 <div
-                  className={`p-3 flex flex-col justify-between min-h-[104px] ${
+                  className={`p-3 flex flex-col justify-between min-h-[104px] bg-white ${
                     isRoyal
-                      ? 'rounded-lg border border-amber-300 bg-amber-50/30'
+                      ? 'rounded-lg border border-stone-200'
                       : isModern
-                      ? 'rounded-xl border border-slate-200 bg-slate-50/60'
+                      ? 'rounded-lg border border-slate-200'
                       : isOfficial
-                      ? 'rounded-none border-2 border-slate-900 print:border-black bg-white'
-                      : 'rounded-lg border-2 border-slate-300 print:border-black bg-white'
+                      ? 'rounded-none border border-slate-300 print:border-slate-500'
+                      : 'rounded-lg border border-slate-200 print:border-slate-400'
                   }`}
                 >
-                  <p className="font-extrabold uppercase tracking-wide text-black text-[11px]">
+                  <p className="font-bold uppercase tracking-wide text-slate-700 text-[10.5px]">
                     {isOfficial ? 'Visa & Cachet du Comptoir' : 'Cachet & Signature du Comptoir'}
                   </p>
                   {shop.stampDataUrl ? (
@@ -985,27 +963,27 @@ export function PrintReceiptSheet() {
                   ) : (
                     <div className="h-8" />
                   )}
-                  <div className="border-t border-dashed border-slate-700 print:border-black pt-1 text-xs font-semibold text-slate-900 print:text-black">
+                  <div className="border-t border-dashed border-slate-400 print:border-slate-600 pt-1 text-xs font-medium text-slate-700 print:text-black">
                     {shop.name} · {tx.createdByName}
                   </div>
                 </div>
                 <div
-                  className={`p-3 space-y-10 sm:text-right print:text-right ${
+                  className={`p-3 space-y-10 sm:text-right print:text-right bg-white ${
                     isRoyal
-                      ? 'rounded-lg border border-amber-300 bg-amber-50/30'
+                      ? 'rounded-lg border border-stone-200'
                       : isModern
-                      ? 'rounded-xl border border-slate-200 bg-slate-50/60'
+                      ? 'rounded-lg border border-slate-200'
                       : isOfficial
-                      ? 'rounded-none border-2 border-slate-900 print:border-black bg-white'
-                      : 'rounded-lg border-2 border-slate-300 print:border-black bg-white'
+                      ? 'rounded-none border border-slate-300 print:border-slate-500'
+                      : 'rounded-lg border border-slate-200 print:border-slate-400'
                   }`}
                 >
-                  <p className="font-extrabold uppercase tracking-wide text-black text-[11px]">
+                  <p className="font-bold uppercase tracking-wide text-slate-700 text-[10.5px]">
                     {isBuy
                       ? 'Signature du Fournisseur / Orpailleur'
                       : 'Signature du Client (Lu et approuvé)'}
                   </p>
-                  <div className="border-t border-dashed border-slate-700 print:border-black pt-1 text-xs font-semibold text-slate-900 print:text-black">
+                  <div className="border-t border-dashed border-slate-400 print:border-slate-600 pt-1 text-xs font-medium text-slate-700 print:text-black">
                     {tx.clientName}
                   </div>
                 </div>
@@ -1013,20 +991,18 @@ export function PrintReceiptSheet() {
 
               {/* Official Footer + Offline Anti-Fraud QR */}
               <div
-                className={`pt-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-slate-800 print:text-black ${
+                className={`pt-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 print:text-slate-800 ${
                   isRoyal
-                    ? 'border-t-2 border-amber-400'
-                    : isModern
-                    ? 'border-t border-indigo-200'
-                    : 'border-t-2 border-slate-300 print:border-black'
+                    ? 'border-t border-stone-200'
+                    : 'border-t border-slate-200 print:border-slate-400'
                 }`}
               >
                 <div className="space-y-0.5">
-                  <p>
+                  <p className="font-medium text-slate-700">
                     Merci pour votre confiance · {shop.name}
                     {shop.phone ? ` · ${shop.phone}` : ''}
                   </p>
-                  <p className="text-[11px] font-bold">
+                  <p className="text-[11px] text-slate-500">
                     Réf. {tx.receiptNumber} · Document officiel à conserver (QR vérifiable hors ligne)
                   </p>
                 </div>
@@ -1034,12 +1010,12 @@ export function PrintReceiptSheet() {
                   <div
                     className={`flex items-center gap-2 p-1 bg-white shrink-0 ${
                       isRoyal
-                        ? 'border-2 border-amber-600 rounded'
+                        ? 'border border-stone-300 rounded'
                         : isModern
-                        ? 'border border-indigo-300 rounded-lg'
+                        ? 'border border-slate-200 rounded-md'
                         : isOfficial
-                        ? 'border-2 border-black rounded-none'
-                        : 'border-2 border-black rounded'
+                        ? 'border border-slate-400 rounded-none'
+                        : 'border border-slate-300 rounded'
                     }`}
                   >
                     <img

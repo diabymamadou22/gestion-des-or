@@ -87,56 +87,48 @@ export function PrintBilanSheet({
   const isOfficial = design === 'official_grid';
 
   const outerFrameClass = isRoyal
-    ? 'border-2 border-amber-700/80 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    ? 'border border-stone-300 rounded-lg print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
     : isModern
-    ? 'border border-slate-200 rounded-2xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    ? 'border border-slate-200 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
     : isOfficial
-    ? 'border-4 border-double border-slate-900 print:border-black rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
-    : 'border border-slate-300 rounded-xl print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]';
+    ? 'border border-slate-800 print:border-black ring-1 ring-inset ring-slate-300 rounded-none overflow-hidden bg-white [print-color-adjust:exact]'
+    : 'border border-slate-300 rounded-lg print:rounded-none overflow-hidden bg-white [print-color-adjust:exact]';
 
   const topBarClass = isRoyal
-    ? 'h-2 bg-slate-950'
+    ? 'h-[3px] bg-amber-700/80'
     : isModern
-    ? 'h-2 bg-indigo-600'
-    : 'h-2 bg-slate-950';
+    ? 'h-[2px] bg-slate-300'
+    : 'h-[2px] bg-slate-900';
 
-  const subBarClass = isRoyal
-    ? 'h-1 bg-amber-500'
-    : isModern
-    ? 'h-1 bg-indigo-200'
-    : isOfficial
-    ? 'h-1 bg-slate-700'
-    : 'h-1 bg-amber-700';
+  const subBarClass = 'hidden';
 
   const headerBorderClass = isRoyal
-    ? 'border-b-2 border-amber-600'
+    ? 'border-b border-stone-200'
     : isModern
-    ? 'border-b border-indigo-200'
+    ? 'border-b border-slate-200'
     : isOfficial
-    ? 'border-b-2 border-slate-900 print:border-black'
-    : 'border-b-2 border-amber-700';
+    ? 'border-b border-slate-400 print:border-black'
+    : 'border-b border-slate-300';
 
   const panelHeaderClass = isRoyal
-    ? 'bg-slate-950 text-amber-400'
+    ? 'bg-stone-50 text-stone-900 border-b border-stone-200'
     : isModern
-    ? 'bg-indigo-700 text-white'
+    ? 'bg-slate-50 text-slate-900 border-b border-slate-200'
     : isOfficial
-    ? 'bg-slate-950 text-white'
-    : 'bg-slate-950 text-amber-400';
+    ? 'bg-slate-50 text-slate-950 border-b border-slate-400'
+    : 'bg-slate-50 text-slate-900 border-b border-slate-200';
 
   const tableHeadClass = isRoyal
-    ? 'bg-slate-950 text-amber-300'
-    : isModern
-    ? 'bg-indigo-700 text-white'
-    : 'bg-slate-950 text-white';
+    ? 'bg-stone-50 text-stone-800 border-b border-stone-300'
+    : 'bg-slate-50 text-slate-800 border-b border-slate-300';
 
   const signatureCardClass = isRoyal
-    ? 'p-3 rounded-lg border border-amber-300 bg-amber-50/30 flex flex-col justify-between min-h-[112px]'
+    ? 'p-3 rounded-lg border border-stone-200 bg-white flex flex-col justify-between min-h-[112px]'
     : isModern
-    ? 'p-3 rounded-xl border border-indigo-200 bg-indigo-50/20 flex flex-col justify-between min-h-[112px]'
+    ? 'p-3 rounded-lg border border-slate-200 bg-white flex flex-col justify-between min-h-[112px]'
     : isOfficial
-    ? 'p-3 rounded-none border-2 border-slate-900 bg-white flex flex-col justify-between min-h-[112px]'
-    : 'p-3 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col justify-between min-h-[112px]';
+    ? 'p-3 rounded-none border border-slate-400 bg-white flex flex-col justify-between min-h-[112px]'
+    : 'p-3 rounded-lg border border-slate-200 bg-white flex flex-col justify-between min-h-[112px]';
 
   const handlePrintClick = () => {
     const startedAt = Date.now();
@@ -227,7 +219,7 @@ export function PrintBilanSheet({
               <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                 <CompanyLogo name={shop.name} logoDataUrl={shop.logoDataUrl} size="lg" />
                 <div className="min-w-0">
-                  <p className={`text-[10px] font-bold uppercase tracking-[0.18em] ${isModern ? 'text-indigo-700' : 'text-amber-800'}`}>
+                  <p className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${isRoyal ? 'text-amber-800' : 'text-slate-500'}`}>
                     Comptoir d&apos;Or &amp; Négoce de Métaux Précieux
                   </p>
                   <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight text-slate-950 uppercase mt-0.5 break-words">
@@ -242,9 +234,9 @@ export function PrintBilanSheet({
 
               <div className="sm:text-right shrink-0">
                 <span
-                  className={`inline-block px-3.5 py-1.5 ${
-                    isOfficial ? 'rounded-none' : 'rounded-md'
-                  } ${panelHeaderClass} text-[11px] font-bold uppercase tracking-wider`}
+                  className={`inline-block px-3 py-1 ${
+                    isOfficial ? 'rounded-none border-slate-800' : isRoyal ? 'rounded border-amber-700/50 text-amber-900 bg-stone-50' : 'rounded border-slate-800'
+                  } border bg-white text-slate-900 text-[11px] font-bold uppercase tracking-wider`}
                 >
                   {isDailyReport ? 'Bilan de la journée' : 'Bilan Financier'}
                 </span>
@@ -272,53 +264,57 @@ export function PrintBilanSheet({
 
             {/* 4 Executive KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs break-inside-avoid">
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-amber-900">
+              <div className="p-3 rounded-lg bg-white border border-slate-200">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                   Achats d&apos;or
                 </p>
-                <p className="font-mono font-bold text-sm sm:text-base text-amber-950 mt-1 tabular-nums">
+                <p className="font-mono font-bold text-sm sm:text-base text-slate-950 mt-1 tabular-nums">
                   {formatXof(summary.totalBuyPeriod)}
                 </p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5">
                   {bilan.buyCount} op. · {formatGrams(bilan.buyPureGrams, 2)} pur
                 </p>
               </div>
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-300">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-900">
+              <div className="p-3 rounded-lg bg-white border border-slate-200">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                   Ventes d&apos;or
                 </p>
-                <p className="font-mono font-bold text-sm sm:text-base text-emerald-900 mt-1 tabular-nums">
+                <p className="font-mono font-bold text-sm sm:text-base text-slate-950 mt-1 tabular-nums">
                   {formatXof(summary.totalSellPeriod)}
                 </p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5">
                   {bilan.sellCount} op. · {formatGrams(bilan.sellPureGrams, 2)} pur
                 </p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-300">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600">
+              <div className="p-3 rounded-lg bg-white border border-slate-200">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
                   Dépenses
                 </p>
                 <p className="font-mono font-bold text-sm sm:text-base text-red-700 mt-1 tabular-nums">
                   {formatXof(summary.totalExpPeriod)}
                 </p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5">
                   {bilan.expCount} note(s) de frais
                 </p>
               </div>
               <div
                 className={`p-3 rounded-lg border ${
                   profitPositive
-                    ? 'bg-slate-950 border-slate-950 text-white'
-                    : 'bg-red-950 border-red-900 text-white'
+                    ? 'bg-slate-50 border-slate-400 text-slate-950'
+                    : 'bg-red-50/40 border-red-300 text-red-900'
                 }`}
               >
-                <p className="text-[10px] font-bold uppercase tracking-wide text-amber-400">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-600">
                   Résultat net (COGS)
                 </p>
-                <p className="font-mono font-bold text-sm sm:text-base text-white mt-1 tabular-nums">
+                <p
+                  className={`font-mono font-bold text-sm sm:text-base mt-1 tabular-nums ${
+                    profitPositive ? 'text-slate-950' : 'text-red-800'
+                  }`}
+                >
                   {formatXof(summary.estimatedNetProfit)}
                 </p>
-                <p className="text-[11px] text-slate-300 mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5">
                   Marge brute : {bilan.marginPercent.toFixed(1).replace('.', ',')} %
                 </p>
               </div>
@@ -559,7 +555,7 @@ export function PrintBilanSheet({
                         ))}
                       </tbody>
                       <tfoot className="border border-t-0 border-slate-300 font-mono tabular-nums text-[11px]">
-                        <tr className="bg-amber-50 text-amber-950 font-bold border-t border-amber-300">
+                        <tr className="bg-slate-50 text-slate-900 font-bold border-t border-slate-300">
                           <td colSpan={4} className="py-1.5 px-2.5 font-sans">
                             TOTAL ACHATS D&apos;OR ({bilan.buyCount} op. · Versé : {formatXof(bilan.buyPaidPeriod)})
                           </td>
@@ -570,7 +566,7 @@ export function PrintBilanSheet({
                             {formatXof(summary.totalBuyPeriod)}
                           </td>
                         </tr>
-                        <tr className="bg-emerald-50 text-emerald-950 font-bold border-t border-emerald-300">
+                        <tr className="bg-white text-slate-950 font-bold border-t border-slate-200">
                           <td colSpan={4} className="py-1.5 px-2.5 font-sans">
                             TOTAL VENTES D&apos;OR ({bilan.sellCount} op. · Encaissé : {formatXof(bilan.sellPaidPeriod)})
                           </td>

@@ -214,110 +214,110 @@ export async function generateReceiptPdf(
     footerLine: Rgb;
   } = isRoyal
     ? {
-        frameDraw: [180, 83, 9],
+        frameDraw: [214, 211, 209],
         radius: 2,
-        headerFill: [15, 23, 42],
-        headerSubtitle: [251, 191, 36],
-        headerTitle: [255, 255, 255],
-        headerMeta: [203, 213, 225],
-        badgeFill: [251, 191, 36],
-        badgeDraw: [251, 191, 36],
-        badgeText: [15, 23, 42],
-        receiptColor: [253, 230, 138],
-        dividerPrimary: [217, 119, 6],
-        cardFill: [255, 251, 235],
-        cardDraw: [245, 158, 11],
+        headerFill: [255, 255, 255],
+        headerSubtitle: [146, 64, 14],
+        headerTitle: [28, 25, 23],
+        headerMeta: [87, 83, 78],
+        badgeFill: [250, 248, 245],
+        badgeDraw: [180, 83, 9],
+        badgeText: [120, 53, 15],
+        receiptColor: [120, 53, 15],
+        dividerPrimary: [231, 229, 228],
+        cardFill: [252, 251, 249],
+        cardDraw: [231, 229, 228],
         cardLabel: [146, 64, 14],
-        tableHeadFill: [254, 243, 199],
-        tableHeadText: [15, 23, 42],
-        tableDraw: [180, 83, 9],
-        totalRowFill: [15, 23, 42],
-        totalRowText: [255, 255, 255],
-        totalRowLabel: [252, 211, 77],
-        accentTileFill: [15, 23, 42],
-        accentTileLabel: [252, 211, 77],
-        accentTileVal: [255, 255, 255],
-        footerLine: [245, 158, 11],
+        tableHeadFill: [250, 248, 245],
+        tableHeadText: [41, 37, 36],
+        tableDraw: [214, 211, 209],
+        totalRowFill: [250, 248, 245],
+        totalRowText: [120, 53, 15],
+        totalRowLabel: [120, 53, 15],
+        accentTileFill: [250, 248, 245],
+        accentTileLabel: [146, 64, 14],
+        accentTileVal: [28, 25, 23],
+        footerLine: [231, 229, 228],
       }
     : isModern
     ? {
-        frameDraw: [203, 213, 225],
-        radius: 3,
-        headerFill: [238, 242, 255],
-        headerSubtitle: [67, 56, 202],
+        frameDraw: [226, 232, 240],
+        radius: 2.5,
+        headerFill: [255, 255, 255],
+        headerSubtitle: [100, 116, 139],
         headerTitle: [15, 23, 42],
-        headerMeta: [51, 65, 85],
-        badgeFill: [79, 70, 229],
-        badgeDraw: [79, 70, 229],
-        badgeText: [255, 255, 255],
-        receiptColor: [30, 27, 75],
-        dividerPrimary: [199, 210, 254],
-        cardFill: [248, 250, 252],
-        cardDraw: [226, 232, 240],
-        cardLabel: [67, 56, 202],
-        tableHeadFill: [238, 242, 255],
-        tableHeadText: [30, 27, 75],
-        tableDraw: [79, 70, 229],
-        totalRowFill: [79, 70, 229],
-        totalRowText: [255, 255, 255],
-        totalRowLabel: [224, 231, 255],
-        accentTileFill: [79, 70, 229],
-        accentTileLabel: [224, 231, 255],
-        accentTileVal: [255, 255, 255],
-        footerLine: [199, 210, 254],
+        headerMeta: [71, 85, 105],
+        badgeFill: [248, 250, 252],
+        badgeDraw: [203, 213, 225],
+        badgeText: [30, 41, 59],
+        receiptColor: [15, 23, 42],
+        dividerPrimary: [226, 232, 240],
+        cardFill: [252, 253, 254],
+        cardDraw: [241, 245, 249],
+        cardLabel: [100, 116, 139],
+        tableHeadFill: [255, 255, 255],
+        tableHeadText: [71, 85, 105],
+        tableDraw: [203, 213, 225],
+        totalRowFill: [248, 250, 252],
+        totalRowText: [15, 23, 42],
+        totalRowLabel: [51, 65, 85],
+        accentTileFill: [248, 250, 252],
+        accentTileLabel: [71, 85, 105],
+        accentTileVal: [15, 23, 42],
+        footerLine: [226, 232, 240],
       }
     : isOfficial
     ? {
-        frameDraw: [15, 23, 42],
+        frameDraw: [30, 41, 59],
         radius: 0,
-        headerFill: [241, 245, 249],
-        headerSubtitle: [30, 41, 59],
-        headerTitle: [0, 0, 0],
-        headerMeta: [15, 23, 42],
-        badgeFill: [15, 23, 42],
-        badgeDraw: [15, 23, 42],
-        badgeText: [255, 255, 255],
-        receiptColor: [0, 0, 0],
-        dividerPrimary: [0, 0, 0],
+        headerFill: [255, 255, 255],
+        headerSubtitle: [71, 85, 105],
+        headerTitle: [15, 23, 42],
+        headerMeta: [51, 65, 85],
+        badgeFill: [255, 255, 255],
+        badgeDraw: [30, 41, 59],
+        badgeText: [15, 23, 42],
+        receiptColor: [15, 23, 42],
+        dividerPrimary: [148, 163, 184],
         cardFill: [255, 255, 255],
-        cardDraw: [15, 23, 42],
-        cardLabel: [15, 23, 42],
-        tableHeadFill: [15, 23, 42],
-        tableHeadText: [255, 255, 255],
-        tableDraw: [0, 0, 0],
-        totalRowFill: [15, 23, 42],
-        totalRowText: [255, 255, 255],
-        totalRowLabel: [255, 255, 255],
-        accentTileFill: [226, 232, 240],
-        accentTileLabel: [0, 0, 0],
-        accentTileVal: [0, 0, 0],
-        footerLine: [15, 23, 42],
+        cardDraw: [203, 213, 225],
+        cardLabel: [51, 65, 85],
+        tableHeadFill: [248, 250, 252],
+        tableHeadText: [15, 23, 42],
+        tableDraw: [148, 163, 184],
+        totalRowFill: [248, 250, 252],
+        totalRowText: [15, 23, 42],
+        totalRowLabel: [30, 41, 59],
+        accentTileFill: [248, 250, 252],
+        accentTileLabel: [51, 65, 85],
+        accentTileVal: [15, 23, 42],
+        footerLine: [203, 213, 225],
       }
     : {
-        frameDraw: [0, 0, 0],
+        frameDraw: [148, 163, 184],
         radius: 2,
         headerFill: [255, 255, 255],
-        headerSubtitle: [0, 0, 0],
-        headerTitle: [0, 0, 0],
-        headerMeta: [0, 0, 0],
+        headerSubtitle: [71, 85, 105],
+        headerTitle: [15, 23, 42],
+        headerMeta: [71, 85, 105],
         badgeFill: [255, 255, 255],
-        badgeDraw: [0, 0, 0],
-        badgeText: [0, 0, 0],
-        receiptColor: [0, 0, 0],
-        dividerPrimary: [0, 0, 0],
+        badgeDraw: [30, 41, 59],
+        badgeText: [15, 23, 42],
+        receiptColor: [15, 23, 42],
+        dividerPrimary: [203, 213, 225],
         cardFill: [255, 255, 255],
-        cardDraw: [0, 0, 0],
-        cardLabel: [0, 0, 0],
-        tableHeadFill: [242, 242, 242],
-        tableHeadText: [0, 0, 0],
-        tableDraw: [0, 0, 0],
-        totalRowFill: [242, 242, 242],
-        totalRowText: [0, 0, 0],
-        totalRowLabel: [0, 0, 0],
-        accentTileFill: [242, 242, 242],
-        accentTileLabel: [0, 0, 0],
-        accentTileVal: [0, 0, 0],
-        footerLine: [0, 0, 0],
+        cardDraw: [226, 232, 240],
+        cardLabel: [71, 85, 105],
+        tableHeadFill: [248, 250, 252],
+        tableHeadText: [30, 41, 59],
+        tableDraw: [203, 213, 225],
+        totalRowFill: [248, 250, 252],
+        totalRowText: [15, 23, 42],
+        totalRowLabel: [51, 65, 85],
+        accentTileFill: [248, 250, 252],
+        accentTileLabel: [51, 65, 85],
+        accentTileVal: [15, 23, 42],
+        footerLine: [203, 213, 225],
       };
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -330,54 +330,42 @@ export async function generateReceiptPdf(
   const rightX = pageW - margin - pad; // 189mm
   const innerW = rightX - leftX; // 168mm
 
-  // Outer frame
+  // Outer frame (clean hairline)
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(...palette.frameDraw);
-  doc.setLineWidth(isOfficial ? 0.8 : 0.55);
+  doc.setLineWidth(isOfficial ? 0.55 : 0.35);
   doc.roundedRect(margin, 12, contentW, pageH - 24, palette.radius, palette.radius, 'FD');
   if (isOfficial) {
-    doc.setLineWidth(0.3);
-    doc.rect(margin + 1.4, 13.4, contentW - 2.8, pageH - 26.8);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.rect(margin + 1.3, 13.3, contentW - 2.6, pageH - 26.6);
   }
 
-  // Header background band (for royal_gold, modern_minimal, official_grid)
+  // Subtle top accent hairline / official light band
   const headerBandTop = 12;
-  const headerBandH = isOfficial ? 42.5 : 38;
-  if (isRoyal || isModern || isOfficial) {
-    doc.setFillColor(...palette.headerFill);
-    doc.rect(
-      margin + (isOfficial ? 1.4 : 0.2),
-      headerBandTop + (isOfficial ? 1.4 : 0.2),
-      contentW - (isOfficial ? 2.8 : 0.4),
-      headerBandH,
-      'F'
-    );
-  }
-
-  // Top accent bar / official banner
+  const headerBandH = isOfficial ? 41 : 37;
   if (isOfficial) {
-    doc.setFillColor(15, 23, 42);
-    doc.rect(margin + 1.4, 13.4, contentW - 2.8, 5.2, 'F');
+    doc.setFillColor(248, 250, 252);
+    doc.rect(margin + 1.3, 13.3, contentW - 2.6, 5, 'F');
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.line(margin + 1.3, 18.3, pageW - margin - 1.3, 18.3);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
-    doc.setTextColor(255, 255, 255);
-    doc.text("BORDEREAU OFFICIEL DE NÉGOCE D'OR", pageW / 2, 17, { align: 'center' });
+    doc.setFontSize(7);
+    doc.setTextColor(51, 65, 85);
+    doc.text("BORDEREAU OFFICIEL DE NÉGOCE D'OR", pageW / 2, 16.7, { align: 'center' });
   } else {
-    doc.setFillColor(...(isRoyal ? ([245, 158, 11] as Rgb) : isModern ? ([79, 70, 229] as Rgb) : ([0, 0, 0] as Rgb)));
-    doc.rect(margin, 12, contentW, 2.5, 'F');
+    doc.setFillColor(...(isRoyal ? ([180, 83, 9] as Rgb) : isModern ? ([203, 213, 225] as Rgb) : ([15, 23, 42] as Rgb)));
+    doc.rect(margin, 12, contentW, 1.0, 'F');
   }
 
-  const contentStartY = isOfficial ? 22.5 : 21;
+  const contentStartY = isOfficial ? 22 : 20.5;
 
   // Company logo
   const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
   if (logoSrc) {
     try {
       const fmt = logoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-      if (isRoyal) {
-        doc.setFillColor(255, 255, 255);
-        doc.roundedRect(leftX - 0.8, contentStartY - 0.8, 19.6, 19.6, 1.8, 1.8, 'F');
-      }
       doc.addImage(logoSrc, fmt, leftX, contentStartY, 18, 18);
     } catch {
       // Skip malformed image silently
@@ -454,15 +442,11 @@ export async function generateReceiptPdf(
   doc.setTextColor(...palette.headerTitle);
   doc.text(`Statut : ${statusText}`, rightX, contentStartY + 24.4, { align: 'right' });
 
-  // Header divider
-  const headerBottomY = Math.max(infoY + 2, headerBandTop + headerBandH + 1);
+  // Header divider (fine hairline)
+  const headerBottomY = Math.max(infoY + 2, headerBandTop + headerBandH);
   doc.setDrawColor(...palette.dividerPrimary);
-  doc.setLineWidth(isRoyal ? 1.0 : 0.7);
-  doc.line(isRoyal || isModern || isOfficial ? margin + 1.4 : leftX, headerBottomY, isRoyal || isModern || isOfficial ? pageW - margin - 1.4 : rightX, headerBottomY);
-  if (!isRoyal && !isModern) {
-    doc.setLineWidth(0.25);
-    doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
-  }
+  doc.setLineWidth(isOfficial ? 0.45 : 0.35);
+  doc.line(leftX, headerBottomY, rightX, headerBottomY);
 
   // Two-column structured metadata cards (Party Details & Operation Details)
   const cardsY = headerBottomY + 5;
@@ -600,7 +584,7 @@ export async function generateReceiptPdf(
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(...(isModern ? ([67, 56, 202] as Rgb) : isRoyal ? ([120, 53, 15] as Rgb) : ([0, 0, 0] as Rgb)));
+  doc.setTextColor(...(isRoyal ? ([120, 53, 15] as Rgb) : ([15, 23, 42] as Rgb)));
   doc.text(pdfSafe(formatXof(tx.totalXof)), rightX - 3.5, y + 10.6, { align: 'right' });
 
   // Technical Assay Strip (4 equal tiles inside innerW)
@@ -631,23 +615,23 @@ export async function generateReceiptPdf(
     const txX = leftX + idx * (tileW + assayGap);
     if (item.accent) {
       doc.setFillColor(...palette.accentTileFill);
-      doc.setDrawColor(...(isRoyal ? ([245, 158, 11] as Rgb) : palette.tableDraw));
-      doc.setLineWidth(0.6);
+      doc.setDrawColor(...(isRoyal ? ([180, 83, 9] as Rgb) : ([148, 163, 184] as Rgb)));
+      doc.setLineWidth(0.45);
     } else {
-      doc.setFillColor(...palette.cardFill);
+      doc.setFillColor(255, 255, 255);
       doc.setDrawColor(...palette.cardDraw);
-      doc.setLineWidth(0.4);
+      doc.setLineWidth(0.3);
     }
     doc.roundedRect(txX, y, tileW, 15.5, cardRadius, cardRadius, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.4);
-    doc.setTextColor(...(item.accent ? palette.accentTileLabel : ([51, 65, 85] as Rgb)));
+    doc.setFontSize(7.2);
+    doc.setTextColor(...(item.accent ? palette.accentTileLabel : ([100, 116, 139] as Rgb)));
     doc.text(item.label, txX + 3, y + 5.5);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.8);
-    doc.setTextColor(...(item.accent ? palette.accentTileVal : ([0, 0, 0] as Rgb)));
+    doc.setTextColor(...(item.accent ? palette.accentTileVal : ([15, 23, 42] as Rgb)));
     doc.text(pdfSafe(item.value), txX + 3, y + 11.8);
   });
 
@@ -730,10 +714,10 @@ export async function generateReceiptPdf(
 
   doc.setFillColor(...palette.totalRowFill);
   doc.setDrawColor(...palette.tableDraw);
-  doc.setLineWidth(0.6);
+  doc.setLineWidth(0.4);
   doc.rect(totalsX, y, totalsW, 13, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(...palette.totalRowLabel);
   doc.text(isBuy ? 'NET À PAYER' : 'TOTAL FACTURE', totalsX + 3.5, y + 8.2);
   doc.setFontSize(totalStr.length > 14 ? 10.5 : 12);
@@ -742,20 +726,22 @@ export async function generateReceiptPdf(
 
   doc.setFillColor(255, 255, 255);
   doc.setDrawColor(...palette.cardDraw);
-  doc.setLineWidth(0.45);
+  doc.setLineWidth(0.35);
   doc.rect(totalsX, y + 13, totalsW, 10.5, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.8);
-  doc.setTextColor(0, 0, 0);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
   doc.text(isBuy ? 'Montant versé' : 'Montant encaissé', totalsX + 3.5, y + 19.6);
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.2);
+  doc.setTextColor(15, 23, 42);
   doc.text(paidStr, rightX - 3.5, y + 19.6, { align: 'right' });
 
   doc.setFillColor(255, 255, 255);
   doc.rect(totalsX, y + 23.5, totalsW, 11, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.8);
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(15, 23, 42);
   doc.text(isBuy ? 'Reste à payer' : 'Reste à encaisser', totalsX + 3.5, y + 30.4);
   doc.setFontSize(9.5);
   doc.text(remainStr, rightX - 3.5, y + 30.4, { align: 'right' });
@@ -788,16 +774,17 @@ export async function generateReceiptPdf(
       const qrX = rightX - qrSize;
       const qrY = 201;
       doc.setDrawColor(...palette.tableDraw);
-      doc.setLineWidth(0.35);
+      doc.setLineWidth(0.3);
       doc.setFillColor(255, 255, 255);
       doc.roundedRect(qrX - 1.5, qrY - 1.5, qrSize + 3, qrSize + 3, isOfficial ? 0 : 1, isOfficial ? 0 : 1, 'FD');
       doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.2);
-      doc.setTextColor(0, 0, 0);
+      doc.setTextColor(51, 65, 85);
       doc.text('CONTRÔLE QR', qrX - 3.5, qrY + 8, { align: 'right' });
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.8);
+      doc.setTextColor(100, 116, 139);
       doc.text('Authenticité reçu', qrX - 3.5, qrY + 12.5, { align: 'right' });
     } catch {
       // ignore QR embed failure
@@ -808,8 +795,8 @@ export async function generateReceiptPdf(
   const sigY = 225;
   const sigBoxW = (innerW - 10) / 2;
   doc.setDrawColor(...palette.cardDraw);
-  doc.setLineWidth(isOfficial ? 0.55 : 0.45);
-  doc.setFillColor(isRoyal ? 255 : 255, isRoyal ? 252 : 255, isRoyal ? 245 : 255);
+  doc.setLineWidth(0.35);
+  doc.setFillColor(255, 255, 255);
   doc.roundedRect(leftX, sigY, sigBoxW, 38, cardRadius, cardRadius, 'FD');
   doc.roundedRect(rightX - sigBoxW, sigY, sigBoxW, 38, cardRadius, cardRadius, 'FD');
 
@@ -1086,54 +1073,54 @@ export async function generateFinancialReportPdf(
     panelHeadText: Rgb;
   } = isRoyal
     ? {
-        frameDraw: [180, 83, 9],
-        radius: 2.5,
-        topBarA: [15, 23, 42],
-        topBarB: [217, 119, 6],
-        headerSubtitle: [180, 83, 9],
-        badgeBg: [15, 23, 42],
-        badgeText: [252, 211, 77],
-        divider: [217, 119, 6],
-        panelHeadBg: [15, 23, 42],
-        panelHeadText: [251, 191, 36],
+        frameDraw: [214, 211, 209],
+        radius: 2,
+        topBarA: [180, 83, 9],
+        topBarB: [180, 83, 9],
+        headerSubtitle: [146, 64, 14],
+        badgeBg: [250, 248, 245],
+        badgeText: [120, 53, 15],
+        divider: [231, 229, 228],
+        panelHeadBg: [250, 248, 245],
+        panelHeadText: [41, 37, 36],
       }
     : isModern
     ? {
-        frameDraw: [203, 213, 225],
-        radius: 3.5,
-        topBarA: [79, 70, 229],
-        topBarB: [199, 210, 254],
-        headerSubtitle: [67, 56, 202],
-        badgeBg: [79, 70, 229],
-        badgeText: [255, 255, 255],
-        divider: [199, 210, 254],
-        panelHeadBg: [67, 56, 202],
-        panelHeadText: [255, 255, 255],
+        frameDraw: [226, 232, 240],
+        radius: 2.5,
+        topBarA: [203, 213, 225],
+        topBarB: [203, 213, 225],
+        headerSubtitle: [100, 116, 139],
+        badgeBg: [248, 250, 252],
+        badgeText: [30, 41, 59],
+        divider: [226, 232, 240],
+        panelHeadBg: [248, 250, 252],
+        panelHeadText: [30, 41, 59],
       }
     : isOfficial
     ? {
-        frameDraw: [15, 23, 42],
+        frameDraw: [30, 41, 59],
         radius: 0,
         topBarA: [15, 23, 42],
-        topBarB: [51, 65, 85],
-        headerSubtitle: [30, 41, 59],
-        badgeBg: [15, 23, 42],
-        badgeText: [255, 255, 255],
-        divider: [15, 23, 42],
-        panelHeadBg: [15, 23, 42],
-        panelHeadText: [255, 255, 255],
+        topBarB: [15, 23, 42],
+        headerSubtitle: [71, 85, 105],
+        badgeBg: [255, 255, 255],
+        badgeText: [15, 23, 42],
+        divider: [148, 163, 184],
+        panelHeadBg: [248, 250, 252],
+        panelHeadText: [15, 23, 42],
       }
     : {
-        frameDraw: [100, 116, 139],
+        frameDraw: [148, 163, 184],
         radius: 2,
         topBarA: [15, 23, 42],
-        topBarB: [148, 163, 184],
-        headerSubtitle: [51, 65, 85],
-        badgeBg: [15, 23, 42],
-        badgeText: [255, 255, 255],
-        divider: [100, 116, 139],
-        panelHeadBg: [30, 41, 59],
-        panelHeadText: [255, 255, 255],
+        topBarB: [15, 23, 42],
+        headerSubtitle: [71, 85, 105],
+        badgeBg: [255, 255, 255],
+        badgeText: [15, 23, 42],
+        divider: [203, 213, 225],
+        panelHeadBg: [248, 250, 252],
+        panelHeadText: [15, 23, 42],
       };
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -1150,16 +1137,14 @@ export async function generateFinancialReportPdf(
   const drawPageShell = (isFirstPage: boolean): number => {
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(...bilanPalette.frameDraw);
-    doc.setLineWidth(isOfficial ? 0.75 : 0.45);
+    doc.setLineWidth(isOfficial ? 0.55 : 0.35);
     doc.roundedRect(margin, 12, contentW, pageH - 24, bilanPalette.radius, bilanPalette.radius, 'FD');
 
     doc.setFillColor(...bilanPalette.topBarA);
-    doc.rect(margin, 12, contentW, 3.2, 'F');
-    doc.setFillColor(...bilanPalette.topBarB);
-    doc.rect(margin, 15.2, contentW, 1.3, 'F');
+    doc.rect(margin, 12, contentW, 1.0, 'F');
 
     if (isFirstPage) {
-      return 22;
+      return 21;
     }
 
     let contTextX = leftX;
@@ -1240,7 +1225,8 @@ export async function generateFinancialReportPdf(
   const badgeW = 58;
   const badgeX = rightX - badgeW;
   doc.setFillColor(...bilanPalette.badgeBg);
-  doc.setDrawColor(...bilanPalette.badgeBg);
+  doc.setDrawColor(...(isRoyal ? ([180, 83, 9] as Rgb) : ([51, 65, 85] as Rgb)));
+  doc.setLineWidth(0.45);
   doc.roundedRect(badgeX, y - 1, badgeW, 8, bilanPalette.radius ? 1.5 : 0, bilanPalette.radius ? 1.5 : 0, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.4);
@@ -1280,13 +1266,10 @@ export async function generateFinancialReportPdf(
 
   const headerBottomY = Math.max(infoY + 2, y + 27.5);
   doc.setDrawColor(...bilanPalette.divider);
-  doc.setLineWidth(0.6);
+  doc.setLineWidth(0.35);
   doc.line(leftX, headerBottomY, rightX, headerBottomY);
-  doc.setDrawColor(226, 232, 240);
-  doc.setLineWidth(0.25);
-  doc.line(leftX, headerBottomY + 1.2, rightX, headerBottomY + 1.2);
 
-  // Section 1: 4 Executive KPI Cards (with explicit Buy/Sell weights & settled amounts)
+  // Section 1: 4 Executive KPI Cards (clean white/light cards, zero heavy ink fills)
   y = headerBottomY + 4.5;
   const kpiGap = 3;
   const kpiW = (innerW - kpiGap * 3) / 4; // 39.75mm
@@ -1306,29 +1289,29 @@ export async function generateFinancialReportPdf(
       value: pdfSafe(formatXof(summary.totalBuyPeriod)),
       sub: pdfSafe(`${bilan.buyCount} op. · ${bilan.buyGrossGrams.toFixed(1)}g (${bilan.buyPureGrams.toFixed(1)}g pur)`),
       sub2: pdfSafe(`Versé : ${formatXof(bilan.buyPaidPeriod)}`),
-      bg: [255, 251, 235],
-      border: [245, 158, 11],
-      titleColor: [146, 64, 14],
-      valColor: [120, 53, 15],
+      bg: [255, 255, 255],
+      border: [226, 232, 240],
+      titleColor: [100, 116, 139],
+      valColor: [15, 23, 42],
     },
     {
       title: "TOTAUX VENTES D'OR",
       value: pdfSafe(formatXof(summary.totalSellPeriod)),
       sub: pdfSafe(`${bilan.sellCount} op. · ${bilan.sellGrossGrams.toFixed(1)}g (${bilan.sellPureGrams.toFixed(1)}g pur)`),
       sub2: pdfSafe(`Encaissé : ${formatXof(bilan.sellPaidPeriod)}`),
-      bg: [236, 253, 245],
-      border: [16, 185, 129],
-      titleColor: [6, 95, 70],
-      valColor: [4, 120, 87],
+      bg: [255, 255, 255],
+      border: [226, 232, 240],
+      titleColor: [100, 116, 139],
+      valColor: [15, 23, 42],
     },
     {
       title: 'DÉPENSES',
       value: pdfSafe(formatXof(summary.totalExpPeriod)),
       sub: pdfSafe(`${bilan.expCount} note(s) de frais`),
       sub2: pdfSafe(`Flux net : ${formatXof(summary.cashflowNetPeriod)}`),
-      bg: [248, 250, 252],
-      border: [203, 213, 225],
-      titleColor: [71, 85, 105],
+      bg: [255, 255, 255],
+      border: [226, 232, 240],
+      titleColor: [100, 116, 139],
       valColor: [185, 28, 28],
     },
     {
@@ -1336,10 +1319,10 @@ export async function generateFinancialReportPdf(
       value: pdfSafe(formatXof(summary.estimatedNetProfit)),
       sub: pdfSafe(`Marge brute : ${bilan.marginPercent.toFixed(1).replace('.', ',')} %`),
       sub2: pdfSafe(`${bilan.buyCount + bilan.sellCount} opération(s) or`),
-      bg: profitPositive ? [15, 23, 42] : [127, 29, 29],
-      border: profitPositive ? [15, 23, 42] : [153, 27, 27],
-      titleColor: profitPositive ? [251, 191, 36] : [254, 202, 202],
-      valColor: [255, 255, 255],
+      bg: profitPositive ? [248, 250, 252] : [254, 242, 242],
+      border: profitPositive ? [148, 163, 184] : [248, 113, 113],
+      titleColor: [71, 85, 105],
+      valColor: profitPositive ? [15, 23, 42] : [185, 28, 28],
     },
   ];
 
@@ -1347,8 +1330,8 @@ export async function generateFinancialReportPdf(
     const cx = leftX + idx * (kpiW + kpiGap);
     doc.setFillColor(...card.bg);
     doc.setDrawColor(...card.border);
-    doc.setLineWidth(0.35);
-    doc.roundedRect(cx, y, kpiW, 22.5, 1.8, 1.8, 'FD');
+    doc.setLineWidth(0.3);
+    doc.roundedRect(cx, y, kpiW, 22.5, 1.5, 1.5, 'FD');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.3);
@@ -1362,7 +1345,7 @@ export async function generateFinancialReportPdf(
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.4);
-    doc.setTextColor(idx === 3 ? 203 : 71, idx === 3 ? 213 : 85, idx === 3 ? 225 : 105);
+    doc.setTextColor(100, 116, 139);
     doc.text(card.sub, cx + 2.6, y + 16.2);
     doc.setFont('helvetica', 'bold');
     doc.text(card.sub2, cx + 2.6, y + 20.2);
@@ -1446,12 +1429,14 @@ export async function generateFinancialReportPdf(
   doc.setDrawColor(203, 213, 225);
   doc.roundedRect(rightPanelX, y, panelW, panelH, 2, 2, 'FD');
 
-  doc.setFillColor(15, 23, 42);
-  doc.roundedRect(rightPanelX, y, panelW, 7.5, 1.8, 1.8, 'F');
+  doc.setFillColor(...bilanPalette.panelHeadBg);
+  doc.roundedRect(rightPanelX, y, panelW, 7.5, bilanPalette.radius ? 1.8 : 0, bilanPalette.radius ? 1.8 : 0, 'F');
   doc.rect(rightPanelX, y + 4, panelW, 3.5, 'F');
+  doc.setDrawColor(226, 232, 240);
+  doc.line(rightPanelX, y + 7.5, rightPanelX + panelW, y + 7.5);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.4);
-  doc.setTextColor(251, 191, 36);
+  doc.setTextColor(...bilanPalette.panelHeadText);
   doc.text('TRÉSORERIE, STOCK & TIERS', rightPanelX + 3.5, y + 5);
 
   let ry = y + 11.8;
@@ -1581,11 +1566,12 @@ export async function generateFinancialReportPdf(
 
   // Section 4: Paginated Journal des Opérations de la Période
   const drawTxTableHeader = (startY: number): number => {
-    doc.setFillColor(15, 23, 42);
-    doc.roundedRect(leftX, startY, innerW, 8, 1.2, 1.2, 'F');
+    doc.setFillColor(...bilanPalette.panelHeadBg);
+    doc.setDrawColor(203, 213, 225);
+    doc.rect(leftX, startY, innerW, 8, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.1);
-    doc.setTextColor(255, 255, 255);
+    doc.setTextColor(...bilanPalette.panelHeadText);
     doc.text('N° REÇU', leftX + 2.5, startY + 5.3);
     doc.text('DATE', leftX + 30, startY + 5.3);
     doc.text('TYPE', leftX + 50, startY + 5.3);
@@ -1650,7 +1636,7 @@ export async function generateFinancialReportPdf(
 
       doc.setFont('helvetica', 'bold');
       if (tx.type === 'buy') {
-        doc.setTextColor(180, 83, 9);
+        doc.setTextColor(146, 64, 14);
       } else {
         doc.setTextColor(4, 120, 87);
       }
@@ -1676,15 +1662,15 @@ export async function generateFinancialReportPdf(
       y += 7;
     });
 
-    // Dedicated Purchase & Sale Subtotal Summary Rows
+    // Dedicated Purchase & Sale Subtotal Summary Rows (light neutral rows)
     y = ensureSpace(y, 17);
-    doc.setFillColor(255, 251, 235);
-    doc.setDrawColor(245, 158, 11);
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.3);
     doc.rect(leftX, y, innerW, 7.2, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.4);
-    doc.setTextColor(146, 64, 14);
+    doc.setTextColor(51, 65, 85);
     doc.text(
       pdfSafe(`TOTAL ACHATS D'OR (${bilan.buyCount} op. · Versé : ${formatXof(bilan.buyPaidPeriod)})`),
       leftX + 2.5,
@@ -1696,16 +1682,16 @@ export async function generateFinancialReportPdf(
       y + 4.9,
       { align: 'right' }
     );
-    doc.setTextColor(120, 53, 15);
+    doc.setTextColor(15, 23, 42);
     doc.text(pdfSafe(formatXof(summary.totalBuyPeriod)), rightX - 2.5, y + 4.9, { align: 'right' });
     y += 7.2;
 
-    doc.setFillColor(236, 253, 245);
-    doc.setDrawColor(16, 185, 129);
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
     doc.rect(leftX, y, innerW, 7.2, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.4);
-    doc.setTextColor(6, 95, 70);
+    doc.setTextColor(51, 65, 85);
     doc.text(
       pdfSafe(`TOTAL VENTES D'OR (${bilan.sellCount} op. · Encaissé : ${formatXof(bilan.sellPaidPeriod)})`),
       leftX + 2.5,
@@ -1717,7 +1703,7 @@ export async function generateFinancialReportPdf(
       y + 4.9,
       { align: 'right' }
     );
-    doc.setTextColor(4, 120, 87);
+    doc.setTextColor(15, 23, 42);
     doc.text(pdfSafe(formatXof(summary.totalSellPeriod)), rightX - 2.5, y + 4.9, { align: 'right' });
     y += 11.5;
   }
@@ -1726,11 +1712,12 @@ export async function generateFinancialReportPdf(
   if (periodExp.length > 0) {
     y = ensureSpace(y, 20);
     const drawExpHeader = (startY: number): number => {
-      doc.setFillColor(51, 65, 85);
-      doc.roundedRect(leftX, startY, innerW, 7.5, 1.2, 1.2, 'F');
+      doc.setFillColor(...bilanPalette.panelHeadBg);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(leftX, startY, innerW, 7.5, 'FD');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7);
-      doc.setTextColor(255, 255, 255);
+      doc.setTextColor(...bilanPalette.panelHeadText);
       doc.text('DATE', leftX + 2.5, startY + 5);
       doc.text('CATÉGORIE', leftX + 28, startY + 5);
       doc.text('CANAL', leftX + 68, startY + 5);
@@ -2237,9 +2224,10 @@ export function generateProformaPdf(params: {
   const isOfficial = design === 'official_grid';
 
   type Rgb = [number, number, number];
-  const frameDraw: Rgb = isRoyal ? [180, 83, 9] : isModern ? [99, 102, 241] : [15, 23, 42];
-  const headBg: Rgb = isRoyal ? [15, 23, 42] : isModern ? [67, 56, 202] : [15, 23, 42];
-  const headText: Rgb = isRoyal ? [252, 211, 77] : [255, 255, 255];
+  const frameDraw: Rgb = isRoyal ? [214, 211, 209] : isOfficial ? [30, 41, 59] : [203, 213, 225];
+  const accentLine: Rgb = isRoyal ? [180, 83, 9] : isModern ? [148, 163, 184] : [15, 23, 42];
+  const headBg: Rgb = isRoyal ? [250, 248, 245] : [248, 250, 252];
+  const headText: Rgb = isRoyal ? [41, 37, 36] : [15, 23, 42];
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageW = 210;
@@ -2253,10 +2241,10 @@ export function generateProformaPdf(params: {
   const drawShell = () => {
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(...frameDraw);
-    doc.setLineWidth(isOfficial ? 0.75 : 0.45);
-    doc.roundedRect(margin, 12, contentW, pageH - 24, isOfficial ? 0 : 2.5, isOfficial ? 0 : 2.5, 'FD');
-    doc.setFillColor(...headBg);
-    doc.rect(margin, 12, contentW, 2.8, 'F');
+    doc.setLineWidth(isOfficial ? 0.55 : 0.35);
+    doc.roundedRect(margin, 12, contentW, pageH - 24, isOfficial ? 0 : 2, isOfficial ? 0 : 2, 'FD');
+    doc.setFillColor(...accentLine);
+    doc.rect(margin, 12, contentW, 1.0, 'F');
   };
 
   drawShell();
@@ -2283,7 +2271,9 @@ export function generateProformaPdf(params: {
   if (shop.phone) doc.text(pdfSafe(`Tél : ${shop.phone}`), headerX, 34.5);
 
   doc.setFillColor(...headBg);
-  doc.roundedRect(rightX - 60, 19.5, 60, 8.5, isOfficial ? 0 : 1.5, isOfficial ? 0 : 1.5, 'F');
+  doc.setDrawColor(...accentLine);
+  doc.setLineWidth(0.45);
+  doc.roundedRect(rightX - 60, 19.5, 60, 8.5, isOfficial ? 0 : 1.5, isOfficial ? 0 : 1.5, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...headText);
@@ -2299,13 +2289,13 @@ export function generateProformaPdf(params: {
 
   let y = 43;
   doc.setDrawColor(...frameDraw);
-  doc.setLineWidth(0.5);
+  doc.setLineWidth(0.35);
   doc.line(leftX, y, rightX, y);
   y += 5;
 
   // Client banner
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(252, 253, 254);
+  doc.setDrawColor(226, 232, 240);
   doc.roundedRect(leftX, y, innerW, 14, 1.5, 1.5, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.2);
@@ -2323,7 +2313,9 @@ export function generateProformaPdf(params: {
   // Table Header
   const drawHeader = () => {
     doc.setFillColor(...headBg);
-    doc.rect(leftX, y, innerW, 8, 'F');
+    doc.setDrawColor(...frameDraw);
+    doc.setLineWidth(0.35);
+    doc.rect(leftX, y, innerW, 8, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.4);
     doc.setTextColor(...headText);
@@ -2373,7 +2365,9 @@ export function generateProformaPdf(params: {
   y += 5;
   const roundedTotal = Math.round(totalXof);
   doc.setFillColor(...headBg);
-  doc.roundedRect(leftX, y, innerW, 13, 1.5, 1.5, 'F');
+  doc.setDrawColor(...accentLine);
+  doc.setLineWidth(0.4);
+  doc.roundedRect(leftX, y, innerW, 13, 1.5, 1.5, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...headText);
@@ -2455,11 +2449,11 @@ export function generateSmeltingVoucherPdf(
   const innerW = rightX - leftX;
 
   doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(180, 83, 9);
-  doc.setLineWidth(0.55);
-  doc.roundedRect(margin, 12, contentW, pageH - 24, 2.5, 2.5, 'FD');
-  doc.setFillColor(15, 23, 42);
-  doc.rect(margin, 12, contentW, 3, 'F');
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(margin, 12, contentW, pageH - 24, 2, 2, 'FD');
+  doc.setFillColor(180, 83, 9);
+  doc.rect(margin, 12, contentW, 1.0, 'F');
 
   const logoSrc = shop.logoDataUrl || getDefaultLogoPngDataUrl(shop.name);
   if (logoSrc) {
@@ -2482,11 +2476,13 @@ export function generateSmeltingVoucherPdf(
   if (shop.address) doc.text(pdfSafe(shop.address.slice(0, 55)), headerX, 30.2);
   if (shop.phone) doc.text(pdfSafe(`Tél : ${shop.phone}`), headerX, 34.5);
 
-  doc.setFillColor(15, 23, 42);
-  doc.roundedRect(rightX - 62, 19.5, 62, 8.5, 1.5, 1.5, 'F');
+  doc.setFillColor(250, 248, 245);
+  doc.setDrawColor(180, 83, 9);
+  doc.setLineWidth(0.45);
+  doc.roundedRect(rightX - 62, 19.5, 62, 8.5, 1.5, 1.5, 'FD');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.4);
-  doc.setTextColor(252, 211, 77);
+  doc.setTextColor(120, 53, 15);
   doc.text(pdfSafe(t(lang, 'smeltingVoucherTitle').toUpperCase()), rightX - 31, 25.1, { align: 'center' });
 
   doc.setTextColor(15, 23, 42);
@@ -2502,16 +2498,16 @@ export function generateSmeltingVoucherPdf(
   );
 
   let y = 44;
-  doc.setDrawColor(180, 83, 9);
-  doc.setLineWidth(0.5);
+  doc.setDrawColor(214, 211, 209);
+  doc.setLineWidth(0.35);
   doc.line(leftX, y, rightX, y);
   y += 7;
 
   const drawRow = (label: string, val: string) => {
-    doc.setFillColor(248, 250, 252);
+    doc.setFillColor(255, 255, 255);
     doc.setDrawColor(226, 232, 240);
     doc.rect(leftX, y, innerW, 9, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(71, 85, 105);
     doc.text(pdfSafe(label), leftX + 4, y + 6);
@@ -2545,12 +2541,12 @@ export function generateSmeltingVoucherPdf(
 
   if (lot.notes) {
     y += 6;
-    doc.setFillColor(255, 251, 235);
-    doc.setDrawColor(245, 158, 11);
+    doc.setFillColor(250, 248, 245);
+    doc.setDrawColor(214, 211, 209);
     doc.roundedRect(leftX, y, innerW, 18, 1.5, 1.5, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.2);
-    doc.setTextColor(146, 64, 14);
+    doc.setTextColor(120, 53, 15);
     doc.text('Observations :', leftX + 4, y + 5.5);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(15, 23, 42);
@@ -2579,7 +2575,7 @@ export function generateSmeltingVoucherPdf(
     }
   }
 
-  doc.setDrawColor(180, 83, 9);
+  doc.setDrawColor(214, 211, 209);
   doc.line(leftX, 272, rightX, 272);
   doc.setFontSize(7.8);
   doc.setTextColor(71, 85, 105);
